@@ -21,6 +21,29 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Added
 
+- **`test-hub init`: start on SQLite or PostgreSQL, set up once.** It asks where
+  results should be kept, and for PostgreSQL the host, port, database and user —
+  checking each answer against the real server, re-asking after a typo instead
+  of failing the setup — then creates the tables and saves the choice. It can
+  keep the password in `~/.pgpass` (owner-only, where libpq looks) and create a
+  CI token while it is there. `--yes` runs it without questions for a
+  provisioning script; the password comes from a variable named by
+  `--password-env`, never from the command line, and is never written into the
+  settings file. Run it again to switch: it says whose runs stay behind, since
+  nothing is copied between databases. See
+  [deployment](docs/deployment.md#choosing-a-database).
+- **A settings file every command reads.** What `init` saves lives in
+  `~/.config/test-hub/config.env` (`~/Library/Application Support/test-hub/` on
+  macOS, `%APPDATA%\test-hub\` on Windows; `TEST_HUB_CONFIG` names another), as
+  `TEST_HUB_*` lines anyone can edit. A flag beats the environment, the
+  environment beats `./.env`, and `./.env` beats this file, so nothing that
+  works today changes. See [the settings file](docs/deployment.md#the-settings-file).
+- **A Database card on the Settings page**, from a new read-only
+  [`GET /api/v1/server`](docs/api.md#get-apiv1server): which engine a server
+  writes to for everyone, and where it lives — file or URL, never a password —
+  for an administrator. It says how to switch (`test-hub init`, then restart)
+  and why the page itself cannot: a control that repoints the database can send
+  every result somewhere else.
 - **1h, 6h and 24h windows, and a custom range, on every portfolio page.** The
   Window control on the overview, analytics, suites, metrics and evidence pages
   offers 1h · 6h · 24h · 7d · 30d · 90d, and a small calendar button at its end
@@ -187,6 +210,12 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Fixed
 
+- **A PostgreSQL role that cannot create tables is told how to fix it.** Since
+  PostgreSQL 15, a role may not create tables in `public` unless it owns the
+  database, and `serve`, `db upgrade` and `init` failed there with a traceback
+  from inside Alembic. They now exit `78` with one line naming the role, the
+  database and the schema, and the `ALTER DATABASE … OWNER TO …` or
+  `GRANT CREATE ON SCHEMA …` that fixes it.
 - **The Health card's spacing.** Its body — and seven other blocks — used a
   gap class that was never a grid, so nothing in it was spaced: the count bar
   sat on the pills above it and the counters below. `.stack--sm` is a grid now.

@@ -1,9 +1,17 @@
 """Configuration, with secure defaults that have to be opted out of loudly.
 
 Everything is settable from the environment with a ``TEST_HUB_`` prefix, from a
-``.env`` file, or from the CLI. The defaults are the ones you want on a laptop:
-loopback only, no auth needed because nothing else can reach it, no CORS, modest
-size limits, data under the platform's user-data directory.
+``.env`` file, from the settings file ``test-hub init`` saves, or from the CLI.
+The defaults are the ones you want on a laptop: loopback only, no auth needed
+because nothing else can reach it, no CORS, modest size limits, data under the
+platform's user-data directory.
+
+When the same setting comes from two places, the nearer one wins: a CLI flag,
+then the environment, then a ``.env`` file in the working directory, then the
+saved settings file (:func:`default_config_file`), then the default. The saved
+file is the last word on nothing — it is what ``test-hub serve`` falls back on
+when nothing more specific is said, which is what makes ``init`` a one-time
+step rather than something every shell has to repeat.
 
 The one rule worth knowing: **binding to a non-loopback interface requires
 authentication**. Either configure tokens or pass ``--insecure-no-auth``, which
@@ -32,7 +40,13 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import Field, field_validator, model_validator
-from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+from pydantic_settings import (
+    BaseSettings,
+    DotEnvSettingsSource,
+    NoDecode,
+    PydanticBaseSettingsSource,
+    SettingsConfigDict,
+)
 
 from test_hub.errors import ConfigurationError
 
@@ -41,6 +55,7 @@ __all__ = [
     "CsvList",
     "Settings",
     "backend_of",
+    "default_config_file",
     "default_data_dir",
     "get_settings",
     "normalize_database_url",
@@ -64,6 +79,9 @@ SUPPORTED_DATABASES: tuple[str, ...] = ("sqlite", "postgresql")
 CsvList = Annotated[list[str], NoDecode]
 
 ENV_PREFIX = "TEST_HUB_"
+
+#: Names a settings file other than the default one, for every command.
+CONFIG_FILE_ENV = f"{ENV_PREFIX}CONFIG"
 
 #: Redaction patterns applied to log records and to stored failure text. Each is
 #: matched case-insensitively; the capturing group is what gets replaced, so the
@@ -113,6 +131,31 @@ def default_data_dir() -> Path:
         return Path(base) / "test-hub"
     base = os.environ.get("XDG_DATA_HOME") or str(Path.home() / ".local" / "share")
     return Path(base) / "test-hub"
+
+
+def default_config_file() -> Path:
+    """Where ``test-hub init`` saves settings, and where every command reads them.
+
+    ``TEST_HUB_CONFIG`` names another file. Otherwise it is the platform's
+    per-user configuration directory — beside the data on macOS, under
+    ``%APPDATA%`` on Windows, ``$XDG_CONFIG_HOME`` (``~/.config``) elsewhere — and
+    deliberately not the working directory: ``serve`` started from any folder
+    has to find the same database.
+
+    The format is a ``.env`` file — ``TEST_HUB_DATABASE_URL=…`` lines — so what it
+    says is spelt exactly as the environment variable that would override it.
+    """
+    override = os.environ.get(CONFIG_FILE_ENV)
+    if override:
+        return Path(override).expanduser()
+    platform = str(sys.platform)  # see default_data_dir for why not sys.platform
+    if platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "test-hub" / "config.env"
+    if platform.startswith("win"):
+        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
+        return Path(base) / "test-hub" / "config.env"
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "test-hub" / "config.env"
 
 
 def _is_loopback(host: str) -> bool:
@@ -311,6 +354,24 @@ class Settings(BaseSettings):
             "unlinked, even with no rows referencing it."
         ),
     )
+
+    @classmethod
+    def settings_customise_sources(
+        cls,
+        settings_cls: type[BaseSettings],
+        init_settings: PydanticBaseSettingsSource,
+        env_settings: PydanticBaseSettingsSource,
+        dotenv_settings: PydanticBaseSettingsSource,
+        file_secret_settings: PydanticBaseSettingsSource,
+    ) -> tuple[PydanticBaseSettingsSource, ...]:
+        """Add the saved settings file, below everything a person says directly.
+
+        Resolved on every construction rather than once at import, so
+        ``TEST_HUB_CONFIG`` set by a test or a wrapper script is honoured. A file
+        that does not exist contributes nothing.
+        """
+        saved = DotEnvSettingsSource(settings_cls, env_file=default_config_file())
+        return (init_settings, env_settings, dotenv_settings, saved, file_secret_settings)
 
     # ------------------------------------------------------------ validators
 

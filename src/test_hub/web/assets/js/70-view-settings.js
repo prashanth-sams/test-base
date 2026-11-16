@@ -18,6 +18,12 @@
  * When the server says `admin: false` this view renders an explanation instead
  * of a form. That is not politeness — the endpoints are behind a separate token
  * (ADR-0002 D8), and a form that 403s on submit is worse than no form.
+ *
+ * Above all that sits the Database card: which database this server writes to,
+ * and how to change it. It is read-only, and there is no endpoint that would
+ * make it otherwise — the choice is made where the server runs, by `test-hub
+ * init` or TEST_HUB_DATABASE_URL, because a control that repoints the database
+ * is a control that can send every result somewhere else.
  */
 (function (window, document) {
   'use strict';
@@ -43,6 +49,7 @@
     var root = el('div', {});
     var body = el('div', { className: 'stack' });
     var settings = null;
+    var server = null;
     var preview = null;
     var busy = false;
 
@@ -59,7 +66,7 @@
         el('h1', { text: 'Settings' }),
         el('p', {
           className: 'page-head__sub',
-          text: 'Retention and housekeeping for this workspace.'
+          text: 'Where results are stored, and how long they are kept.'
         })
       ]),
       el('div', { className: 'page-head__actions' }, [
@@ -156,6 +163,48 @@
         el('label', { className: 'field__label', attrs: { for: 'th-retention-unit' }, text: 'Unit' }),
         select
       ]);
+    }
+
+    function code(text) {
+      return el('code', { text: text });
+    }
+
+    function mono(text) {
+      return el('span', { className: 'mono', text: text });
+    }
+
+    /* Where results are stored. The kind of database is shown to everyone; where
+     * it lives only to administrators, because a host name, a database user and
+     * a home directory are a small map of the infrastructure — the server sends
+     * null for those fields to anyone else. */
+    function databaseCard() {
+      var db = server.database || {};
+      var rows = [
+        ['Engine', db.server || db.label || db.backend || 'unknown'],
+        ['Location', db.location ? mono(db.location)
+          : el('span', { className: 'muted' }, [code('test-hub db check'), ' on the host prints it'])],
+        server.artifacts_dir ? ['Artifacts', mono(server.artifacts_dir)] : null,
+        server.settings_file ? ['Saved settings', mono(server.settings_file)] : null
+      ];
+      return ui.card({
+        title: 'Database',
+        hint: 'Set on the server, not from here',
+        body: [
+          ui.kv(rows),
+          el('div', { className: 'stack--sm' }, [
+            el('p', { className: 'muted' }, [
+              'To switch, run ', code('test-hub init'), ' on the host — or set ',
+              code('TEST_HUB_DATABASE_URL'), ' — then restart ', code('test-hub serve'),
+              '. The new database starts empty: nothing is copied across.'
+            ]),
+            el('p', {
+              className: 'muted',
+              text: 'There is no switch on this page, on purpose: a control that repoints ' +
+                'the database is one that can send every result somewhere else.'
+            })
+          ])
+        ]
+      });
     }
 
     function policyCard() {
@@ -345,12 +394,15 @@
         body.appendChild(ui.loadingBlock('Loading settings', 'text', 3));
         return;
       }
+      if (settings.lastResult) {
+        body.appendChild(resultCard(settings.lastResult));
+      }
+      if (server) {
+        body.appendChild(databaseCard());
+      }
       if (!settings.admin) {
         body.appendChild(unavailableCard());
         return;
-      }
-      if (settings.lastResult) {
-        body.appendChild(resultCard(settings.lastResult));
       }
       body.appendChild(policyCard());
       body.appendChild(formCard());
@@ -400,15 +452,20 @@
     function load() {
       util.clear(body);
       body.appendChild(ui.loadingBlock('Loading settings', 'text', 3));
-      if (!provider.getRetention) {
-        settings = { admin: false };
-        render();
-        return;
-      }
-      provider.getRetention().then(function (result) {
-        settings = result;
-        if (result && result.retention_days) {
-          form.amount = result.retention_days;
+      var retention = provider.getRetention
+        ? provider.getRetention()
+        : Promise.resolve({ admin: false });
+      // The Database card is information, not a control: a server too old to
+      // answer, or one that fails to, leaves the retention controls as they were.
+      var serverInfo = provider.getServer
+        ? provider.getServer()['catch'](function () { return null; })
+        : Promise.resolve(null);
+      // Both, then one render — so the page does not jump when the second lands.
+      Promise.all([retention, serverInfo]).then(function (results) {
+        settings = results[0] || { admin: false };
+        server = results[1];
+        if (settings.retention_days) {
+          form.amount = settings.retention_days;
           form.unit = 'd';
         }
         render();

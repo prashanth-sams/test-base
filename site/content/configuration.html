@@ -1,8 +1,8 @@
-<!--META {"title": "Configuration", "eyebrow": "Reference", "description": "Every TEST_HUB_ setting, its default, what it actually changes, and the two places the syntax will bite you.", "lede": "Test Hub has one settings object. Everything in it is readable from the environment with a TEST_HUB_ prefix, from a .env file, or from a CLI flag, and the defaults are the ones you want on a laptop: loopback only, no auth because nothing else can reach it, modest limits, data under the platform's user-data directory."} -->
+<!--META {"title": "Configuration", "eyebrow": "Reference", "description": "Every TEST_HUB_ setting, its default, what it actually changes, and the two places the syntax will bite you.", "lede": "Test Hub has one settings object. Everything in it is readable from the environment with a TEST_HUB_ prefix, from a .env file, from the settings file test-hub init saves, or from a CLI flag, and the defaults are the ones you want on a laptop: loopback only, no auth because nothing else can reach it, modest limits, data under the platform's user-data directory."} -->
 
 <h2 id="precedence">How a setting gets its value</h2>
 
-<p>Four layers, highest first:</p>
+<p>Five layers, highest first:</p>
 
 <ol class="steps">
   <li>
@@ -22,6 +22,15 @@
     <p>Read from the <em>current working directory</em>, not from the data directory and not from
     the package. A real variable beats the file: with <code>TEST_HUB_PORT=7001</code> in
     <code>.env</code>, running under <code>TEST_HUB_PORT=7002</code> gives 7002.</p>
+  </li>
+  <li>
+    <h3>The settings file</h3>
+    <p>What <code>test-hub init</code> saves: <code>~/.config/test-hub/config.env</code> on Linux,
+    <code>~/Library/Application Support/test-hub/config.env</code> on macOS,
+    <code>%APPDATA%\test-hub\config.env</code> on Windows — or the file
+    <code>TEST_HUB_CONFIG</code> names. Same syntax and names as <code>.env</code>, read by every
+    command wherever it runs from. See <a href="deployment.html#the-settings-file">the settings
+    file</a>.</p>
   </li>
   <li>
     <h3>The default in <code>config.py</code></h3>
@@ -173,7 +182,7 @@ there is no Compose in that path — only your shell.</p>
     <code>postgresql://user:password@host:5432/dbname</code> (or <code>postgres://</code>) selects
     PostgreSQL, which needs <code>pip install "test-hub[postgres]"</code>; the Docker image already
     has it. SQLite and PostgreSQL are the two shipped and tested backends, and anything else is
-    refused at startup. See <a href="deployment.html#database">Choosing a database</a>.</td></tr>
+    refused at startup. <code>test-hub init</code> sets it — after checking the server answers — in the settings file. See <a href="deployment.html#database">Choosing a database</a>.</td></tr>
     <tr><td><code>database_pool_size</code></td><td><code>TEST_HUB_DATABASE_POOL_SIZE</code></td>
     <td><code>10</code></td><td>PostgreSQL: connections each Test Hub process keeps open.
     Ignored for SQLite.</td></tr>

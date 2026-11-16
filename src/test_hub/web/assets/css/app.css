@@ -318,6 +318,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
 ::selection { background: var(--accent-soft); }
 
 code, pre, .mono { font-family: var(--font-mono); }
+/* A command inside a sentence: set apart, and a step smaller, because mono type
+   beside sans reads a size larger than it is. */
+p code, .kv code {
+  padding: 1px 5px;
+  border-radius: var(--r-control);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-size: var(--fs-xs);
+}
+.kv .mono { font-size: var(--fs-xs); }
 
 .sr-only {
   position: absolute !important;

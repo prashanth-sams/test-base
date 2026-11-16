@@ -92,11 +92,22 @@ def postgres_schema(base_url: str) -> Iterator[str]:
 
 
 @pytest.fixture(autouse=True)
-def _isolate_settings() -> Iterator[None]:
-    """Never let a cached Settings leak between tests."""
+def _isolate_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Never let a cached Settings — or a developer's saved one — leak into a test.
+
+    ``test-hub init`` saves settings in the user's config directory, and every
+    Settings reads that file. Pointed at a file that does not exist, a machine
+    where someone has run ``init`` against their PostgreSQL behaves like CI.
+    """
+    previous = os.environ.get("TEST_HUB_CONFIG")
+    os.environ["TEST_HUB_CONFIG"] = str(tmp_path_factory.mktemp("config") / "absent.env")
     reset_settings_cache()
     yield
     reset_settings_cache()
+    if previous is None:
+        os.environ.pop("TEST_HUB_CONFIG", None)
+    else:
+        os.environ["TEST_HUB_CONFIG"] = previous
 
 
 @pytest.fixture

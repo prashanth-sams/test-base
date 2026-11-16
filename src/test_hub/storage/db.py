@@ -58,6 +58,7 @@ starting at once cannot both try to create the schema.
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
@@ -121,6 +122,23 @@ def _is_memory_url(url: str) -> bool:
 #: lock_not_available, deadlock_detected and serialization_failure.
 _CONTENTION_SQLSTATES = frozenset({"55P03", "40P01", "40001"})
 
+#: PostgreSQL's insufficient_privilege SQLSTATE.
+_INSUFFICIENT_PRIVILEGE = "42501"
+
+
+def _sqlstate(exc: BaseException) -> str | None:
+    """The SQLSTATE a PostgreSQL driver attached to ``exc``, if any."""
+    original = getattr(exc, "orig", None) or exc
+    code = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
+    return str(code) if code else None
+
+
+def _identifier(name: str) -> str:
+    """``name`` as SQL would need it typed: bare when it can be, quoted otherwise."""
+    if re.fullmatch(r"[a-z_][a-z0-9_]*", name):
+        return name
+    return '"' + name.replace('"', '""') + '"'
+
 
 def is_contention(exc: BaseException) -> bool:
     """Is this database error another writer in the way, rather than a fault?
@@ -133,8 +151,7 @@ def is_contention(exc: BaseException) -> bool:
     if isinstance(original, sqlite3.OperationalError):
         message = str(original).lower()
         return "database is locked" in message or "database table is locked" in message
-    sqlstate = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
-    return sqlstate in _CONTENTION_SQLSTATES
+    return _sqlstate(exc) in _CONTENTION_SQLSTATES
 
 
 def describe_database_url(url: str) -> str:
@@ -328,19 +345,52 @@ class Database:
         from alembic import command
 
         config = self.alembic_config()
-        with self.engine.begin() as connection:
-            if self._backend == "postgresql":
-                # SQLite's BEGIN IMMEDIATE already makes a second migrator wait.
-                # PostgreSQL would let two starting containers both see an empty
-                # schema and both try to create it; the loser would crash-loop.
-                # Queued instead, the second one finds the schema at head and
-                # does nothing.
-                connection.execute(
-                    sa.text("SELECT pg_advisory_xact_lock(CAST(:key AS BIGINT))"),
-                    {"key": _MIGRATION_LOCK},
-                )
-            config.attributes["connection"] = connection
-            command.upgrade(config, "head")
+        try:
+            with self.engine.begin() as connection:
+                if self._backend == "postgresql":
+                    # SQLite's BEGIN IMMEDIATE already makes a second migrator
+                    # wait. PostgreSQL would let two starting containers both see
+                    # an empty schema and both try to create it; the loser would
+                    # crash-loop. Queued instead, the second one finds the schema
+                    # at head and does nothing.
+                    connection.execute(
+                        sa.text("SELECT pg_advisory_xact_lock(CAST(:key AS BIGINT))"),
+                        {"key": _MIGRATION_LOCK},
+                    )
+                config.attributes["connection"] = connection
+                command.upgrade(config, "head")
+        except sa_exc.ProgrammingError as exc:
+            if _sqlstate(exc) != _INSUFFICIENT_PRIVILEGE:
+                raise
+            raise self._cannot_create_tables(exc) from exc
+
+    def _cannot_create_tables(self, exc: sa_exc.DBAPIError) -> ConfigurationError:
+        """Say who lacks which privilege, and the one statement that grants it.
+
+        The usual cause since PostgreSQL 15, which stopped letting every role
+        create tables in ``public``: a database a DBA created for an application
+        role without making that role its owner.
+        """
+        try:
+            with self._read_engine.connect() as connection:
+                row = connection.exec_driver_sql(
+                    "SELECT current_user, current_database(), current_schema()"
+                ).one()
+            user, database, schema = (str(part) for part in row)
+        except sa_exc.SQLAlchemyError:  # it answered a moment ago; the URL is a fair guess
+            parsed = make_url(self._url)
+            user = parsed.username or "the user"
+            database = parsed.database or "the database"
+            schema = "public"
+        reason = str(exc.orig if exc.orig is not None else exc).strip().splitlines()[0]
+        return ConfigurationError(
+            f"{user} can connect to {database} but cannot create tables in schema "
+            f"{schema} ({reason}). As a superuser, make it the database's owner — "
+            f"ALTER DATABASE {_identifier(database)} OWNER TO {_identifier(user)} — or "
+            f"GRANT CREATE ON SCHEMA {_identifier(schema)} TO {_identifier(user)}; "
+            "then try again.",
+            detail={"database": self.display_url},
+        )
 
     def current_revision(self) -> str | None:
         """The migration revision this database is stamped with, if any."""
@@ -467,6 +517,28 @@ class Database:
     def display_url(self) -> str:
         """The URL with its password masked. Never log :attr:`url` itself."""
         return describe_database_url(self._url)
+
+    @property
+    def location(self) -> str:
+        """Where the data lives, as a person would write it down.
+
+        The SQLite file's path, or the PostgreSQL URL with neither driver nor
+        password: ``postgresql://test_hub@db.internal:5432/test_hub``.
+        """
+        url = make_url(self._url)
+        if self._backend == "sqlite":
+            return url.database or ":memory:"
+        # Built afresh rather than with `url.set(password=None)`: `set` reads
+        # None as "unchanged", and the password would be rendered in the clear.
+        bare = URL.create(
+            drivername=self._backend,
+            username=url.username,
+            host=url.host,
+            port=url.port,
+            database=url.database,
+            query=url.query,
+        )
+        return bare.render_as_string(hide_password=False)
 
     def dispose(self) -> None:
         """Close every pooled connection. Safe to call more than once."""

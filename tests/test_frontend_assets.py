@@ -612,8 +612,35 @@ def test_the_view_never_calls_fetch_itself() -> None:
     source = settings_view_source()
     assert "fetch(" not in source
     assert "XMLHttpRequest" not in source
-    for call in ("provider.getRetention", "provider.previewPrune", "provider.runPrune"):
+    for call in (
+        "provider.getRetention",
+        "provider.getServer",
+        "provider.previewPrune",
+        "provider.runPrune",
+    ):
         assert call in source
+
+
+def test_the_database_card_explains_and_never_switches() -> None:
+    """Which database a server writes to is decided where it runs. The card says
+    how — and holds no control, because a control that repoints the database can
+    send every result somewhere else."""
+    source = settings_view_source()
+    card = source[source.index("function databaseCard") : source.index("function policyCard")]
+    assert "test-hub init" in card
+    assert "TEST_HUB_DATABASE_URL" in card
+    for control in ("el('button'", "el('input'", "el('select'", "provider."):
+        assert control not in card, control
+    provider = (WEB / "assets" / "js" / "12-live-provider.js").read_text(encoding="utf-8")
+    assert re.search(r"self\.getServer = function \(\) \{\s*return request\('server'\);", provider)
+
+
+def test_a_server_without_the_endpoint_still_gets_its_retention_controls() -> None:
+    """Server info is information: when it fails, the page renders without it."""
+    source = settings_view_source()
+    load = source[source.index("function load()") :]
+    assert "provider.getServer()['catch'](function () { return null; })" in load
+    assert "Promise.all([retention, serverInfo])" in load
 
 
 def test_the_danger_button_is_styled_after_the_base_button() -> None:

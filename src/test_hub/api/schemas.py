@@ -49,6 +49,8 @@ __all__ = [
     "PruneResponse",
     "RetentionSettingsResponse",
     "RunListResponse",
+    "ServerDatabase",
+    "ServerInfoResponse",
 ]
 
 
@@ -208,6 +210,42 @@ class HealthResponse(_Response):
     workspace_id: uuid.UUID | None = None
     live_subscribers: int = 0
     time: AwareDatetime = Field(default_factory=utcnow)
+
+
+class ServerDatabase(_Response):
+    """The database this server writes to."""
+
+    backend: str = Field(description="`sqlite` or `postgresql`.")
+    label: str = Field(description="`SQLite` or `PostgreSQL`, for display.")
+    server: str | None = Field(
+        default=None,
+        description="Engine and version, such as `PostgreSQL 16.4`. Administrators only.",
+    )
+    location: str | None = Field(
+        default=None,
+        description="The SQLite file, or the PostgreSQL URL without driver or password. "
+        "Administrators only.",
+    )
+
+
+class ServerInfoResponse(_Response):
+    """``GET /api/v1/server`` — what this server runs on, for the Settings page.
+
+    Which kind of database is no secret; where it lives is. A host name, a
+    database user and a home directory in a path are a small map of the
+    infrastructure, so those fields are filled for administrators only
+    (:func:`test_hub.api.deps.is_admin`) and are ``null`` for everyone else.
+    """
+
+    admin: bool = Field(description="Whether this caller may see the details.")
+    version: str = Field(default=__version__, description="The Test Hub version.")
+    database: ServerDatabase
+    artifacts_dir: str | None = Field(default=None, description="Administrators only.")
+    settings_file: str | None = Field(
+        default=None,
+        description="The settings file `test-hub init` saved, when there is one. "
+        "Administrators only.",
+    )
 
 
 ARTIFACT_KINDS = [kind.value for kind in ArtifactKind]
