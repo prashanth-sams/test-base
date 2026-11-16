@@ -24,14 +24,15 @@ one of those is listed under **Changed** or **Removed** with the migration.
 - **`test-hub init`: start on SQLite or PostgreSQL, set up once.** It asks where
   results should be kept, and for PostgreSQL the host, port, database and user —
   checking each answer against the real server, re-asking after a typo instead
-  of failing the setup — then creates the tables and saves the choice. It can
-  keep the password in `~/.pgpass` (owner-only, where libpq looks) and create a
-  CI token while it is there. `--yes` runs it without questions for a
-  provisioning script; the password comes from a variable named by
-  `--password-env`, never from the command line, and is never written into the
-  settings file. Run it again to switch: it says whose runs stay behind, since
-  nothing is copied between databases. See
-  [deployment](docs/deployment.md#choosing-a-database).
+  of failing the setup — then creates the tables and saves the choice, and ends
+  by saying which database is now in use. A key pressed before a question is on
+  screen never answers it. It can keep the password in `~/.pgpass` (owner-only,
+  where libpq looks) and create a CI token while it is there; a rerun can take
+  the token back. `--yes` runs it without questions for a provisioning script;
+  the password comes from a variable named by `--password-env`, never from the
+  command line, and is never written into the settings file. Run it again to
+  switch: it says whose runs stay behind, since nothing is copied between
+  databases. See [deployment](docs/deployment.md#choosing-a-database).
 - **A settings file every command reads.** What `init` saves lives in
   `~/.config/test-hub/config.env` (`~/Library/Application Support/test-hub/` on
   macOS, `%APPDATA%\test-hub\` on Windows; `TEST_HUB_CONFIG` names another), as

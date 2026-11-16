@@ -102,8 +102,8 @@ switch; nothing is copied between databases, and it names the one whose runs sta
     <tr><td><code>--database-url</code></td><td>—</td><td>The database without a password,
     <code>postgresql://user@host:5432/dbname</code>. Chooses the backend too; a URL with a
     password in it is refused, as on every command.</td></tr>
-    <tr><td><code>--data-dir</code></td><td>asked</td><td>Where artifacts — and the SQLite file —
-    are kept. Saved unless it is the platform default.</td></tr>
+    <tr><td><code>--data-dir</code></td><td>platform default</td><td>Where artifacts — and the
+    SQLite file — are kept. Not asked; saved unless it is the platform default.</td></tr>
     <tr><td><code>--password-env NAME</code></td><td><code>PGPASSWORD</code>, else asked</td>
     <td>The variable holding the PostgreSQL password.</td></tr>
     <tr><td><code>--save-password</code> / <code>--no-save-password</code></td><td>asked; no with
@@ -124,7 +124,6 @@ switch; nothing is copied between databases, and it names the one whose runs sta
     1  SQLite      a file on this machine, nothing to install
     2  PostgreSQL  a database server you already run
   Choose [1]: 2
-  Data directory — artifacts, and the SQLite file [/home/you/.local/share/test-hub]:
 
   Host [localhost]: db.internal
   Port [5432]:

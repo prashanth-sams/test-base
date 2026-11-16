@@ -259,21 +259,83 @@ def test_a_password_variable_that_is_not_set_is_named(runner: CliRunner, home: P
 
 def test_interactive_sqlite(runner: CliRunner, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TEST_HUB_DATA_DIR", str(home / "data"))
-    # SQLite; the offered data directory; no token.
-    result = invoke(runner, "init", input="1\n\nn\n")
+    result = invoke(runner, "init", input="1\nn\n")  # SQLite; no token
     assert result.exit_code == 0, said(result)
     assert "Where should results be kept?" in result.output
+    assert "Data directory" not in result.output, "a second free-text answer is a trap"
     assert read_settings(config(home)) == {"TEST_HUB_DATA_DIR": str((home / "data").resolve())}
     assert "is set in this shell" not in result.output, "the shell and the file agree"
+
+
+def test_the_summary_says_which_database_is_now_in_use(runner: CliRunner, home: Path) -> None:
+    data = home / "data"
+    result = invoke(runner, "init", "--yes", "--data-dir", str(data))
+    assert result.exit_code == 0, said(result)
+    assert f"using     SQLite — {data.resolve() / 'test-hub.db'}" in result.output
 
 
 def test_a_wrong_answer_is_asked_again(
     runner: CliRunner, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("TEST_HUB_DATA_DIR", str(home / "data"))
-    result = invoke(runner, "init", input="3\n1\n\nn\n")
+    result = invoke(runner, "init", input="3\n1\nn\n")
     assert result.exit_code == 0, said(result)
-    assert "type 1 or 2" in result.output
+    assert "type 1 for SQLite or 2 for PostgreSQL" in result.output
+
+
+def test_postgresql_can_be_chosen_by_name(
+    runner: CliRunner, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("TEST_HUB_DATA_DIR", str(home / "data"))
+    answers = ["Postgres", "127.0.0.1", "1", "hub", "hub", "", "n"]
+    result = invoke(runner, "init", input="\n".join(answers) + "\n")
+    assert "Host [localhost]" in result.output
+    assert isinstance(result.exception, ConfigurationError), "port 1 refuses"
+
+
+def test_a_rerun_can_drop_the_saved_token(
+    runner: CliRunner, home: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A token turns authentication on, so taking it back has to be possible
+    without editing the file by hand."""
+    data = str(home / "data")
+    assert invoke(runner, "init", "--yes", "--data-dir", data, "--token").exit_code == 0
+    assert "TEST_HUB_API_TOKEN_HASHES" in read_settings(config(home))
+
+    # SQLite; keep the token already saved? no; create one? no.
+    result = invoke(runner, "init", "--data-dir", data, input="1\nn\nn\n")
+    assert result.exit_code == 0, said(result)
+    assert "Keep the CI token already saved?" in result.output
+    assert "removed — publishing needs no token again" in result.output
+    assert "TEST_HUB_API_TOKEN_HASHES" not in read_settings(config(home))
+    reset_settings_cache()
+    assert Settings().auth_enabled is False
+
+
+@pytest.mark.skipif(not POSIX, reason="needs a pseudo-terminal")
+def test_keys_pressed_before_a_question_do_not_answer_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An Enter pressed while init was starting once answered "SQLite or
+    PostgreSQL?" with the default nobody saw — and the "2" typed for it went to
+    the next question. Keys waiting at the terminal are dropped before asking."""
+    import pty
+    import select
+    import sys
+
+    from test_hub.cli.commands import init as setup
+
+    leader, follower = pty.openpty()
+    try:
+        terminal = os.fdopen(follower, "r", closefd=False)
+        monkeypatch.setattr(sys, "stdin", terminal)
+        os.write(leader, b"\n")
+        assert select.select([follower], [], [], 2)[0], "the keypress is waiting"
+        setup._discard_typeahead()
+        assert not select.select([follower], [], [], 0.2)[0], "and is gone"
+    finally:
+        os.close(leader)
+        os.close(follower)
 
 
 def test_a_server_that_does_not_answer_can_be_retyped_or_given_up(
@@ -284,7 +346,6 @@ def test_a_server_that_does_not_answer_can_be_retyped_or_given_up(
     monkeypatch.setenv("TEST_HUB_DATA_DIR", str(home / "data"))
     answers = [
         "2",  # PostgreSQL
-        "",  # the offered data directory
         "127.0.0.1",
         "not-a-port",
         "1",  # a port that refuses

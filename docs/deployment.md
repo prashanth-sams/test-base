@@ -282,7 +282,8 @@ $ test-hub serve
 ```
 
 `init` asks for the host, port, database and user, and keeps asking until the
-server answers — a typo costs a retype, not the setup. It creates the tables,
+server answers — a typo costs a retype, not the setup. Keys pressed before a
+question is on screen are ignored rather than taken as its answer. It creates the tables,
 offers to keep the password in `~/.pgpass` (libpq's own file, readable only by
 you), and can create a token for CI while it is there:
 
@@ -295,7 +296,6 @@ $ test-hub init
     1  SQLite      a file on this machine, nothing to install
     2  PostgreSQL  a database server you already run
   Choose [1]: 2
-  Data directory — artifacts, and the SQLite file [/home/you/.local/share/test-hub]:
 
   Host [localhost]: db.internal
   Port [5432]:
@@ -312,6 +312,8 @@ $ test-hub init
 
   Create a token for CI to publish with? … [y/N]:
 
+  using     PostgreSQL — postgresql://test_hub@db.internal:5432/test_hub
+  data      /home/you/.local/share/test-hub  (artifacts; --data-dir moves it)
   saved     /home/you/.config/test-hub/config.env
 
   Next:

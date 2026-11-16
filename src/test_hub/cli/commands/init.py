@@ -29,11 +29,11 @@ import importlib.util
 import os
 import re
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import quote, unquote, urlsplit
 
 import typer
@@ -334,7 +334,7 @@ def _prepare(url: str | None, data_dir: Path, *, confirm: bool) -> None:
             _say("schema", f"{before} (up to date)")
             return
         _say("schema", "empty" if before is None else f"{before}, {head} available")
-        if confirm and not typer.confirm("  Create Test Hub's tables now?", default=True):
+        if confirm and not _confirm("  Create Test Hub's tables now?", default=True):
             _say("schema", "left as it is — `test-hub serve` creates it on start")
             return
         database.upgrade()
@@ -353,18 +353,60 @@ def _platform_data_dir() -> Path:
             os.environ[DATA_DIR] = saved
 
 
-#: Prompt answers are checked by a plain ``value_proc``, not a ``type=``: what
-#: ``type`` accepts changed between Typer releases (click's types, then Python
+def _discard_typeahead() -> None:
+    """Forget keys pressed before the question was on screen.
+
+    Starting up and checking a server both pause, and an Enter pressed during a
+    pause would otherwise answer the next question with its default — one the
+    person never saw. That is how "PostgreSQL" became SQLite in a folder named
+    ``2``: the stray Enter chose option 1, and the ``2`` meant for that question
+    answered the next. Best effort, and only at a terminal: piped answers are
+    meant to be read.
+    """
+    if not sys.stdin.isatty():
+        return
+    with contextlib.suppress(Exception):  # an odd terminal is no reason to fail setup
+        if sys.platform == "win32":
+            import msvcrt
+
+            while msvcrt.kbhit():
+                msvcrt.getwch()
+        else:
+            import termios
+
+            termios.tcflush(sys.stdin, termios.TCIFLUSH)
+
+
+#: Answers are checked by a plain ``value_proc``, not a ``type=``: what ``type``
+#: accepts changed between Typer releases (click's types, then Python
 #: annotations), and a ``value_proc`` that raises ``BadParameter`` re-asks in all.
 
 
-def _one_of(*options: str) -> Callable[[str], str]:
-    def check(value: str) -> str:
-        if str(value).strip() in options:
-            return str(value).strip()
-        raise typer.BadParameter(f"type {' or '.join(options)}")
+def _ask(text: str, **options: Any) -> Any:
+    _discard_typeahead()
+    return typer.prompt(text, **options)
 
-    return check
+
+def _confirm(text: str, *, default: bool) -> bool:
+    _discard_typeahead()
+    return bool(typer.confirm(text, default=default))
+
+
+_BACKEND_ANSWERS = {
+    "1": Backend.sqlite,
+    "sqlite": Backend.sqlite,
+    "2": Backend.postgresql,
+    "postgresql": Backend.postgresql,
+    "postgres": Backend.postgresql,
+    "pg": Backend.postgresql,
+}
+
+
+def _backend_answer(value: str) -> Backend:
+    picked = _BACKEND_ANSWERS.get(str(value).strip().lower())
+    if picked is None:
+        raise typer.BadParameter("type 1 for SQLite or 2 for PostgreSQL")
+    return picked
 
 
 def _port(value: str) -> int:
@@ -375,10 +417,10 @@ def _port(value: str) -> int:
 
 
 def _ask_postgres(defaults: tuple[str, int, str, str]) -> str:
-    host = typer.prompt("  Host", default=defaults[0])
-    port: int = typer.prompt("  Port", default=str(defaults[1]), value_proc=_port)
-    name = typer.prompt("  Database", default=defaults[2])
-    user = typer.prompt("  User", default=defaults[3])
+    host = _ask("  Host", default=defaults[0])
+    port: int = _ask("  Port", default=str(defaults[1]), value_proc=_port)
+    name = _ask("  Database", default=defaults[2])
+    user = _ask("  User", default=defaults[3])
     return _postgres_url(host, port, name, user)
 
 
@@ -414,16 +456,14 @@ def _postgres_password(
         if previous
         else f"empty if {_shown(pgpass_file())} has it, or the server needs none"
     )
-    entered: str = typer.prompt(
-        f"  Password ({hint})", default="", hide_input=True, show_default=False
-    )
+    entered: str = _ask(f"  Password ({hint})", default="", hide_input=True, show_default=False)
     return entered or previous
 
 
 def _password_step(url: str, password: str, save: bool | None, *, ask: bool) -> None:
     """Every later command needs the password too: keep it where libpq looks, or say so."""
     if save is None:
-        save = ask and typer.confirm(
+        save = ask and _confirm(
             f"  Keep the password in {_shown(pgpass_file())}, readable only by you, so every "
             "command can connect?",
             default=True,
@@ -461,7 +501,8 @@ def init(
         Path | None,
         typer.Option(
             "--data-dir",
-            help="Where artifacts — and the SQLite file — are kept. Asked when not given.",
+            help="Where artifacts — and the SQLite file — are kept. Default: the platform's "
+            "data directory.",
             show_default=False,
         ),
     ] = None,
@@ -529,21 +570,17 @@ def init(
         typer.echo("  Where should results be kept?")
         typer.echo("    1  SQLite      a file on this machine, nothing to install")
         typer.echo("    2  PostgreSQL  a database server you already run")
-        picked = typer.prompt("  Choose", default="1", value_proc=_one_of("1", "2"))
-        backend = Backend.postgresql if picked == "2" else Backend.sqlite
+        backend = _ask("  Choose", default="1", value_proc=_backend_answer)
     else:
         backend = Backend.sqlite
 
     # ---------------------------------------------------------------- where
-    # Offered: wherever this shell would put it. Saved: anything but the
-    # platform's own default — a directory that only TEST_HUB_DATA_DIR in this
-    # shell chose would otherwise be forgotten by every other shell.
-    offered = default_data_dir().expanduser().resolve()
-    if data_dir is None and ask:
-        data_dir = Path(
-            typer.prompt("  Data directory — artifacts, and the SQLite file", default=str(offered))
-        )
-    chosen_dir = (data_dir or offered).expanduser().resolve()
+    # Not asked: the default suits nearly everyone, and a second free-text answer
+    # straight after a numbered menu is where a "2" meant for the menu lands.
+    # Saved: anything but the platform's own default — a directory that only
+    # TEST_HUB_DATA_DIR in this shell chose would otherwise be forgotten by
+    # every other shell.
+    chosen_dir = (data_dir or default_data_dir()).expanduser().resolve()
     values: dict[str, str | None] = {
         DATABASE_URL: None,
         DATA_DIR: None if chosen_dir == _platform_data_dir() else str(chosen_dir),
@@ -562,27 +599,42 @@ def init(
             _password_step(url, password, save_password, ask=ask)
 
     # ---------------------------------------------------------------- token
+    hashes = [part for part in existing.get(TOKEN_HASHES, "").split(",") if part.strip()]
+    dropped = False
+    if hashes and ask and token is None:
+        count = "the CI token" if len(hashes) == 1 else f"the {len(hashes)} CI tokens"
+        if not _confirm(f"\n  Keep {count} already saved?", default=True):
+            hashes, dropped = [], True
     if token is None:
-        token = ask and typer.confirm(
-            "\n  Create a token for CI to publish with? Authentication turns on: publishing "
-            "needs the token, the dashboard stays readable, and clearing old data moves to "
-            "`test-hub prune`",
-            default=False,
+        question = (
+            "\n  Create another CI token?"
+            if hashes
+            else "\n  Create a token for CI to publish with? Authentication turns on: "
+            "publishing needs the token, the dashboard stays readable, and clearing old "
+            "data moves to `test-hub prune`"
         )
+        token = ask and _confirm(question, default=False)
     plaintext = None
     if token:
         from test_hub.api.security import generate_token, hash_token
 
         plaintext = generate_token()
-        kept = [part for part in existing.get(TOKEN_HASHES, "").split(",") if part.strip()]
-        values[TOKEN_HASHES] = ",".join([*kept, hash_token(plaintext)])
-    elif TOKEN_HASHES in existing:
-        values[TOKEN_HASHES] = existing[TOKEN_HASHES]
+        hashes.append(hash_token(plaintext))
+    values[TOKEN_HASHES] = ",".join(hashes) or None
 
     # ----------------------------------------------------------------- save
     write_settings(target, values)
     typer.echo()
+    label = "PostgreSQL" if backend is Backend.postgresql else "SQLite"
+    _say(
+        "using",
+        f"{label} — {values[DATABASE_URL] or chosen_dir / 'test-hub.db'}",
+        typer.colors.GREEN,
+    )
+    _say("data", f"{chosen_dir}  (artifacts; --data-dir moves it)")
     _say("saved", str(target), typer.colors.GREEN)
+    if dropped:
+        _say("tokens", "removed — publishing needs no token again", typer.colors.YELLOW)
     if os.environ.get(CONFIG_FILE_ENV):
         _say("note", f"{CONFIG_FILE_ENV} chose this file — keep it set where Test Hub runs")
     overridden = _overridden(values)
@@ -638,7 +690,7 @@ def _connect_postgres(
             if url is not None or not ask:
                 raise
             typer.secho(f"  {exc.message}", fg=typer.colors.RED)
-            if not typer.confirm("  Try different details?", default=True):
+            if not _confirm("  Try different details?", default=True):
                 raise
             defaults = _parts_of(candidate)
             continue
