@@ -235,6 +235,7 @@ def test_an_unreachable_postgresql_saves_nothing(runner: CliRunner, home: Path) 
     )
     assert isinstance(result.exception, ConfigurationError)
     assert result.exception.exit_code == 78
+    assert "hint: nothing is accepting connections on 127.0.0.1:1" in result.exception.message
     assert not config(home).exists()
 
 
@@ -356,9 +357,40 @@ def test_a_server_that_does_not_answer_can_be_retyped_or_given_up(
     ]
     result = invoke(runner, "init", input="\n".join(answers) + "\n")
     assert "a port is a number from 1 to 65535" in result.output
+    assert "Is the server running on that host" in result.output, "libpq's own hint survives"
+    assert "hint      nothing is accepting connections on 127.0.0.1:1" in result.output
     assert "Try different details?" in result.output
     assert isinstance(result.exception, ConfigurationError)
     assert not config(home).exists()
+
+
+@pytest.mark.parametrize(
+    ("reason", "expected"),
+    [
+        (
+            "connection failed: … failed: fe_sendauth: no password supplied",
+            "type it at the Password",
+        ),
+        ('FATAL:  password authentication failed for user "hub"', "the password for hub is wrong"),
+        ('FATAL:  database "results" does not exist', "CREATE DATABASE results OWNER hub;"),
+        ('FATAL:  role "hub" does not exist', "there is no user hub"),
+        ('could not translate host name "db.internl" to address', "db.internl does not resolve"),
+        ("could not receive data from server: Connection refused", "or try 127.0.0.1"),
+    ],
+)
+def test_the_hint_names_the_likely_fix(reason: str, expected: str) -> None:
+    from test_hub.cli.commands.init import _hint_for
+
+    host = "db.internl" if "translate" in reason else "localhost"
+    hint = _hint_for(reason, f"postgresql://hub@{host}:5432/results", ask=True)
+    assert hint is not None
+    assert expected in hint
+
+
+def test_an_unfamiliar_failure_gets_no_guess() -> None:
+    from test_hub.cli.commands.init import _hint_for
+
+    assert _hint_for("SSL SYSCALL error: EOF detected", "postgresql://hub@db/x", ask=True) is None
 
 
 # ---------------------------------------------------------- the file itself

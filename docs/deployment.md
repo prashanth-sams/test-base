@@ -394,10 +394,13 @@ A few things worth knowing:
   copied to PostgreSQL. Keep the old instance running for its history until it
   ages out, and point CI at the new one.
 
-If anything is wrong, Test Hub says so in one line and exits `78` (`EX_CONFIG`)
-before it binds a port: an unsupported backend, a missing driver
-(`pip install 'test-hub[postgres]'`), or a server it cannot reach — with the
-reason the server gave, and the URL with its password masked. A role that can
+If anything is wrong, Test Hub says so and exits `78` (`EX_CONFIG`) before it
+binds a port: an unsupported backend, a missing driver
+(`pip install 'test-hub[postgres]'`), or a server it cannot reach — with the URL,
+its password masked, and every address tried with the reason it gave. `localhost`
+is two addresses, `::1` and `127.0.0.1`, and a server in Docker refuses on both
+for the few seconds it takes to start; `init` adds a hint for that, and for a
+missing password, user or database. A role that can
 connect but not create tables — the usual cause since PostgreSQL 15, a database
 the role does not own — is told the statement that fixes it:
 

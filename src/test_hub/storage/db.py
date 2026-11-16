@@ -85,6 +85,7 @@ __all__ = [
     "describe_database_url",
     "is_contention",
     "migrations_path",
+    "why_unreachable",
 ]
 
 #: Every migrator takes this lock first, so concurrent ``upgrade()`` calls queue.
@@ -131,6 +132,46 @@ def _sqlstate(exc: BaseException) -> str | None:
     original = getattr(exc, "orig", None) or exc
     code = getattr(original, "sqlstate", None) or getattr(original, "pgcode", None)
     return str(code) if code else None
+
+
+#: libpq's account of one failed address: `connection to server at "::1", port 5432 failed: …`
+_FAILED_ATTEMPT = re.compile(
+    r'connection to server at "(?P<address>[^"]+)", port (?P<port>\d+) failed: (?P<why>.*)'
+)
+_ALL_ATTEMPTS = "Multiple connection attempts failed. All failures were:"
+
+
+def why_unreachable(text: str) -> str:
+    """A driver's connection error, cut to what a person needs.
+
+    Every address tried, each with its reason and libpq's own hint. Not just the
+    first line: for ``localhost`` libpq tries ``::1`` and then ``127.0.0.1``, and
+    psycopg puts the *last* failure first — so the first line alone names one
+    address of two, and drops the "is the server running?" that follows it.
+    """
+    lines = text.strip().splitlines()
+    if _ALL_ATTEMPTS in lines:
+        lines = lines[lines.index(_ALL_ATTEMPTS) + 1 :]
+    attempts: dict[str, str] = {}
+    for index, line in enumerate(lines):
+        match = _FAILED_ATTEMPT.search(line)
+        if match is None:
+            continue
+        hints = []
+        for follow in lines[index + 1 :]:
+            if not follow.startswith("\t"):
+                break
+            hints.append(follow.strip())
+        why = " ".join(match["why"].split())
+        if hints:
+            why += f" ({' '.join(hints)})"
+        attempts.setdefault(match["address"], why)
+    if not attempts:
+        return lines[0].strip() if lines else "no reason given"
+    if len(attempts) == 1:
+        ((address, why),) = attempts.items()
+        return f"{address}: {why}"
+    return "".join(f"\n    {address}: {why}" for address, why in attempts.items())
 
 
 def _identifier(name: str) -> str:
@@ -411,18 +452,18 @@ class Database:
         """Prove the database answers, or raise a :class:`ConfigurationError` saying why.
 
         Called before the first migration so that a wrong host, a wrong password
-        or a server that is still starting is reported as one line naming the
-        database, rather than as a driver traceback from deep inside Alembic.
+        or a server that is still starting is reported naming the database and
+        every address tried, rather than as a driver traceback from deep inside
+        Alembic.
         Uses the read-only engine so that on SQLite it never takes the write lock.
         """
         try:
             with self._read_engine.connect() as connection:
                 connection.exec_driver_sql("SELECT 1")
         except (sa_exc.OperationalError, sa_exc.InterfaceError) as exc:
-            reason = str(exc.orig if exc.orig is not None else exc).strip()
+            reason = why_unreachable(str(exc.orig if exc.orig is not None else exc))
             raise ConfigurationError(
-                f"cannot reach the {self.backend_label} database at {self.display_url}: "
-                f"{reason.splitlines()[0] if reason else 'no reason given'}",
+                f"cannot reach the {self.backend_label} database at {self.display_url}: {reason}",
                 detail={"database": self.display_url},
             ) from exc
 

@@ -217,6 +217,12 @@ one of those is listed under **Changed** or **Removed** with the migration.
   from inside Alembic. They now exit `78` with one line naming the role, the
   database and the schema, and the `ALTER DATABASE … OWNER TO …` or
   `GRANT CREATE ON SCHEMA …` that fixes it.
+- **An unreachable PostgreSQL server is described address by address.** For
+  `localhost`, libpq tries `::1` and then `127.0.0.1`, and the error kept only
+  its first line: one address of two, without libpq's "is the server running
+  on that host?". Every address tried is listed now with its reason, and
+  `init` adds a hint for a server still starting (in Docker, that takes a few
+  seconds), a missing password, and an unknown user or database.
 - **The Health card's spacing.** Its body — and seven other blocks — used a
   gap class that was never a grid, so nothing in it was spaced: the count bar
   sat on the pills above it and the counters below. `.stack--sm` is a grid now.

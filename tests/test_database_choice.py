@@ -20,7 +20,7 @@ from test_hub.config import DEFAULT_REDACTION_PATTERNS, Settings, normalize_data
 from test_hub.errors import ConfigurationError
 from test_hub.logging import Redactor
 from test_hub.storage import create_database
-from test_hub.storage.db import describe_database_url
+from test_hub.storage.db import describe_database_url, why_unreachable
 
 # ------------------------------------------------------------------ URLs
 
@@ -96,6 +96,46 @@ def test_a_missing_driver_says_what_to_install(
 def test_passwords_are_masked_wherever_the_url_is_shown() -> None:
     shown = describe_database_url("postgresql+psycopg://hub:s3cret@db:5432/hub")
     assert shown == "postgresql+psycopg://hub:***@db:5432/hub"
+
+
+def test_every_address_tried_is_named_with_its_reason() -> None:
+    """For localhost libpq tries ::1 then 127.0.0.1, and psycopg leads with the
+    last failure. The first line alone named one address of two, and lost
+    libpq's "is the server running?" — exactly the line a person needed."""
+    text = (
+        'connection failed: connection to server at "127.0.0.1", port 5432 failed: '
+        "Connection refused\n"
+        "\tIs the server running on that host and accepting TCP/IP connections?\n"
+        "Multiple connection attempts failed. All failures were:\n"
+        "- host: 'localhost', port: '5432', hostaddr: '::1': connection failed: "
+        'connection to server at "::1", port 5432 failed: could not receive data from '
+        "server: Connection refused\n"
+        "- host: 'localhost', port: '5432', hostaddr: '127.0.0.1': connection failed: "
+        'connection to server at "127.0.0.1", port 5432 failed: Connection refused\n'
+        "\tIs the server running on that host and accepting TCP/IP connections?"
+    )
+    assert why_unreachable(text).splitlines() == [
+        "",
+        "    ::1: could not receive data from server: Connection refused",
+        "    127.0.0.1: Connection refused (Is the server running on that host and accepting "
+        "TCP/IP connections?)",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            'connection failed: connection to server at "10.0.0.5", port 5432 failed: '
+            'FATAL:  password authentication failed for user "hub"',
+            '10.0.0.5: FATAL: password authentication failed for user "hub"',
+        ),
+        ('invalid dsn: missing "=" after "x"', 'invalid dsn: missing "=" after "x"'),
+        ("", "no reason given"),
+    ],
+)
+def test_one_failure_reads_on_one_line(text: str, expected: str) -> None:
+    assert why_unreachable(text) == expected
 
 
 def test_the_location_a_person_reads_has_no_driver_and_no_password(tmp_path: Path) -> None:

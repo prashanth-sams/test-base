@@ -424,6 +424,42 @@ def _ask_postgres(defaults: tuple[str, int, str, str]) -> str:
     return _postgres_url(host, port, name, user)
 
 
+#: What a driver says when nothing at the address is accepting connections yet.
+_NOT_LISTENING = (
+    "connection refused",
+    "could not receive data",
+    "closed the connection unexpectedly",
+    "timeout expired",
+    "timed out",
+)
+
+
+def _hint_for(reason: str, url: str, *, ask: bool) -> str | None:
+    """One line on what to try next, for the failures people actually hit."""
+    text = reason.lower()
+    host, port, database, user = _parts_of(url)
+    if "no password supplied" in text:
+        if ask:
+            return "the server wants a password — type it at the Password prompt"
+        return "the server wants a password — name its variable with --password-env"
+    if "password authentication failed" in text:
+        return f"the password for {user} is wrong — or {user} is not a user there"
+    if f'database "{database.lower()}" does not exist' in text:
+        return f"there is no database {database} yet: CREATE DATABASE {database} OWNER {user};"
+    if f'role "{user.lower()}" does not exist' in text:
+        return f"there is no user {user} on that server: CREATE ROLE {user} LOGIN PASSWORD '…';"
+    if any(sign in text for sign in _NOT_LISTENING):
+        tip = (
+            f"nothing is accepting connections on {host}:{port}. Is PostgreSQL running? "
+            "In Docker it takes a few seconds to start: `docker logs <container>` says "
+            "when it is ready"
+        )
+        return tip + (" — or try 127.0.0.1, which skips IPv6" if host == "localhost" else "")
+    if "could not translate host name" in text or "nodename nor servname" in text:
+        return f"{host} does not resolve — check the spelling"
+    return None
+
+
 def _shown(path: Path) -> str:
     """``path`` with the home directory written as ``~``, the way people know it."""
     with contextlib.suppress(ValueError):
@@ -686,10 +722,15 @@ def _connect_postgres(
             with _password(password):
                 _prepare(candidate, data_dir, confirm=ask)
         except ConfigurationError as exc:
+            hint = _hint_for(exc.message, candidate, ask=ask)
             # A typo in a host name should cost a retype, not the whole setup.
             if url is not None or not ask:
-                raise
+                if hint is None:
+                    raise
+                raise ConfigurationError(f"{exc.message}\nhint: {hint}", detail=exc.detail) from exc
             typer.secho(f"  {exc.message}", fg=typer.colors.RED)
+            if hint:
+                _say("hint", hint, typer.colors.YELLOW)
             if not _confirm("  Try different details?", default=True):
                 raise
             defaults = _parts_of(candidate)
