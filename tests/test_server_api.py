@@ -44,6 +44,7 @@ def test_the_local_dashboard_sees_where_its_data_lives(client: Any, context: Any
     """Loopback with no authentication is the laptop case, and admin."""
     body = client.get(SERVER).json()
     assert body["admin"] is True
+    assert body["auth_enabled"] is False
     database = body["database"]
     assert database["backend"] == context.database.backend
     assert database["label"] in ("SQLite", "PostgreSQL")
@@ -69,6 +70,7 @@ def test_everyone_else_learns_only_the_kind_of_database(tmp_path: Path) -> None:
             for headers in ({}, {"Authorization": "Bearer ths_publisher"}):
                 body = api.get(SERVER, headers=headers).json()
                 assert body["admin"] is False
+                assert body["auth_enabled"] is True, "why the page cannot clear data"
                 assert body["database"] == {
                     "backend": "sqlite",
                     "label": "SQLite",

@@ -11,7 +11,9 @@ run everywhere.
 from __future__ import annotations
 
 import json
+import os
 import re
+import sys
 from typing import Any
 
 import pytest
@@ -633,6 +635,64 @@ def test_the_database_card_explains_and_never_switches() -> None:
         assert control not in card, control
     provider = (WEB / "assets" / "js" / "12-live-provider.js").read_text(encoding="utf-8")
     assert re.search(r"self\.getServer = function \(\) \{\s*return request\('server'\);", provider)
+
+
+def test_the_tokens_card_gives_the_steps_and_holds_no_secret() -> None:
+    """Creating a token happens on the server and the token goes to whoever
+    publishes: the card says how, for each platform, and takes nothing in."""
+    source = settings_view_source()
+    card = source[source.index("function tokensCard") : source.index("function policyCard")]
+    for step in (
+        "test-hub init",
+        "test-hub token create",
+        "TEST_HUB_API_TOKEN_HASHES",
+        "TEST_HUB_TOKEN",
+    ):
+        assert step in card, step
+    for platform in ("macos", "linux", "windows"):
+        assert f"value: '{platform}'" in card
+    for control in ("el('input'", "provider."):
+        assert control not in card, control
+
+
+@pytest.mark.skipif(os.name != "posix", reason="moves the home directory through HOME")
+def test_the_settings_file_paths_on_the_page_are_the_ones_init_uses(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from test_hub.config import default_config_file
+
+    source = settings_view_source()
+    paths = dict(re.findall(r"(macos|linux|windows): \{\s*file: '([^']+)'", source))
+    monkeypatch.delenv("TEST_HUB_CONFIG", raising=False)
+    monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
+    monkeypatch.setenv("HOME", "/home/you")
+    for platform, key in (("darwin", "macos"), ("linux", "linux")):
+        monkeypatch.setattr(sys, "platform", platform)
+        assert paths[key].replace("~", "/home/you", 1) == str(default_config_file())
+    assert paths["windows"] == "%APPDATA%\\\\test-hub\\\\config.env"
+
+
+def test_the_retention_card_names_the_real_cause() -> None:
+    """With a token set the page cannot delete, and it was read as "PostgreSQL
+    has no retention". The card says it is the token, and what works instead."""
+    source = settings_view_source()
+    card = source[source.index("function unavailableCard") : source.index("function render")]
+    assert "server.auth_enabled" in card
+    assert "not the database" in card
+    assert "test-hub prune --older-than 90d --dry-run" in card
+    result = source[source.index("function resultCard") : source.index("function unavailableCard")]
+    assert "autovacuum" in result, "after a prune, PostgreSQL is not told about SQLite pages"
+
+
+def test_typing_in_the_retention_form_does_not_rebuild_the_page() -> None:
+    """Every keystroke used to redraw the whole page, replacing the field being
+    typed in: "30" came out as "3". A change now redraws only the preview."""
+    source = settings_view_source()
+    for name in ("invalidatePreview", "setBusy"):
+        body = source[source.index(f"function {name}(") :]
+        body = body[: body.index("\n    }\n")]
+        assert "refreshPreview()" in body, name
+        assert "render()" not in body, name
 
 
 def test_a_server_without_the_endpoint_still_gets_its_retention_controls() -> None:

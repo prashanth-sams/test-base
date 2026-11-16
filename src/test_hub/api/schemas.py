@@ -238,6 +238,10 @@ class ServerInfoResponse(_Response):
     """
 
     admin: bool = Field(description="Whether this caller may see the details.")
+    auth_enabled: bool = Field(
+        description="Whether publishing needs a token. No secret: an unauthenticated POST "
+        "answers the same question with a 401."
+    )
     version: str = Field(default=__version__, description="The Test Hub version.")
     database: ServerDatabase
     artifacts_dir: str | None = Field(default=None, description="Administrators only.")

@@ -320,7 +320,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 code, pre, .mono { font-family: var(--font-mono); }
 /* A command inside a sentence: set apart, and a step smaller, because mono type
    beside sans reads a size larger than it is. */
-p code, .kv code {
+p code, .kv code, .howto code {
   padding: 1px 5px;
   border-radius: var(--r-control);
   background: var(--surface-inset);
@@ -836,6 +836,21 @@ table.sr-only,
   font-size: var(--fs-xs);
   line-height: 1.6;
 }
+/* Numbered steps to follow, at the size of the text around them. */
+.howto {
+  display: grid;
+  gap: var(--sp-2);
+  margin: var(--sp-3) 0;
+  padding-left: var(--sp-5);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+/* The platform switch under them: as wide as its buttons, and the list beside
+   it without the definition list's default margins. */
+.howto__os > .segmented { justify-self: start; }
+.howto__os > .kv { margin: 0; }
 @keyframes menu-in {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }

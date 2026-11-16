@@ -39,12 +39,18 @@ one of those is listed under **Changed** or **Removed** with the migration.
   `TEST_HUB_*` lines anyone can edit. A flag beats the environment, the
   environment beats `./.env`, and `./.env` beats this file, so nothing that
   works today changes. See [the settings file](docs/deployment.md#the-settings-file).
-- **A Database card on the Settings page**, from a new read-only
-  [`GET /api/v1/server`](docs/api.md#get-apiv1server): which engine a server
-  writes to for everyone, and where it lives — file or URL, never a password —
-  for an administrator. It says how to switch (`test-hub init`, then restart)
-  and why the page itself cannot: a control that repoints the database can send
-  every result somewhere else.
+- **Database and Publishing tokens cards on the Settings page**, from a new
+  read-only [`GET /api/v1/server`](docs/api.md#get-apiv1server). The Database
+  card shows which engine a server writes to for everyone, and where it lives —
+  file or URL, never a password — for an administrator; it says how to switch
+  (`test-hub init`, then restart) and why the page itself cannot: a control that
+  repoints the database can send every result somewhere else. The Publishing
+  tokens card says whether publishing needs a token, and how to set one up —
+  create it, put its hash in the settings file, restart, set `TEST_HUB_TOKEN`
+  where tests publish from — with the commands for macOS, Linux and Windows.
+  When a token stops the page from clearing data, the Retention card now says
+  that is the cause — not the database — and gives the `test-hub prune`
+  commands that work instead.
 - **1h, 6h and 24h windows, and a custom range, on every portfolio page.** The
   Window control on the overview, analytics, suites, metrics and evidence pages
   offers 1h · 6h · 24h · 7d · 30d · 90d, and a small calendar button at its end
@@ -211,6 +217,11 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Fixed
 
+- **Typing a cutoff on the Settings page kept only its first digit.** Every
+  keystroke redrew the whole page and replaced the field being typed in, so
+  "30" came out as "3". A change now redraws only the preview it invalidates.
+  After a prune on PostgreSQL, the page also stopped saying that SQLite keeps
+  the freed pages.
 - **A PostgreSQL role that cannot create tables is told how to fix it.** Since
   PostgreSQL 15, a role may not create tables in `public` unless it owns the
   database, and `serve`, `db upgrade` and `init` failed there with a traceback

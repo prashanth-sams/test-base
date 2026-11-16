@@ -529,25 +529,30 @@ years, and — this is the part that matters — **previews exactly what would b
 deleted before anything is**. Changing any field throws the preview away, so the
 delete button always describes the numbers on screen.
 
-**Who may use it.** Deleting needs an administrator token, which is a *different*
-list from the tokens CI publishes with:
+**Who may use it.** Deleting needs the admin scope — a *different* list from the
+tokens CI publishes with — and the page itself never sends a token. So the page
+clears data on one kind of instance: **a loopback instance with no tokens**, the
+laptop case, which is admin already because anyone who can reach that port can
+run `test-hub prune` in a terminal anyway. It is the same on SQLite and
+PostgreSQL.
+
+**Once a publishing token is set** (`test-hub init`, or
+`TEST_HUB_API_TOKEN_HASHES`), authentication is on, and the page says so instead
+of drawing a form that would 403. Clear data with `test-hub prune` on the host, or
+over the API with an admin token:
 
 ```shell
 $ test-hub token create --admin
 $ export TEST_HUB_ADMIN_TOKEN_HASHES="pbkdf2_sha256$..."
 ```
 
-A publisher token cannot prune, and gets a 403 if it tries. The dashboard asks
-`GET /api/v1/retention` first and renders an explanation rather than a form when
-the answer is no.
+A publisher token cannot prune, and gets a 403 if it tries. **A public bind with
+`--insecure-no-auth` is not admin either**: open writes are a choice you made
+knowingly; open deletes are a second choice, and it has to be made separately.
 
-Two exceptions to needing that token, both deliberate:
-
-- **A loopback instance with no auth** — the laptop case — is admin already.
-  Anyone who can reach that port can run `test-hub prune` in a terminal anyway.
-- **A public bind with `--insecure-no-auth` is not.** Open writes are a choice you
-  made knowingly; open deletes are a second choice, and it has to be made
-  separately.
+The same page has a **Publishing tokens** card with these steps — create a token,
+put its hash in the settings file, restart, set `TEST_HUB_TOKEN` where tests
+publish from — and the commands for macOS, Linux and Windows.
 
 `VACUUM` is not exposed over HTTP — it rewrites the whole database behind an
 exclusive lock. Use the CLI for that.

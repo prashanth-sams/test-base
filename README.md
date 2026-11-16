@@ -155,8 +155,8 @@ Worked pipelines: [GitHub Actions](docs/ci/github-actions.md) · [Jenkins](docs/
 |---|---|
 | **Database** | SQLite by default — the faster choice for one Test Hub. For PostgreSQL, `pip install "test-hub[postgres]"` and run `test-hub init`, or set `TEST_HUB_DATABASE_URL=postgresql://…`; confirm with `test-hub db check`. The Settings page shows which one is in use. See [choosing a database](docs/deployment.md#choosing-a-database). |
 | **Docker** | `docker compose up -d` — add `-f docker-compose.postgres.yml` for PostgreSQL. See [deployment](docs/deployment.md). |
-| **Tokens** | `test-hub token create` prints a token once, with the hash to configure on the server. |
-| **Retention** | `test-hub prune --older-than 90d --dry-run`, or the Settings page, which previews exactly what would go before anything does. |
+| **Tokens** | `test-hub init` (or `test-hub token create`) prints a token once and keeps only its hash. The Settings page has the steps for macOS, Linux and Windows. |
+| **Retention** | `test-hub prune --older-than 90d --dry-run` — SQLite or PostgreSQL — or the Settings page of a local server without tokens, which previews exactly what would go before anything does. |
 | **Scale** | Where the ceilings are, measured: [scaling](docs/scaling.md). |
 
 ## How the numbers are calculated

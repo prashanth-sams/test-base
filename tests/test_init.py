@@ -517,9 +517,14 @@ def test_postgresql_setup_keeps_the_password_out_of_the_settings_file(
         "--save-password",
     )
     assert result.exit_code == 0, said(result)
-    assert password not in config(home).read_text(encoding="utf-8")
-    assert read_settings(config(home))["TEST_HUB_DATABASE_URL"] == bare
-    assert pgpass_file().is_file()
+    # Checked by structure, not by searching for the password: CI's is
+    # "test_hub", which is also the user's name and the database's.
+    saved = read_settings(config(home))
+    assert set(saved) == {"TEST_HUB_DATABASE_URL", "TEST_HUB_DATA_DIR"}
+    assert saved["TEST_HUB_DATABASE_URL"] == bare
+    assert make_url(bare).password is None
+    escaped = password.replace("\\", "\\\\").replace(":", "\\:")  # libpq's own escaping
+    assert pgpass_file().read_text(encoding="utf-8").rstrip().endswith(":" + escaped)
 
     # A new shell: no variable, no PGPASSWORD — the two files are enough.
     monkeypatch.delenv("DB_PASSWORD")

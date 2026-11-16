@@ -1077,6 +1077,7 @@ What this server runs on — the Settings page's Database card is drawn from it.
 $ curl -s "$HUB/api/v1/server" | jq
 {
   "admin": true,
+  "auth_enabled": false,
   "version": "0.1.0",
   "database": {
     "backend": "sqlite",
@@ -1089,7 +1090,8 @@ $ curl -s "$HUB/api/v1/server" | jq
 }
 ```
 
-Which kind of database is in every response. Where it lives — `server`,
+Which kind of database, and whether publishing needs a token (`auth_enabled` — an
+unauthenticated `POST` answers that with a 401 anyway), are in every response. Where it lives — `server`,
 `location`, `artifacts_dir` and `settings_file` — is filled only for an
 administrator (an admin token, or an unauthenticated loopback instance, the same
 rule as [retention](#get-apiv1retention)) and is `null` for everyone else: a host
@@ -1098,7 +1100,7 @@ infrastructure. On a server with tokens, the dashboard sees:
 
 ```shell
 $ curl -s https://test-hub.internal/api/v1/server | jq -c
-{"admin":false,"version":"0.1.0","database":{"backend":"postgresql","label":"PostgreSQL","server":null,"location":null},"artifacts_dir":null,"settings_file":null}
+{"admin":false,"auth_enabled":true,"version":"0.1.0","database":{"backend":"postgresql","label":"PostgreSQL","server":null,"location":null},"artifacts_dir":null,"settings_file":null}
 ```
 
 `location` is the SQLite file, or the PostgreSQL URL with neither driver nor

@@ -36,9 +36,11 @@ def read_server(
     x_api_key: Annotated[str | None, Header()] = None,
 ) -> ServerInfoResponse:
     database = context.database
+    auth_enabled = context.settings.auth_enabled
     if not is_admin(request, authorization, x_api_key):
         return ServerInfoResponse(
             admin=False,
+            auth_enabled=auth_enabled,
             database=ServerDatabase(backend=database.backend, label=database.backend_label),
         )
 
@@ -50,6 +52,7 @@ def read_server(
     settings_file = default_config_file()
     return ServerInfoResponse(
         admin=True,
+        auth_enabled=auth_enabled,
         database=ServerDatabase(
             backend=database.backend,
             label=database.backend_label,
