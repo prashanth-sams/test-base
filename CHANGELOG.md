@@ -221,6 +221,14 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Fixed
 
+- **The window now applies to Analytics, Test Suites, Test Metrics, Test Steps,
+  Screenshots, API Logs and Test Coverage.** These pages read the newest
+  finished runs in full, and took them from the overview's `recent_runs` —
+  the newest runs regardless of the window. Unless a filter was set, every
+  window drew the same five runs: `#/suites?window=1h` showed suites from runs
+  five hours old, and a past range showed today's runs. The runs now come from
+  `GET /runs` with the window's bounds, and each page says which it read: "the
+  5 newest finished runs in the last 6 hours".
 - **Typing a cutoff on the Settings page kept only its first digit.** Every
   keystroke redrew the whole page and replaced the field being typed in, so
   "30" came out as "3". A change now redraws only the preview it invalidates.
@@ -337,6 +345,11 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Changed
 
+- **A new Test Hub mark.** The dashboard's rail and the docs site carry the TH
+  monogram — an off-white T and H cut by one diagonal, with a lime slash below
+  it — drawn as SVG from the logo, so it stays sharp at 18px. It is also the
+  browser-tab icon of both now (the dashboard had none), served at
+  `/favicon.ico` too.
 - **A compact filter bar.** One line of controls: each select carries its name
   inside it (*Team All*), sized to its value rather than its longest option;
   the per-filter chips under the bar are gone; **Reset** sits at the right-hand

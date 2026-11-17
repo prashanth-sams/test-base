@@ -24,6 +24,7 @@
 -->
 
 <link rel="stylesheet" href="assets/css/app.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 
 <script src="assets/js/00-util.js"></script>
 <script src="assets/js/05-windows.js"></script>
@@ -62,7 +63,9 @@
        here: the path data lives once, in the icon set in 40-components.js. -->
   <aside class="sidebar">
     <a class="brand" href="#/overview">
-      <span class="brand__mark" aria-hidden="true">TH</span>
+      <!-- The mark is drawn into this box at boot, like the icons below. The
+           box is sized in app.css, so drawing it moves nothing. -->
+      <span class="brand__mark" id="th-brand-mark" aria-hidden="true"></span>
       <span>Test Hub</span>
       <span class="brand__sub" id="th-brand-sub"></span>
     </a>

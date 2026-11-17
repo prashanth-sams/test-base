@@ -227,7 +227,8 @@
         }
 
         var found = collect(details);
-        subtitle.textContent = spec.describe(found, details);
+        subtitle.textContent = spec.describe(found, details,
+          windows.finishedRuns(details.length, windows.of(state.overview)));
         util.replace(content, el('div', { className: 'stack' },
           spec.render(found, details, repaint, local)));
       }
@@ -317,15 +318,11 @@
     route: 'screenshots',
     title: 'Screenshots',
     icon: 'camera',
-    describe: function (found, details) {
+    describe: function (found, details, scope) {
       var shots = ofKind(found.files, ['screenshot', 'video']);
-      if (!shots.length) {
-        return 'No screenshots in the last ' + util.formatNumber(details.length) +
-          ' finished ' + util.pluralize(details.length, 'run') + '.';
-      }
+      if (!shots.length) { return 'No screenshots in ' + scope + '.'; }
       return util.formatNumber(shots.length) + ' ' + util.pluralize(shots.length, 'capture') +
-        ' from the last ' + util.formatNumber(details.length) + ' finished ' +
-        util.pluralize(details.length, 'run') + '.';
+        ' from ' + scope + '.';
     },
     render: function (found, details, repaint, local) {
       var all = ofKind(found.files, ['screenshot', 'video']);
@@ -484,13 +481,10 @@
     route: 'logs',
     title: 'API Logs',
     icon: 'swap',
-    describe: function (found, details) {
+    describe: function (found, details, scope) {
       var files = ofKind(found.files, ['log', 'trace']).length;
       var captured = found.outputs.length;
-      if (!files && !captured) {
-        return 'Nothing was logged in the last ' + util.formatNumber(details.length) +
-          ' finished ' + util.pluralize(details.length, 'run') + '.';
-      }
+      if (!files && !captured) { return 'Nothing was logged in ' + scope + '.'; }
       var parts = [];
       if (files) {
         parts.push(util.formatNumber(files) + ' log ' + util.pluralize(files, 'file'));
@@ -499,9 +493,7 @@
         parts.push(util.formatNumber(captured) + ' ' +
           util.pluralize(captured, 'attempt') + ' with captured output');
       }
-      return parts.join(' and ') + ', from the last ' +
-        util.formatNumber(details.length) + ' finished ' +
-        util.pluralize(details.length, 'run') + '.';
+      return parts.join(' and ') + ', from ' + scope + '.';
     },
     render: function (found) {
       var files = ofKind(found.files, ['log', 'trace']);
@@ -570,15 +562,11 @@
     route: 'coverage',
     title: 'Test Coverage',
     icon: 'shield',
-    describe: function (found, details) {
+    describe: function (found, details, scope) {
       var files = ofKind(found.files, ['coverage']).length;
-      if (!files) {
-        return 'No coverage report in the last ' + util.formatNumber(details.length) +
-          ' finished ' + util.pluralize(details.length, 'run') + '.';
-      }
+      if (!files) { return 'No coverage report in ' + scope + '.'; }
       return util.formatNumber(files) + ' coverage ' + util.pluralize(files, 'report') +
-        ' from the last ' + util.formatNumber(details.length) + ' finished ' +
-        util.pluralize(details.length, 'run') + '.';
+        ' from ' + scope + '.';
     },
     render: function (found) {
       var files = ofKind(found.files, ['coverage']);
@@ -666,17 +654,14 @@
     route: 'steps',
     title: 'Test Steps',
     icon: 'steps',
-    describe: function (found, details) {
+    describe: function (found, details, scope) {
       if (!found.steps.length) {
-        return 'Nothing in the last ' + util.formatNumber(details.length) + ' finished ' +
-          util.pluralize(details.length, 'run') + ' recorded steps — ' +
+        return 'Nothing in ' + scope + ' recorded steps — ' +
           util.formatNumber(found.attempts) + ' ' +
           util.pluralize(found.attempts, 'attempt') + ' checked.';
       }
       return util.formatNumber(found.steps.length) + ' ' +
-        util.pluralize(found.steps.length, 'attempt') + ' recorded steps, from the last ' +
-        util.formatNumber(details.length) + ' finished ' +
-        util.pluralize(details.length, 'run') + '.';
+        util.pluralize(found.steps.length, 'attempt') + ' recorded steps, from ' + scope + '.';
     },
     render: function (found) {
       if (!found.steps.length) {

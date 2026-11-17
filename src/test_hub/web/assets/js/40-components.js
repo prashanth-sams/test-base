@@ -98,6 +98,26 @@
     return node;
   }
 
+  /* The Test Hub mark: T and H cut by one diagonal, the slash below the cut
+   * in lime, on the 154.9 x 100 box the logo was traced on. Its colours come
+   * from the rail's tokens, through the two classes. assets/favicon.svg is the
+   * same two paths on a dark tile, for a browser tab, which has no rail behind
+   * it. */
+  var BRAND_MARK = {
+    box: '0 0 154.9 100',
+    ink: 'M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z',
+    slash: 'M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z'
+  };
+
+  function brandMark() {
+    var node = svgEl('svg', {
+      viewBox: BRAND_MARK.box, 'aria-hidden': 'true', focusable: 'false'
+    });
+    node.appendChild(svgEl('path', { 'class': 'brand__ink', d: BRAND_MARK.ink }));
+    node.appendChild(svgEl('path', { 'class': 'brand__slash', d: BRAND_MARK.slash }));
+    return node;
+  }
+
   function icon(name, size) {
     var paths = ICON_PATHS[name] || ICON_PATHS.inbox;
     var node = svgEl('svg', {
@@ -1990,6 +2010,7 @@
   TestHub.ui = {
     icon: icon,
     railIcon: railIcon,
+    brandMark: brandMark,
     menu: menu,
     popover: popover,
     menuSection: menuSection,

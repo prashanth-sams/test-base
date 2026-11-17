@@ -382,8 +382,7 @@
      * Live runs are skipped deliberately: half a run's failures classified as
      * if they were all of them is a wrong answer, not a partial one.
      */
-    function analyticsRunsFrom(overview) {
-      var candidates = (overview && overview.recent_runs) || [];
+    function analyticsRunsFrom(candidates) {
       var chosen = [];
       for (var i = 0; i < candidates.length && chosen.length < ANALYTICS_RUNS; i++) {
         if (candidates[i].is_live || !candidates[i].finished_at) { continue; }
@@ -409,6 +408,31 @@
       return detail;
     }
 
+    //: How many of the window's newest runs to look through for five finished
+    //: ones — the same twenty the overview's `recent_runs` carries.
+    var WINDOW_CANDIDATES = 20;
+
+    /**
+     * The newest runs inside the window, to choose the detail pages' runs from.
+     *
+     * Not the overview's `recent_runs`: those are the newest runs *regardless*
+     * of the window — right for the overview's own "recent runs", which should
+     * not go blank on a quiet afternoon, and wrong here, where a one-hour
+     * window drew its suites from runs five hours old and every window drew
+     * the same five. An overview the browser narrowed (any filter set) already
+     * fetched its runs inside the window; otherwise they are asked for here,
+     * by start time, as every other window in the dashboard is.
+     */
+    function runsInWindow(overview) {
+      if (overview && overview.derived) {
+        return Promise.resolve(overview.recent_runs || []);
+      }
+      var span = windows.bounds(windows.parse(state.filters.window));
+      var filters = { limit: WINDOW_CANDIDATES, since: new Date(span.start).toISOString() };
+      if (span.fixedEnd) { filters.until = new Date(span.end).toISOString(); }
+      return provider.listRuns(filters).then(function (page) { return (page && page.runs) || []; });
+    }
+
     function loadRunDetails() {
       // The analytics section owns the loading state for the whole page: the
       // overview it fetches is a dependency of this view, not a second view
@@ -418,8 +442,10 @@
         if (token !== tokens.analytics) { return null; }
         state.overview = overview;
         emit('overview');
-
-        var summaries = analyticsRunsFrom(overview);
+        return runsInWindow(overview);
+      }).then(function (candidates) {
+        if (candidates === null || token !== tokens.analytics) { return null; }
+        var summaries = analyticsRunsFrom(candidates);
         if (!summaries.length) {
           state.analytics = { summaries: [], runs: [], partial: false };
           settle('analytics', token, null);

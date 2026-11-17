@@ -55,6 +55,57 @@ def test_index_loads_exactly_the_manifest_stylesheets() -> None:
     assert referenced == MANIFEST["css"]
 
 
+def brand_mark_paths() -> dict[str, str]:
+    """The mark's two paths, from their one copy in the component kit."""
+    found = dict(re.findall(r"^\s+(ink|slash): '([^']+)'", components_source(), re.M))
+    assert set(found) == {"ink", "slash"}, "the mark's paths are not in 40-components.js"
+    return found
+
+
+def test_the_rail_carries_the_test_hub_mark() -> None:
+    """The TH monogram, coloured by tokens — not the old lettered tile. The
+    markup holds an empty box for it, sized in CSS, and the boot draws into it."""
+    assert '<span class="brand__mark" id="th-brand-mark" aria-hidden="true"></span>' in (
+        INDEX_MARKUP
+    )
+    assert "ui.brandMark()" in (WEB / "assets" / "js" / "90-app.js").read_text(encoding="utf-8")
+    components = components_source()
+    assert "{ 'class': 'brand__ink', d: BRAND_MARK.ink }" in components
+    assert "{ 'class': 'brand__slash', d: BRAND_MARK.slash }" in components
+    assert "brandMark: brandMark," in components
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+    assert ".brand__mark { display: block; flex: none; height: 18px; width: 28px; }" in css
+    assert ".brand__ink { fill: var(--brand-ink); }" in css
+    assert ".brand__slash { fill: var(--brand-lime); }" in css
+
+
+def test_the_tab_icon_is_the_mark_and_ships() -> None:
+    assert '<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">' in INDEX_MARKUP
+    assert MANIFEST["favicon"] == "assets/favicon.svg"
+    assert "assets/favicon.svg" in MANIFEST["files"]
+    favicon = (WEB / "assets" / "favicon.svg").read_text(encoding="utf-8")
+    for name, path in brand_mark_paths().items():
+        assert f'd="{path}"' in favicon, f"the tab's {name} is not the rail's"
+
+
+def test_the_docs_site_wears_the_same_mark() -> None:
+    """One mark, two places: the docs site generates its favicon from the same
+    paths, so the two files are identical."""
+    site = WEB.parents[2] / "site" / "assets" / "favicon.svg"
+    if not site.is_file():  # pragma: no cover - an installed wheel has no site/
+        pytest.skip("the docs site is not in this checkout")
+    assert site.read_text(encoding="utf-8") == (WEB / "assets" / "favicon.svg").read_text(
+        encoding="utf-8"
+    )
+
+
+def test_favicon_ico_answers_with_the_mark(client: Any) -> None:
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("image/svg+xml")
+    assert "#c9fc0b" in response.text
+
+
 # -------------------------------------------------------------- no remote deps
 
 

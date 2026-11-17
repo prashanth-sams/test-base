@@ -259,8 +259,11 @@
         util.pluralize(overview.total_runs, 'run') + ' ' + windows.during(windows.of(overview));
       if (!summaries.length) { return 'Across ' + scope + ' — none of them finished.'; }
       var newest = summaries[0];
-      return 'Across ' + scope + '. The run detail below covers the last ' +
-        util.formatNumber(details.length) + ' finished ' + util.pluralize(details.length, 'run') +
+      // The runs read in full are the window's own newest finished ones, so
+      // "of them" — not "the last N" of all time, which they used to be.
+      var covered = details.length === 1 ? 'the newest of them that finished'
+        : 'the ' + util.formatNumber(details.length) + ' newest of them that finished';
+      return 'Across ' + scope + '. The run detail below covers ' + covered +
         ' — ' + util.formatNumber(testCount) + ' ' + util.pluralize(testCount, 'result') +
         ', newest ' + util.timeAgo(newest.finished_at || newest.started_at) + '.';
     }
@@ -409,8 +412,8 @@
         title: 'Why runs fail',
         icon: 'bug',
         hint: util.formatNumber(failed.length) + ' ' + util.pluralize(failed.length, 'failure') +
-          ' across the last ' + util.formatNumber(details.length) + ' ' +
-          util.pluralize(details.length, 'run'),
+          ' across ' + (details.length === 1 ? 'the newest finished run'
+            : 'the ' + util.formatNumber(details.length) + ' newest finished runs'),
         body: el('div', { className: 'taxonomy' }, rows)
       });
     }

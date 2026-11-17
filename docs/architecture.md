@@ -151,9 +151,12 @@ suites, test metrics, test steps, screenshots, API logs and coverage — and the
 share one dataset rather than each fetching their own. Failure taxonomy, suite
 hotspots, ownership, per-test timing and every attached file all need every
 attempt of every test, and no summary carries those. So the store reads the
-**five most recent finished runs** in full — `ANALYTICS_RUNS` in `30-store.js`,
-loaded by `loadRunDetails` for every route in `DETAIL_ROUTES` — plus the overview
-it shares with the dashboard. Moving between those seven pages costs nothing: the
+**five most recent finished runs inside the window** in full — `ANALYTICS_RUNS`
+in `30-store.js`, loaded by `loadRunDetails` for every route in `DETAIL_ROUTES` —
+plus the overview it shares with the dashboard. They are asked for by start time
+with the window's bounds (`GET /runs?since=…&until=…`), not taken from the
+overview's `recent_runs`, which are the newest runs regardless of the window: a
+one-hour window once drew its suites from runs five hours old. Moving between those seven pages costs nothing: the
 runs are already in memory and already cached.
 
 Three things keep that honest:
