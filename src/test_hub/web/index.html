@@ -128,6 +128,13 @@
   <div class="shell__body">
     <header class="topbar">
       <div class="container topbar__inner">
+        <!-- The page's heading: its title, the line under it, its actions, and
+             the breadcrumbs on a detail page. Each view still builds these at
+             the top of itself and keeps updating them; 90-app.js lifts them
+             into this slot the moment they appear, so the title stays in view
+             while the page scrolls and the page opens on its content. -->
+        <div class="topbar__title" id="th-page-title"></div>
+
         <div class="topbar__meta">
           <!-- The connection status: a pill in a slot as wide as its longest
                label, so a dropped stream changes the pill and nothing else.

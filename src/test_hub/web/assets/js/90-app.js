@@ -239,10 +239,14 @@
 
     var navScroller = document.querySelector('.nav');
 
+    /** The rail link a route lives under: a run or a test under Runs, one
+     *  failure under Failures, everything else under its own name. */
+    function railRouteOf(name) {
+      return name === 'run' || name === 'test' ? 'runs' : name === 'failure' ? 'failures' : name;
+    }
+
     function syncNav(state) {
-      var name = state.route.name === 'run' || state.route.name === 'test'
-        ? 'runs'
-        : state.route.name === 'failure' ? 'failures' : state.route.name;
+      var name = railRouteOf(state.route.name);
       var active = null;
       for (var i = 0; i < navLinks.length; i++) {
         var link = navLinks[i];
@@ -287,6 +291,106 @@
       }
     }
 
+    /* -------------------------------------------------------- page title */
+
+    /* The header carries the page's title, led by the icon the page has in
+     * the rail. Each view still builds its whole heading at the top of itself
+     * — title, description, breadcrumbs, actions — and only the `<h1>` is
+     * lifted out of it; the rest stays in the page, over the content it
+     * describes. An observer rather than a hook in each view: the detail views
+     * redraw their heading on every live update, and the observer sees each
+     * redraw without any view knowing the header exists. Its callback is a
+     * microtask, so it runs before the browser paints and a title is never
+     * seen in the page first. */
+    var titleSlot = document.getElementById('th-page-title');
+    var lifting = !!(titleSlot && window.MutationObserver);
+    var lifted = { icon: null, title: null };
+
+    //: What the header says while a detail page is still loading, or failed
+    //: to: the kind of page it is. Every other route takes its rail label.
+    var FALLBACK_TITLES = { run: 'Run', test: 'Test', failure: 'Failure', settings: 'Settings' };
+
+    //: Settings is the one page with no link in the rail; it takes the gear
+    //: its own entry point in the header menu wears.
+    var FALLBACK_ICONS = { settings: 'gear' };
+
+    function railLinkOf(name) {
+      return document.querySelector('.nav__link[data-route="' + railRouteOf(name) + '"]');
+    }
+
+    function titleIcon(name) {
+      var link = railLinkOf(name);
+      var icon = (link && link.getAttribute('data-icon')) || FALLBACK_ICONS[name];
+      if (!icon) { return null; }
+      return el('span', { className: 'topbar__icon', attrs: { 'aria-hidden': 'true' } },
+        ui.railIcon(icon, 18));
+    }
+
+    function fallbackTitle(name) {
+      var label = FALLBACK_TITLES[name];
+      if (!label) {
+        var link = railLinkOf(name);
+        var words = link && link.querySelector('.nav__text');
+        label = words ? words.textContent : '';
+      }
+      return label ? el('h1', {}, el('span', { className: 'page-head__name', text: label })) : null;
+    }
+
+    /* The title's words go into a span of their own, so a long run or test
+     * name can be cut short with an ellipsis while the status pill beside it
+     * stays whole — a text node in a flex row cannot be truncated. */
+    function prepareTitle(h1) {
+      for (var node = h1.firstChild; node; node = node.nextSibling) {
+        if (node.nodeType === 3 && node.nodeValue.trim()) {
+          var name = el('span', { className: 'page-head__name', text: node.nodeValue });
+          h1.replaceChild(name, node);
+          node = name;
+        }
+      }
+      return h1;
+    }
+
+    function drawTitle() {
+      var wanted = [];
+      if (lifted.icon) { wanted.push(lifted.icon); }
+      if (lifted.title) { wanted.push(lifted.title); }
+      var same = titleSlot.childNodes.length === wanted.length;
+      for (var i = 0; same && i < wanted.length; i++) {
+        same = titleSlot.childNodes[i] === wanted[i];
+      }
+      if (!same) { util.replace(titleSlot, wanted); }
+    }
+
+    function resetTitle(name) {
+      if (!lifting) { return; }
+      lifted.icon = titleIcon(name);
+      lifted.title = fallbackTitle(name);
+      drawTitle();
+    }
+
+    function liftTitle() {
+      var h1 = viewHost.querySelector('.page-head h1');
+      if (!h1) { return; }
+      lifted.title = prepareTitle(h1);
+      drawTitle();
+    }
+
+    if (lifting) {
+      new window.MutationObserver(liftTitle).observe(viewHost, { childList: true, subtree: true });
+
+      // A title cut short shows the whole of it on hover. Asked at hover time
+      // rather than stamped on once: a detail page's title changes under it.
+      titleSlot.addEventListener('mouseover', function (event) {
+        var node = event.target;
+        if (!node.classList || !node.classList.contains('page-head__name')) { return; }
+        if (node.scrollWidth > node.clientWidth) {
+          node.setAttribute('title', node.textContent.trim());
+        } else {
+          node.removeAttribute('title');
+        }
+      });
+    }
+
     /* ------------------------------------------------------------ router */
 
     function mount(state) {
@@ -296,6 +400,8 @@
       var factory = VIEWS[name] || VIEWS.overview;
       var module = factory();
       current = { name: name, view: module.create(ctx) };
+      // The old view's heading goes with it, before the new one can be lifted.
+      resetTitle(name);
       util.replace(viewHost, current.view.el);
     }
 

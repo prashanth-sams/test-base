@@ -420,6 +420,42 @@ def test_the_rail_folds_to_icons_and_remembers() -> None:
     assert ".railtoggle { display: none; }" in phone, "a bar shows a toggle with nothing to fold"
 
 
+def test_only_the_page_title_is_lifted_into_the_header() -> None:
+    """Each view still builds its whole heading; the shell lifts just the
+    `<h1>` into the header, behind the page's rail icon, so the title stays on
+    screen while the page scrolls. The description, breadcrumbs and actions
+    stay in the page, over the content they describe. An observer does the
+    lifting, because the detail views redraw their heading on every live update
+    and no view knows the header exists."""
+    header = re.search(r'<header class="topbar">(.*?)</header>', INDEX_MARKUP, re.S)
+    assert header and 'id="th-page-title"' in header.group(1), "the header has no title slot"
+
+    app = (WEB / "assets/js/90-app.js").read_text(encoding="utf-8")
+    assert "new window.MutationObserver(liftTitle)" in app
+    assert "viewHost.querySelector('.page-head h1')" in app
+    assert "viewHost.querySelector('.crumbs')" not in app, "the breadcrumbs left the page"
+    assert "resetTitle(name);" in app, "a route change would leave the old page's title up"
+    assert "ui.railIcon(icon, 18)" in app, "the title is not led by the page's icon"
+
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+    assert ".topbar__title .page-head__sub" not in css, "the description is styled for the header"
+    # Desktop: one line, so the header keeps one height on every page.
+    name = css[css.index(".topbar__title .page-head__name {") :]
+    assert "text-overflow: ellipsis" in name[: name.index("}")]
+
+    # A phone has no hover to show what an ellipsis cut, so the title wraps —
+    # and a header that can grow must not stick.
+    phone = css[css.index("@media (max-width: 860px)") :]
+    phone = phone[: phone.index("@media (max-width: 640px)")]
+    assert ".topbar { position: static; }" in phone
+    assert "white-space: normal; overflow-wrap: anywhere;" in phone
+
+    # The title prints; the header used to be hidden wholesale on paper.
+    printed = css[css.index("@media print") :]
+    printed = printed[: printed.index("\n}\n")]
+    assert ".topbar," not in printed, "the page title no longer prints"
+
+
 def test_wide_content_scrolls_inside_its_own_box() -> None:
     """Regression: a card holding a nine-column table refused to be narrower than
     that table and pushed the whole page into horizontal scroll, because a grid
