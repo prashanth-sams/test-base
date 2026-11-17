@@ -99,6 +99,22 @@ def test_the_docs_site_wears_the_same_mark() -> None:
     )
 
 
+def test_the_readme_logo_wears_the_same_mark() -> None:
+    """The README's logo is the mark beside the wordmark: the same two paths,
+    in both of its colour-scheme variants, and the README shows both."""
+    images = WEB.parents[2] / "docs" / "images"
+    if not images.is_dir():  # pragma: no cover - an installed wheel has no docs/
+        pytest.skip("the docs are not in this checkout")
+    paths = brand_mark_paths()
+    for variant in ("logo-light.svg", "logo-dark.svg"):
+        logo = (images / variant).read_text(encoding="utf-8")
+        for name, path in paths.items():
+            assert f'd="{path}"' in logo, f"{variant}'s {name} is not the rail's"
+    readme = (WEB.parents[2] / "README.md").read_text(encoding="utf-8")
+    assert 'srcset="docs/images/logo-dark.svg"' in readme
+    assert 'src="docs/images/logo-light.svg"' in readme
+
+
 def test_favicon_ico_answers_with_the_mark(client: Any) -> None:
     response = client.get("/favicon.ico")
     assert response.status_code == 200
