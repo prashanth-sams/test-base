@@ -110,15 +110,17 @@ ICONS = {
     "heart": '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1L12 21l7.7-7.6 1.1-1a5.5 5.5 0 0 0 0-7.8z"/>',
 }
 
-# The brand mark: four bars, the pass/fail/skip/flaky language of the product,
-# in the dashboard's own accent. Currentcolor is deliberately not used — the
-# mark should read the same on both themes.
+# The Test Hub mark: T and H cut by one diagonal, the slash below it in lime —
+# the same drawing as the dashboard's (src/test_hub/web/index.html). On a dark
+# tile here, because this header is white in the light theme and the letters
+# are off-white; currentColor is deliberately not used.
+_MARK_INK = "M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z"
+_MARK_SLASH = "M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z"
 BRAND_MARK = (
-    '<svg class="brand__mark" viewBox="0 0 24 24" aria-hidden="true" focusable="false">'
-    '<rect x="2.5" y="12.5" width="4" height="8.5" rx="1.2" fill="var(--status-passed)"/>'
-    '<rect x="8.2" y="6.5" width="4" height="14.5" rx="1.2" fill="var(--accent)"/>'
-    '<rect x="13.9" y="9.5" width="4" height="11.5" rx="1.2" fill="var(--status-skipped)"/>'
-    '<rect x="19.6" y="3" width="2.4" height="18" rx="1.2" fill="var(--status-failed)"/>'
+    '<svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false">'
+    '<rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/>'
+    f'<path d="{_MARK_INK}" fill="var(--brand-ink)"/>'
+    f'<path d="{_MARK_SLASH}" fill="var(--brand-lime)"/>'
     "</svg>"
 )
 
@@ -550,16 +552,14 @@ def write_if_changed(path: Path, payload: str, *, check: bool, label: str | None
 # ----------------------------------------------------------------- favicon
 
 #: Generated rather than committed as a binary, so the whole site is reviewable
-#: as text and there is no asset to forget in a copy. The bars are the product's
-#: own status language — pass, accent, skip, fail — and they are drawn with
-#: literal colours rather than `currentColor` because a favicon is rendered by
-#: the browser chrome, where none of this page's CSS applies.
-FAVICON = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-<rect width="24" height="24" rx="5" fill="#111621"/>
-<rect x="3.5" y="13" width="3.6" height="7.5" rx="1.1" fill="#45c98d"/>
-<rect x="8.6" y="7.5" width="3.6" height="13" rx="1.1" fill="#8ba4ff"/>
-<rect x="13.7" y="10.5" width="3.6" height="10" rx="1.1" fill="#e5a83c"/>
-<rect x="18.8" y="4" width="2.2" height="16.5" rx="1.1" fill="#ff7a72"/>
+#: as text and there is no asset to forget in a copy. The Test Hub mark on its
+#: dark tile — the dashboard's favicon, exactly — drawn with literal colours
+#: rather than `currentColor` because a favicon is rendered by the browser
+#: chrome, where none of this page's CSS applies.
+FAVICON = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -40 179 179">
+<rect x="-12" y="-40" width="179" height="179" rx="36" fill="#080a0b"/>
+<path d="{_MARK_INK}" fill="#f7f4e7"/>
+<path d="{_MARK_SLASH}" fill="#c9fc0b"/>
 </svg>
 """
 

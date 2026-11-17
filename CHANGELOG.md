@@ -337,6 +337,11 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Changed
 
+- **A new Test Hub mark.** The dashboard's rail and the docs site carry the TH
+  monogram — an off-white T and H cut by one diagonal, with a lime slash below
+  it — drawn as SVG from the logo, so it stays sharp at 18px. It is also the
+  browser-tab icon of both now (the dashboard had none), served at
+  `/favicon.ico` too.
 - **A compact filter bar.** One line of controls: each select carries its name
   inside it (*Team All*), sized to its value rather than its longest option;
   the per-filter chips under the bar are gone; **Reset** sits at the right-hand
