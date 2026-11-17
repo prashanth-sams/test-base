@@ -72,12 +72,15 @@
     var updatedNode = document.getElementById('th-updated');
     var settingsHost = document.getElementById('th-settings');
     var appearanceHost = document.getElementById('th-appearance');
+    var brandMarkHost = document.getElementById('th-brand-mark');
     var brandSub = document.getElementById('th-brand-sub');
     var footerMeta = document.getElementById('th-footer-meta');
     var navLinks = document.querySelectorAll('[data-route]');
 
-    /* The rail's icons come from the one icon set rather than from inline SVG
-     * in index.html, so there is a single copy of each path to fix. */
+    /* The rail's icons, and the brand's mark above them, come from the
+     * component kit rather than from inline SVG in index.html, so there is a
+     * single copy of each path to fix. */
+    if (brandMarkHost) { util.replace(brandMarkHost, ui.brandMark()); }
     for (var n = 0; n < navLinks.length; n++) {
       var iconName = navLinks[n].getAttribute('data-icon');
       if (iconName) {

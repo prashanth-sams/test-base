@@ -138,6 +138,10 @@
   --rail-active-bg: #565656;
   --rail-active-text: #ffffff;
   --rail-active-bar: #8cbdec;
+  /* The mark's own two colours, from the logo. It sits on the rail, which is
+     dark in both themes, so one pair serves both. */
+  --brand-ink: #f7f4e7;
+  --brand-lime: #c9fc0b;
 
   /* -- non-colour design tokens (safe to read anywhere) -------------- */
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
@@ -465,15 +469,14 @@ table.sr-only,
   white-space: nowrap;
 }
 .brand:hover { text-decoration: none; color: var(--rail-text); }
-.brand__mark {
-  width: 22px; height: 22px;
-  border-radius: 7px;
-  background: var(--accent);
-  color: var(--text-on-accent);
-  display: grid; place-items: center;
-  font-size: var(--fs-xs); font-weight: 700;
-  flex: none;
-}
+/* The monogram is wider than it is tall (1.55 : 1); its height is the
+   wordmark's cap height, so the two read as one line. The size is the box's,
+   not the drawing's: the box is in the page before the script draws into it.
+   `.brand__sub` below indents by the same 28px. */
+.brand__mark { display: block; flex: none; height: 18px; width: 28px; }
+.brand__mark svg { display: block; width: 100%; height: 100%; }
+.brand__ink { fill: var(--brand-ink); }
+.brand__slash { fill: var(--brand-lime); }
 /* In the rail the subtitle drops onto its own line: an export's title is
  * arbitrary text and the column is 164px wide inside its gutters, so beside
  * the wordmark it would be cut off. It is still one line, still ellipsised,
@@ -486,7 +489,7 @@ table.sr-only,
   font-weight: 450;
   font-size: var(--fs-xs);
   color: var(--rail-label);
-  padding-left: calc(22px + var(--sp-2));
+  padding-left: calc(28px + var(--sp-2));
   overflow: hidden;
   text-overflow: ellipsis;
 }

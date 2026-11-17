@@ -50,6 +50,10 @@
   --text-on-accent: #ffffff;
 
   --accent: #2f4fd8;
+  /* The mark: off-white T and H, a lime slash, on a near-black tile. */
+  --brand-tile: #080a0b;
+  --brand-ink: #f7f4e7;
+  --brand-lime: #c9fc0b;
   --accent-hover: #2440b4;
   --accent-ink: #1f37a0;
   --accent-soft: #e7ecfd;
@@ -116,6 +120,10 @@
   --text-on-accent: #0a0f19;
 
   --accent: #8ba4ff;
+  /* A step lighter than the dark header, so the tile keeps its edge. */
+  --brand-tile: #1b1f25;
+  --brand-ink: #f7f4e7;
+  --brand-lime: #c9fc0b;
   --accent-hover: #a8bcff;
   --accent-ink: #c5d1ff;
   --accent-soft: #1a2340;

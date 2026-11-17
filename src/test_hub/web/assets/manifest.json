@@ -35,6 +35,7 @@
     "assets/js/90-app.js"
   ],
   "files": [
+    "assets/favicon.svg",
     "assets/css/app.css",
     "assets/js/00-util.js",
     "assets/js/05-windows.js",
@@ -60,5 +61,6 @@
   "api_base_global": "TEST_HUB_API_BASE",
   "api_base_meta": "test-hub-api-base",
   "theme_storage_key": "testHubTheme",
-  "namespace": "TestHub"
+  "namespace": "TestHub",
+  "favicon": "assets/favicon.svg"
 }
