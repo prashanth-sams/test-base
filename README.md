@@ -1,8 +1,7 @@
-<!-- One logo for every theme, on its own dark banner. A <picture> picks its
-     image by the browser's colour scheme, which need not match GitHub's theme,
-     so a light-on-clear variant can land on a white page and vanish. -->
+<!-- One logo for every theme: a <picture> picks its image by the browser's
+     colour scheme, which need not match GitHub's theme. -->
 <p align="center">
-  <img alt="Test Hub" src="docs/images/logo.svg" width="520">
+  <img alt="Test Hub" src="docs/images/logo.svg" width="400">
 </p>
 
 <p align="center">
