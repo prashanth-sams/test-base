@@ -1,10 +1,8 @@
-<!-- The lime slash disappears on white, so GitHub's light theme shows the logo
-     on its own dark banner and the dark theme shows it on the page. -->
+<!-- One logo for every theme, on its own dark banner. A <picture> picks its
+     image by the browser's colour scheme, which need not match GitHub's theme,
+     so a light-on-clear variant can land on a white page and vanish. -->
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-    <img alt="Test Hub" src="docs/images/logo-light.svg" width="520">
-  </picture>
+  <img alt="Test Hub" src="docs/images/logo.svg" width="520">
 </p>
 
 <p align="center">

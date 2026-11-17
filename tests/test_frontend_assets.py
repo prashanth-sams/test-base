@@ -100,19 +100,20 @@ def test_the_docs_site_wears_the_same_mark() -> None:
 
 
 def test_the_readme_logo_wears_the_same_mark() -> None:
-    """The README's logo is the mark beside the wordmark: the same two paths,
-    in both of its colour-scheme variants, and the README shows both."""
+    """The README's logo is the mark beside the wordmark, with the rail's own two
+    paths. It is one image for every theme, so it carries its own dark banner:
+    GitHub picks a <picture> source by the browser's colour scheme, not by its
+    own theme, and cream ink on a clear background vanished on the day theme."""
     images = WEB.parents[2] / "docs" / "images"
     if not images.is_dir():  # pragma: no cover - an installed wheel has no docs/
         pytest.skip("the docs are not in this checkout")
-    paths = brand_mark_paths()
-    for variant in ("logo-light.svg", "logo-dark.svg"):
-        logo = (images / variant).read_text(encoding="utf-8")
-        for name, path in paths.items():
-            assert f'd="{path}"' in logo, f"{variant}'s {name} is not the rail's"
+    logo = (images / "logo.svg").read_text(encoding="utf-8")
+    for name, path in brand_mark_paths().items():
+        assert f'd="{path}"' in logo, f"the README logo's {name} is not the rail's"
+    assert re.search(r'<rect [^>]*fill="#080a0b"', logo), "the logo lost its own banner"
     readme = (WEB.parents[2] / "README.md").read_text(encoding="utf-8")
-    assert 'srcset="docs/images/logo-dark.svg"' in readme
-    assert 'src="docs/images/logo-light.svg"' in readme
+    assert '<img alt="Test Hub" src="docs/images/logo.svg" width="520">' in readme
+    assert "logo-dark" not in readme and "logo-light" not in readme
 
 
 def test_favicon_ico_answers_with_the_mark(client: Any) -> None:
