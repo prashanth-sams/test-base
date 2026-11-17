@@ -329,8 +329,10 @@
     }
 
     var form = el('form', { className: 'triage', attrs: { novalidate: 'novalidate' } }, [
-      field('triage-status', 'Status', statusSelect),
-      field('triage-owner', 'Owner', ownerInput),
+      el('div', { className: 'triage__row' }, [
+        field('triage-status', 'Status', statusSelect),
+        field('triage-owner', 'Owner', ownerInput)
+      ]),
       field('triage-issue', 'Issue', issueInput),
       field('triage-note', 'Note', noteInput),
       el('div', { className: 'triage__actions' }, [saveButton, formStatus]),

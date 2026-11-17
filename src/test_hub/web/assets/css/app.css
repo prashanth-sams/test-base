@@ -1353,6 +1353,11 @@ table.sr-only,
 .failures__cell { max-width: 520px; min-width: 0; }
 .failures__triage { max-width: 200px; min-width: 0; }
 .triage { display: grid; gap: var(--sp-3); }
+/* Status and owner are both short: one row, stacked again on a phone. */
+.triage__row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-3); }
+@media (max-width: 640px) {
+  .triage__row { grid-template-columns: minmax(0, 1fr); }
+}
 .triage__note { min-height: 88px; resize: vertical; font: inherit; }
 .triage__actions { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
 .triage__status, .triage__meta { margin: 0; font-size: var(--fs-sm); }
