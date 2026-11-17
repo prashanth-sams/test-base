@@ -851,6 +851,9 @@ table.sr-only,
 @media (prefers-reduced-motion: reduce) {
   .menu__panel,
   .popover { animation: none; }
+  /* Its own rule: a browser that does not know `::picker()` drops the whole
+   * selector list it appears in. */
+  .select::picker(select) { animation: none; }
   .switch,
   .switch__thumb { transition: none; }
 }
@@ -1576,6 +1579,49 @@ button.statstrip__item:hover { background: var(--surface-2); }
  * made with the pointer leaves nothing outlined behind it. */
 .field--inline > .select:focus-visible { outline: none; }
 .field--inline:has(> .select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* The open list of a select, drawn in the theme instead of by the OS: the
+ * same panel as the header menu, the same rows as its items, and the chosen
+ * one carries the accent check like the window picker's presets. Only
+ * browsers that can style the list (`base-select`) take this; the others keep
+ * the native list, which is what every browser showed before. It stays a real
+ * <select>, so the keyboard, the form value and the change events are the
+ * browser's own. */
+@supports (appearance: base-select) {
+  .select,
+  .select::picker(select) { appearance: base-select; }
+  /* The closed control looks as it did: plain selects drew no arrow, and the
+   * inline ones draw their own chevron. */
+  .select::picker-icon { display: none; }
+  .select::picker(select) {
+    margin-block: var(--sp-1);
+    padding: var(--sp-1);
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-2);
+    animation: menu-in 120ms var(--ease);
+  }
+  .select option {
+    gap: 6px;
+    padding: 7px var(--sp-2);
+    border-radius: var(--r-control);
+    color: var(--text-muted);
+    font-size: var(--fs-sm);
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .select option:checked { background: none; color: var(--text); font-weight: 650; }
+  .select option::checkmark { color: var(--accent); }
+  .select option:hover { background: var(--surface-3); color: var(--text); }
+  .select option:focus-visible {
+    background: var(--surface-3);
+    color: var(--text);
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
 .field--search { flex: 1 1 200px; max-width: 320px; }
 .field--search > .input { padding-top: 6px; padding-bottom: 6px; }
 
