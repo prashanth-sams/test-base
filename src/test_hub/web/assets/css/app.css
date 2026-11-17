@@ -292,7 +292,15 @@
 *::before,
 *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+/* No rubber-band at the page's ends. A trackpad pulling past the top dragged
+ * the sticky header and the rail down with everything else and showed a band
+ * of empty canvas above them — black in the dark theme. The page is the
+ * scroller that bounces, so it is the one told not to; on `body` as well,
+ * because older Chrome read the page's setting from there. The same rule ends
+ * pull-to-refresh on a phone, which a page that updates itself live does not
+ * need. */
+html { -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+body { overscroll-behavior: none; }
 
 body {
   margin: 0;
