@@ -1,12 +1,20 @@
-# Test Hub
+<!-- One logo for every theme: a <picture> picks its image by the browser's
+     colour scheme, which need not match GitHub's theme. -->
+<p align="center">
+  <img alt="Test Hub" src="docs/images/logo.svg" width="400">
+</p>
 
-[![CI](https://github.com/prashanth-sams/test-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/prashanth-sams/test-hub/actions/workflows/ci.yml)
-[![PyPI version](https://badge.fury.io/py/test-hub.svg)](https://pypi.org/project/test-hub/)
-[![Python](https://img.shields.io/pypi/pyversions/test-hub)](https://pypi.org/project/test-hub/)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![Documentation](https://img.shields.io/badge/docs-test--hub-blue)](https://prashanth-sams.github.io/test-hub/)
+<p align="center">
+  <strong>One live dashboard for every test run — any team, any framework, any CI.</strong>
+</p>
 
-**One live dashboard for every test run — any team, any framework, any CI.**
+<p align="center">
+  <a href="https://github.com/prashanth-sams/test-hub/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/prashanth-sams/test-hub/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://pypi.org/project/test-hub/"><img alt="PyPI version" src="https://badge.fury.io/py/test-hub.svg"></a>
+  <a href="https://pypi.org/project/test-hub/"><img alt="Python" src="https://img.shields.io/pypi/pyversions/test-hub"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+  <a href="https://prashanth-sams.github.io/test-hub/"><img alt="Documentation" src="https://img.shields.io/badge/docs-test--hub-blue"></a>
+</p>
 
 Test Hub collects unit, integration and end-to-end results from developers, QA
 and CI pipelines, normalizes them into one model, and shows them as they happen.
