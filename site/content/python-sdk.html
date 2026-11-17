@@ -89,8 +89,25 @@ exactly.</p>
 </div>
 
 <p>Passing the same <code>run_id</code> twice applies zero events the second time and
-moves no count — which is how four parallel shards become one run, and why a retried CI
-step is safe. <code>idempotency_key</code> does the same at the batch level.</p>
+moves no count, which is why a retried CI step is safe. <code>idempotency_key</code> does
+the same at the batch level. A failed upload that the client retries — a busy server's
+<code>503</code> — sends the whole file again, not what the first attempt left unread.</p>
+
+<h3 id="shards">Several files, and shards</h3>
+
+<div class="codeblock" data-lang="python">
+<pre><code>result = client.publish_report(
+    ["unit.xml", "integration.xml"],          # one run, all or nothing
+    project_key="payments-api",
+    run_key=os.environ["GITHUB_RUN_ID"],      # every shard finds the same run
+    shard="2/4",                              # the run waits for all four
+)
+print(result.files, result.shard)</code></pre>
+</div>
+
+<p><code>open_run(run_key=..., shard=...)</code> and <code>close_run(run_id, shard=...)</code>
+do the same for a live sharded run: every shard opens the same run, and each closes only its
+own shard.</p>
 
 <h2 id="streaming">Streaming results as they happen</h2>
 

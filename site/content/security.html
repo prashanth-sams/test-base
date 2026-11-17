@@ -225,7 +225,8 @@ the way out.</p>
   <thead><tr><th>Setting</th><th>Default</th><th>Guards</th></tr></thead>
   <tbody>
     <tr><td><code>TEST_HUB_MAX_REPORT_BYTES</code></td><td>64 MiB</td><td>The uploaded report, before any decompression.</td></tr>
-    <tr><td><code>TEST_HUB_MAX_DECOMPRESSED_BYTES</code></td><td>512 MiB</td><td>What a compressed upload may expand to.</td></tr>
+    <tr><td><code>TEST_HUB_MAX_DECOMPRESSED_BYTES</code></td><td>512 MiB</td><td>What a compressed upload may expand to — and, for a multi-file import, what all its files may add up to.</td></tr>
+    <tr><td><code>TEST_HUB_MAX_IMPORT_FILES</code></td><td>1000</td><td>Report files in one import.</td></tr>
     <tr><td><code>TEST_HUB_MAX_ARTIFACT_BYTES</code></td><td>128 MiB</td><td>One attached artifact.</td></tr>
     <tr><td><code>TEST_HUB_MAX_TEXT_FIELD_BYTES</code></td><td>256 KiB</td><td>One stack trace or log body. Longer text is truncated <em>and the attempt is flagged</em>, never silently cut.</td></tr>
     <tr><td><code>TEST_HUB_MAX_EVENTS_PER_BATCH</code></td><td>5000</td><td>One <code>POST /runs/{id}/events</code> batch.</td></tr>

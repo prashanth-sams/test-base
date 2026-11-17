@@ -59,6 +59,8 @@ def create_run(body: CreateRunRequest, service: Runs) -> TestRun:
             metadata=body.metadata,
             expected_tests=body.expected_tests,
             started=body.started,
+            run_key=body.run_key,
+            shard=body.shard,
         )
     )
 
@@ -105,6 +107,7 @@ def finish_run(run_id: uuid.UUID, body: FinishRunRequest, service: Runs) -> Test
         finished_at=body.finished_at,
         duration_ms=body.duration_ms,
         metadata=body.metadata,
+        shard=body.shard,
     )
 
 

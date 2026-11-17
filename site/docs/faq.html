@@ -148,10 +148,12 @@ event level, and <code>X-Idempotency-Key</code> at the batch level. Retry freely
 
 <h2 id="shards">How do I make four parallel shards into one run?</h2>
 
-<p>Generate a UUID once before the shards start and pass it to every one as
-<code>--run-id</code>. Order does not matter, and re-running a single shard is safe.
-Worked examples for both
-<a href="ci-integrations.html">GitHub Actions and Jenkins</a>.</p>
+<p>Give every shard the same <code>--run-key</code> — whatever names the CI run, like
+<code>$GITHUB_RUN_ID</code> — and its own <code>--shard 2/4</code>. They all land in one run,
+which stays running until the last shard is in. Order does not matter, and re-running a
+shard is safe: an identical report changes nothing, and a re-run that turns a failure green
+shows the test as flaky. Worked examples for both
+<a href="ci-integrations.html#shards">GitHub Actions and Jenkins</a>.</p>
 
 <h2 id="dash-pass-rate">Why does my pass rate show as "—"?</h2>
 

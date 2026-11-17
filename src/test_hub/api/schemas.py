@@ -27,6 +27,7 @@ from test_hub.domain.models import (
     RunContext,
     RunCounts,
     RunSummary,
+    ShardRef,
     TestRun,
     TestType,
     TriggerType,
@@ -89,6 +90,17 @@ class CreateRunRequest(_Request):
     started: bool = Field(
         default=True, description="False to open the run as queued rather than running."
     )
+    run_key: str | None = Field(
+        default=None,
+        max_length=512,
+        description="Name of the CI run, e.g. $GITHUB_RUN_ID, instead of run_id: every "
+        "publisher sending the same key and project opens the same run.",
+    )
+    shard: ShardRef | None = Field(
+        default=None,
+        description="Which slice of a sharded run this publisher is; the run then stays open "
+        "until every shard has finished.",
+    )
 
 
 class EventsRequest(_Request):
@@ -113,6 +125,11 @@ class FinishRunRequest(_Request):
     status: RunStatus | None = None
     duration_ms: int | None = Field(default=None, ge=0)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    shard: ShardRef | None = Field(
+        default=None,
+        description="Finish one shard rather than the run. Without it the whole run closes, "
+        "including shards that never reported.",
+    )
 
 
 # ----------------------------------------------------------------- responses

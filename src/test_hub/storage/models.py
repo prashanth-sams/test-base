@@ -227,6 +227,9 @@ class RunRow(Base):
     finished_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     duration_ms: Mapped[int | None] = mapped_column(Counter)
     counts: Mapped[dict[str, Any]] = mapped_column(sa.JSON, nullable=False, default=dict)
+    # Derived, like `counts`: how many shards the run expects and which have
+    # finished, folded from its run.* events. NULL for a run nobody sharded.
+    shards: Mapped[dict[str, Any] | None] = mapped_column(sa.JSON)
     tags: Mapped[list[str]] = mapped_column(sa.JSON, nullable=False, default=list)
     meta: Mapped[dict[str, Any]] = mapped_column(sa.JSON, nullable=False, default=dict)
     warnings: Mapped[list[dict[str, Any]]] = mapped_column(sa.JSON, nullable=False, default=list)

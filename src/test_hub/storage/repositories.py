@@ -77,6 +77,7 @@ from test_hub.domain.models import (
     RunCounts,
     RunDetail,
     RunSummary,
+    ShardProgress,
     TestAttempt,
     TestCase,
     TestDetail,
@@ -91,6 +92,7 @@ from test_hub.domain.models import (
 )
 from test_hub.domain.status import (
     RUN_TERMINAL_STATUSES,
+    TERMINAL_STATUSES,
     RunStatus,
     TestStatus,
     is_failureish,
@@ -228,6 +230,35 @@ def _warnings_of(row: RunRow) -> list[ParserWarning]:
     return out
 
 
+def _shards_from_json(data: Any) -> ShardProgress | None:
+    """The stored shard progress, or ``None`` for a run nobody sharded."""
+    if not isinstance(data, dict) or not data.get("total"):
+        return None
+    try:
+        return ShardProgress.model_validate(data)
+    except PydanticValidationError:
+        return None
+
+
+def _same_failure(stored: dict[str, Any] | None, incoming: dict[str, Any] | None) -> bool:
+    """Whether two stored failure records name the same failure: type and message."""
+
+    def key(failure: dict[str, Any] | None) -> tuple[Any, Any]:
+        if not failure:
+            return (None, None)
+        return (failure.get("type") or None, failure.get("message") or None)
+
+    return key(stored) == key(incoming)
+
+
+#: The events a run's start, finish and shard progress are folded from.
+_LIFECYCLE_TYPES = (
+    EventType.RUN_QUEUED.value,
+    EventType.RUN_STARTED.value,
+    EventType.RUN_FINISHED.value,
+)
+
+
 def _run_to_model(row: RunRow) -> TestRun:
     return TestRun(
         id=row.id,
@@ -244,6 +275,7 @@ def _run_to_model(row: RunRow) -> TestRun:
         finished_at=row.finished_at,
         duration_ms=row.duration_ms,
         counts=_counts_from_json(row.counts),
+        shards=_shards_from_json(row.shards),
         tags=list(row.tags or []),
         metadata=dict(row.meta or {}),
         warnings=_warnings_of(row),
@@ -1304,8 +1336,29 @@ class SqlEventRepository:
     # ------------------------------------------------------------ public
 
     def apply_events(
-        self, events: Sequence[DomainEvent], *, idempotency_key: str | None = None
+        self,
+        events: Sequence[DomainEvent],
+        *,
+        idempotency_key: str | None = None,
+        merge: bool = False,
+        rebase: bool = False,
+        refold: bool = True,
     ) -> WriteResult:
+        """Append a batch to the log and fold it into rows, atomically.
+
+        Three options exist for imports, which can deliver one run in many files:
+
+        * ``merge`` — a result that a *different* upload already recorded for
+          the same attempt, and that disagrees with it, becomes the test's next
+          attempt instead of overwriting the verdict
+          (:meth:`_merged_attempt_number`).
+        * ``rebase`` — renumber the batch onto the run's high-water mark, so a
+          second file continues the run's sequence instead of restarting at 1
+          and a live consumer never sees the sequence go backwards.
+        * ``refold=False`` — skip the fold, for a caller applying several
+          batches in one transaction. It must call :meth:`refold` before
+          committing.
+        """
         if not events:
             raise ValidationError("apply_events was given an empty batch")
         run_ids = {event.runid for event in events}
@@ -1332,10 +1385,18 @@ class SqlEventRepository:
                 return replay
 
         ordered = sorted(events, key=lambda event: (event.sequence, event.time))
+        if rebase:
+            # Under the run lock taken above, so two shards uploading at the
+            # same moment are handed disjoint blocks.
+            base = self._high_water(run_id)
+            ordered = [
+                event.model_copy(update={"sequence": base + offset})
+                for offset, event in enumerate(ordered)
+            ]
         already = self._existing_keys(ordered)
         seen: set[tuple[str, uuid.UUID]] = set()
 
-        state = _BatchState(run_id=run_id)
+        state = _BatchState(run_id=run_id, merge=merge)
         received = utcnow()
         # No autoflush while folding. Every row this batch creates is found
         # again through `state`, never through a query, so nothing here needs
@@ -1370,7 +1431,7 @@ class SqlEventRepository:
                 state.emitted.append(event)
 
         run = state.run or self._session.get(RunRow, run_id)
-        if run is not None:
+        if run is not None and refold:
             self._refold(run)
         self._session.flush()
 
@@ -1438,10 +1499,36 @@ class SqlEventRepository:
         # must still be the high-water mark when the batch using it lands, or two
         # live publishers would both be given the same block.
         self._locks.run(run_id)
+        return self._high_water(run_id)
+
+    def _high_water(self, run_id: uuid.UUID) -> int:
+        """The next free sequence number in the run. The caller holds the run lock."""
         highest = self._session.execute(
             select(sa.func.max(EventRow.sequence)).where(EventRow.run_id == run_id)
         ).scalar_one_or_none()
         return int(highest) + 1 if highest is not None else 1
+
+    def replay(self, idempotency_key: str, batch_size: int) -> WriteResult | None:
+        """Claim ``idempotency_key`` for this transaction; its stored outcome, if used.
+
+        For a caller that applies several batches under one key — a multi-file
+        import claims the key once, before its first batch, and
+        :meth:`remember` s the combined outcome after its last. Key before run,
+        as in :meth:`apply_events`.
+        """
+        self._locks.idempotency_key(idempotency_key[:512])
+        return self._replay(idempotency_key, batch_size)
+
+    def remember(self, idempotency_key: str, result: WriteResult) -> None:
+        """Record ``result`` as what ``idempotency_key`` did."""
+        self._remember(idempotency_key, result)
+
+    def refold(self, run_id: uuid.UUID) -> None:
+        """Rebuild the run's derived state after batches applied with ``refold=False``."""
+        run = self._session.get(RunRow, run_id)
+        if run is not None:
+            self._refold(run)
+            self._session.flush()
 
     # ------------------------------------------------------ idempotency
 
@@ -1611,9 +1698,12 @@ class SqlEventRepository:
     def _on_run_finished(self, event: DomainEvent, state: _BatchState) -> None:
         data = RunFinishedData.model_validate(event.data)
         run = self._ensure_run(event, state)
-        run.finished_at = data.finished_at
-        if data.duration_ms is not None and data.duration_ms >= 0:
-            run.duration_ms = data.duration_ms
+        if data.shard is None:
+            # A finish that names a shard closes only that shard; when the run
+            # itself finishes is the fold's call (`_fold_lifecycle`).
+            run.finished_at = data.finished_at
+            if data.duration_ms is not None and data.duration_ms >= 0:
+                run.duration_ms = data.duration_ms
         if data.status is RunStatus.CANCELLED:
             # The one publisher-supplied status the fold does not override:
             # nothing in the attempt rows can tell us a run was killed.
@@ -1827,26 +1917,88 @@ class SqlEventRepository:
             state.attempts[(test_id, number)] = row
         return row
 
+    def _merged_attempt_number(
+        self,
+        run: RunRow,
+        state: _BatchState,
+        test_id: uuid.UUID,
+        number: int,
+        *,
+        status: TestStatus | None = None,
+        failure: dict[str, Any] | None = None,
+    ) -> int:
+        """Which stored attempt an incoming result is.
+
+        Outside a merge — live publishing — the publisher's attempt number is the
+        attempt. Merging uploads, two files can both call a result "attempt 1":
+        a shard that was re-run, a second report from rerunning the failures.
+        Overwriting the first verdict with the second would erase the one fact
+        that makes the test flaky, so a finished result that *disagrees* with
+        what another upload recorded becomes the test's next attempt, and every
+        later attempt this upload reports for the test follows it in order.
+
+        A result that agrees — same status, same failure — is the same fact
+        reported twice and lands on the same attempt. That is also what keeps a
+        regenerated copy of a report, different bytes and the same results,
+        from inventing retries.
+        """
+        if not state.merge:
+            return number
+        key = (test_id, number)
+        remapped = state.remap.get(key)
+        if remapped is not None:
+            return remapped
+        if test_id not in state.appending:
+            existing = self._attempt(run, state, test_id, number)
+            if (
+                existing is None
+                or key in state.written
+                or _test_status(existing.status) not in TERMINAL_STATUSES
+                or status is None
+                or (existing.status == str(status) and _same_failure(existing.failure, failure))
+            ):
+                return number
+        new = self._next_attempt_number(run, state, test_id)
+        state.remap[key] = new
+        state.appending.add(test_id)
+        return new
+
+    def _next_attempt_number(self, run: RunRow, state: _BatchState, test_id: uuid.UUID) -> int:
+        known = state.max_attempt.get(test_id)
+        if known is None:
+            stored = self._session.execute(
+                select(sa.func.max(AttemptRow.attempt_number)).where(
+                    AttemptRow.run_id == run.id, AttemptRow.test_id == test_id
+                )
+            ).scalar_one_or_none()
+            # Rows this batch added are still pending (no autoflush): count them.
+            pending = [n for (case_id, n) in state.attempts if case_id == test_id]
+            known = max([int(stored or 0), *pending])
+        state.max_attempt[test_id] = known + 1
+        return known + 1
+
     def _on_test_started(self, event: DomainEvent, state: _BatchState) -> None:
         data = TestStartedData.model_validate(event.data)
         run = self._ensure_run(event, state)
         test_id = self._derive_test_id(run, data)
         self._upsert_case(run, state, test_id=test_id, data=data)
 
-        if self._attempt(run, state, test_id, data.attempt_number) is not None:
+        number = self._merged_attempt_number(run, state, test_id, data.attempt_number)
+        if self._attempt(run, state, test_id, number) is not None:
             return
         row = AttemptRow(
             id=uuid.uuid4(),
             run_id=run.id,
             test_id=test_id,
-            attempt_number=data.attempt_number,
+            attempt_number=number,
             status=TestStatus.RUNNING.value,
             started_at=data.started_at,
             worker=short_text(data.worker),
             meta={},
         )
         self._session.add(row)
-        state.attempts[(test_id, data.attempt_number)] = row
+        state.attempts[(test_id, number)] = row
+        state.written.add((test_id, number))
         state.attempts_created += 1
 
     def _on_test_finished(self, event: DomainEvent, state: _BatchState) -> None:
@@ -1869,7 +2021,10 @@ class SqlEventRepository:
             # test would make it look like it failed.
             meta["text_truncated"] = True
 
-        row = self._attempt(run, state, test_id, data.attempt_number)
+        number = self._merged_attempt_number(
+            run, state, test_id, data.attempt_number, status=data.status, failure=failure
+        )
+        row = self._attempt(run, state, test_id, number)
         if row is None:
             # A retry is a *new row*, keyed by attempt_number. Attempt 1's
             # verdict is never rewritten by attempt 2 — that difference is the
@@ -1878,13 +2033,14 @@ class SqlEventRepository:
                 id=uuid.uuid4(),
                 run_id=run.id,
                 test_id=test_id,
-                attempt_number=data.attempt_number,
+                attempt_number=number,
                 status=str(data.status),
                 meta={},
             )
             self._session.add(row)
-            state.attempts[(test_id, data.attempt_number)] = row
+            state.attempts[(test_id, number)] = row
             state.attempts_created += 1
+        state.written.add((test_id, number))
 
         row.status = str(data.status)
         row.original_status = short_text(data.original_status)
@@ -1971,6 +2127,7 @@ class SqlEventRepository:
         way nobody notices until the dashboard disagrees with the run page.
         """
         self._session.flush()
+        self._fold_lifecycle(run)
         attempts = (
             self._session.execute(
                 select(AttemptRow)
@@ -2018,6 +2175,62 @@ class SqlEventRepository:
         run.status = str(self._fold_status(run, counts, has_attempts=bool(attempts)))
         run.updated_at = utcnow()
 
+    def _fold_lifecycle(self, run: RunRow) -> None:
+        """Derive when the run started and finished, and its shards, from its log.
+
+        From the log, not from whichever event was applied last: a sharded or
+        multi-file run receives several ``run.started`` and ``run.finished``,
+        in any order. It started when its earliest part started. It finished
+        when its last part did — and, once told it has shards, not before every
+        one of them has finished, unless a ``run.finished`` without a shard
+        closed it outright.
+        """
+        rows = self._session.execute(
+            select(EventRow.type, EventRow.data).where(
+                EventRow.run_id == run.id, EventRow.type.in_(_LIFECYCLE_TYPES)
+            )
+        ).all()
+        starts: list[datetime] = []
+        whole_finishes: list[datetime] = []
+        shard_finishes: dict[int, datetime] = {}
+        total = 0
+        for event_type, data in rows:
+            try:
+                if event_type == EventType.RUN_FINISHED.value:
+                    finished = RunFinishedData.model_validate(data or {})
+                    if finished.shard is None:
+                        whole_finishes.append(finished.finished_at)
+                    else:
+                        total = max(total, finished.shard.total)
+                        earlier = shard_finishes.get(finished.shard.index)
+                        shard_finishes[finished.shard.index] = (
+                            finished.finished_at
+                            if earlier is None
+                            else max(earlier, finished.finished_at)
+                        )
+                elif event_type == EventType.RUN_STARTED.value:
+                    started = RunStartedData.model_validate(data or {})
+                    starts.append(started.started_at)
+                    if started.shard is not None:
+                        total = max(total, started.shard.total)
+                else:
+                    queued = RunQueuedData.model_validate(data or {})
+                    if queued.shard is not None:
+                        total = max(total, queued.shard.total)
+            except PydanticValidationError:
+                continue  # a row from a newer schema; it cannot move these fields
+
+        if starts:
+            run.started_at = min(starts)
+        run.shards = {"total": total, "finished": sorted(shard_finishes)} if total else None
+        if whole_finishes:
+            run.finished_at = max([*whole_finishes, *shard_finishes.values()])
+        elif total:
+            # Shard indexes are validated to 1..total, so a full set is `total` long.
+            complete = len(shard_finishes) >= total
+            run.finished_at = max(shard_finishes.values()) if complete else None
+        # Otherwise the log says nothing about a finish; the column stands.
+
     @staticmethod
     def _fold_status(run: RunRow, counts: RunCounts, *, has_attempts: bool) -> RunStatus:
         if run.status == RunStatus.CANCELLED.value:
@@ -2045,6 +2258,7 @@ class _BatchState:
     """
 
     __slots__ = (
+        "appending",
         "applied",
         "attempts",
         "attempts_created",
@@ -2052,15 +2266,28 @@ class _BatchState:
         "created_run",
         "emitted",
         "ignored",
+        "max_attempt",
+        "merge",
+        "remap",
         "run",
         "run_id",
         "suites",
         "suites_touched",
         "tests_touched",
+        "written",
     )
 
-    def __init__(self, run_id: uuid.UUID) -> None:
+    def __init__(self, run_id: uuid.UUID, *, merge: bool = False) -> None:
         self.run_id = run_id
+        self.merge = merge
+        #: Attempts this batch wrote — a second result for one of these comes
+        #: from the same upload, and is an update rather than a retry.
+        self.written: set[tuple[uuid.UUID, int]] = set()
+        #: An upload's attempt number -> the attempt it was stored as.
+        self.remap: dict[tuple[uuid.UUID, int], int] = {}
+        #: Tests whose results from this upload are being appended as retries.
+        self.appending: set[uuid.UUID] = set()
+        self.max_attempt: dict[uuid.UUID, int] = {}
         self.run: RunRow | None = None
         self.created_run = False
         self.applied = 0

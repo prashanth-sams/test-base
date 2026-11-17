@@ -48,6 +48,7 @@ from test_hub.domain.models import (
     ArtifactKind,
     FailureDetail,
     RunContext,
+    ShardRef,
     TestType,
     TriggerType,
     utcnow,
@@ -123,14 +124,18 @@ class RunQueuedData(_Data):
     expected_tests: int | None = Field(
         default=None, description="Collected test count, if the framework knows it up front."
     )
+    shard: ShardRef | None = Field(
+        default=None, description="Which slice of a sharded run this publisher is."
+    )
 
 
 class RunStartedData(_Data):
-    """Execution has begun."""
+    """Execution has begun — of the whole run, or of one ``shard`` of it."""
 
     started_at: AwareDatetime
     project_key: str | None = None
     context: RunContext | None = None
+    shard: ShardRef | None = None
 
 
 class SuiteStartedData(_Data):
@@ -225,17 +230,23 @@ class ArtifactPublishedData(_Data):
 
 
 class RunFinishedData(_Data):
-    """The run is over.
+    """The run is over — or, with ``shard``, one slice of it is.
 
     ``status`` is advisory: the server folds the attempts and uses the publisher's
     value only to distinguish ``cancelled`` from a derived pass/fail, or when no
     tests were reported at all.
+
+    A ``run.finished`` that names a shard closes that shard only. The run itself
+    finishes when every shard it was told about has finished, or when a
+    ``run.finished`` without a shard closes it outright — the way to give up on
+    a shard that will never report.
     """
 
     finished_at: AwareDatetime
     status: RunStatus | None = None
     duration_ms: int | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
+    shard: ShardRef | None = None
 
 
 EventData = (

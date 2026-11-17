@@ -88,6 +88,10 @@ def render_import_result(
     )
     typer.secho(f"  adapter   {result.adapter}{confidence}", fg=typer.colors.BRIGHT_BLACK)
     typer.secho(f"  project   {result.project_key}", fg=typer.colors.BRIGHT_BLACK)
+    if len(result.files) > 1:
+        typer.secho(f"  files     {len(result.files)}", fg=typer.colors.BRIGHT_BLACK)
+    if result.shard is not None:
+        typer.secho(f"  shard     {result.shard}", fg=typer.colors.BRIGHT_BLACK)
     if destination:
         typer.secho(f"  stored in {destination}", fg=typer.colors.BRIGHT_BLACK)
     render_counts(result.counts)

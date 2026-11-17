@@ -916,9 +916,9 @@ $ test-hub ingest report.json --project storefront-web --run-id a47f1a30-… --j
 </div>
 
 <p>Without a run id you get a new run each time, which is correct: two genuine executions
-of the same suite are two runs. The flip side of derived event ids is worth stating &mdash;
-two <em>different</em> files imported into one run id collide on those ids and lose
-events. One file, one run.</p>
+of the same suite are two runs. Two <em>different</em> files imported into one run id do
+not collide: each upload's events carry its own source, the file's content digest, so both
+land &mdash; see <a href="rest-api.html#shards">how files and shards merge</a>.</p>
 
 <h2 id="generated-schema">Generating the JSON Schema</h2>
 

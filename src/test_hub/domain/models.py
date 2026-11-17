@@ -44,12 +44,15 @@ from test_hub.version import SCHEMA_VERSION
 __all__ = [
     "Artifact",
     "ImportResult",
+    "ImportedFile",
     "OverviewSnapshot",
     "ParserWarning",
     "Project",
     "RunCounts",
     "RunDetail",
     "RunSummary",
+    "ShardProgress",
+    "ShardRef",
     "TestAttempt",
     "TestCase",
     "TestRun",
@@ -483,6 +486,63 @@ class Artifact(_Base):
 # -------------------------------------------------------------------- runs
 
 
+#: The most shards one run can be split into. CI systems stop far below this;
+#: the bound only stops a typo such as ``--shard 1/40000`` from opening a run
+#: that waits for forty thousand jobs.
+MAX_SHARDS = 1000
+
+
+class ShardRef(_Base):
+    """One slice of a run split across parallel jobs: shard ``index`` of ``total``.
+
+    Written ``2/4`` on the command line, the spelling Playwright, Jest and
+    pytest-shard already use. A run that has been told it has ``total`` shards
+    stays running until every one of them has reported its finish, however the
+    shards' uploads interleave.
+    """
+
+    index: Annotated[int, Field(ge=1, le=MAX_SHARDS)]
+    total: Annotated[int, Field(ge=1, le=MAX_SHARDS)]
+
+    @model_validator(mode="after")
+    def _index_within_total(self) -> ShardRef:
+        if self.index > self.total:
+            raise ValueError(
+                f"shard {self.index}/{self.total}: the index cannot be larger than the total"
+            )
+        return self
+
+    @classmethod
+    def parse(cls, text: str) -> ShardRef:
+        """``"2/4"`` -> shard 2 of 4. Raises ``ValueError`` for anything else."""
+        index, slash, total = text.strip().partition("/")
+        if not slash or not index.strip().isdigit() or not total.strip().isdigit():
+            raise ValueError(f"{text!r} is not a shard; write it as INDEX/TOTAL, e.g. 2/4")
+        number, count = int(index), int(total)
+        if not 1 <= number <= count <= MAX_SHARDS:
+            raise ValueError(
+                f"{text!r} is not a shard: it needs 1 <= INDEX <= TOTAL <= {MAX_SHARDS}"
+            )
+        return cls(index=number, total=count)
+
+    def __str__(self) -> str:
+        return f"{self.index}/{self.total}"
+
+
+class ShardProgress(_Base):
+    """Where a sharded run stands: how many shards it expects, which have finished."""
+
+    total: Annotated[int, Field(ge=1, le=MAX_SHARDS)]
+    finished: list[Annotated[int, Field(ge=1, le=MAX_SHARDS)]] = Field(default_factory=list)
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def waiting(self) -> list[int]:
+        """The shards that have not reported a finish yet, lowest first."""
+        done = set(self.finished)
+        return [index for index in range(1, self.total + 1) if index not in done]
+
+
 class RunContext(_Base):
     """Where a run came from. Every field is optional; publishers know varying amounts."""
 
@@ -519,6 +579,10 @@ class TestRun(_VersionedBase):
     finished_at: AwareDatetime | None = None
     duration_ms: Annotated[int, Field(ge=0)] | None = None
     counts: RunCounts = Field(default_factory=RunCounts)
+    shards: ShardProgress | None = Field(
+        default=None,
+        description="Set when the run was split into shards: how many, and which have finished.",
+    )
     tags: list[Slug] = Field(default_factory=list, max_length=64)
     metadata: dict[str, Any] = Field(default_factory=dict)
     warnings: list[ParserWarning] = Field(default_factory=list, max_length=1000)
@@ -720,6 +784,17 @@ class OverviewSnapshot(_VersionedBase):
 # ----------------------------------------------------------------- results
 
 
+class ImportedFile(_Base):
+    """One file of an import. A multi-file import returns one per file, in order."""
+
+    filename: ShortText | None = None
+    adapter: ShortText
+    detection_confidence: float | None = None
+    tests_imported: int = 0
+    events_applied: int = 0
+    events_ignored: int = 0
+
+
 class ImportResult(_VersionedBase):
     """What an import returns — the contract the CLI, SDK and REST all speak."""
 
@@ -741,3 +816,9 @@ class ImportResult(_VersionedBase):
     )
     warnings: list[ParserWarning] = Field(default_factory=list)
     duration_ms: int | None = None
+    shard: ShardRef | None = Field(
+        default=None, description="The shard this import reported, when it named one."
+    )
+    files: list[ImportedFile] = Field(
+        default_factory=list, description="Per-file detail, in upload order."
+    )

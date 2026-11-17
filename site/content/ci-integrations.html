@@ -117,20 +117,12 @@ captured by any step that traces its commands. There is deliberately no
 quarter of the tests each, and the dashboard shows four unrelated half-red runs instead of
 one complete one.</p>
 
-<p>Generate one run id before the shards start, and give it to every one:</p>
+<p>Give every shard the same <code>--run-key</code> and its own <code>--shard</code>. The
+server turns the key into one run id, so no job has to run first to generate one:</p>
 
 <div class="codeblock" data-lang="yaml" data-caption="GitHub Actions">
 <pre><code>jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    outputs:
-      run_id: ${{ steps.gen.outputs.run_id }}
-    steps:
-      - id: gen
-        run: echo "run_id=$(uuidgen | tr 'A-Z' 'a-z')" &gt;&gt; "$GITHUB_OUTPUT"
-
   test:
-    needs: prepare
     strategy:
       fail-fast: false
       matrix: { shard: [1, 2, 3, 4] }
@@ -144,24 +136,27 @@ one complete one.</p>
           test-hub publish results.xml \
             --url https://test-hub.internal \
             --project payments-api --type component \
-            --run-id "${{ needs.prepare.outputs.run_id }}" \
+            --run-key "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --shard ${{ matrix.shard }}/4 \
             --token-env TEST_HUB_TOKEN</code></pre>
 </div>
 
-<div class="codeblock" data-lang="groovy" data-caption="Jenkins — generate once, use in every parallel branch">
-<pre><code>stage('Prepare') {
-  steps {
-    script {
-      env.TEST_HUB_RUN_ID = sh(returnStdout: true,
-        script: 'python3 -c "import uuid; print(uuid.uuid4())"').trim()
-    }
-  }
-}</code></pre>
+<div class="codeblock" data-lang="groovy" data-caption="Jenkins — every parallel branch, its own shard">
+<pre><code>sh """
+  test-hub publish ${name}.xml --url "\$TEST_HUB_URL" --project payments-api \
+    --run-key "\$BUILD_TAG" --shard ${shard} --token-env TEST_HUB_TOKEN
+"""</code></pre>
 </div>
 
-<p>Order does not matter, and re-running a single shard is safe: its events were already
-applied, so they are ignored and no count moves. That is the same idempotency guarantee
-that makes a retried publish free.</p>
+<p>The run stays <em>running</em> until the last shard is in, in whatever order they
+arrive, and its start and finish span all of them; the run page shows how many shards
+have finished. A shard with several report files passes them all to one
+<code>publish</code> — they land together or not at all.</p>
+
+<p>Re-running a shard is safe. An identical report changes nothing, and a re-run that
+turns a failure green becomes the test's second attempt, so the test shows as flaky
+instead of the failure vanishing. Keep <code>$GITHUB_RUN_ATTEMPT</code> in the key to make
+"Re-run jobs" a new Test Hub run instead.</p>
 
 <h2 id="streaming">Stream while the suite runs</h2>
 
@@ -207,7 +202,8 @@ plugin; the <a href="rest-api.html">REST API</a> is the whole contract if you ar
   <tbody>
     <tr><td>Step is green, nothing in the dashboard</td><td><code>curl</code> without <code>--fail-with-body</code>, or a <code>sh</code> script without <code>set -e</code>.</td></tr>
     <tr><td>Results only appear when tests pass</td><td>Missing <code>if: always()</code> / publishing in <code>post { success }</code>, or a failing test command aborting the stage.</td></tr>
-    <tr><td>Four runs instead of one</td><td>The shards did not share a <code>--run-id</code>.</td></tr>
+    <tr><td>Four runs instead of one</td><td>The shards did not share a <code>--run-key</code>.</td></tr>
+    <tr><td>The run never leaves <em>running</em></td><td>A shard never published — its job failed before the publish step. Close the run with <code>POST /api/v1/runs/{id}/finish</code>.</td></tr>
     <tr><td><code>415 unknown_format</code></td><td>Not JUnit XML or Test Hub JSON. <code>GET /api/v1/adapters</code> lists what this server accepts.</td></tr>
     <tr><td><code>401 unauthorized</code></td><td>The secret is unset — in most CI systems a missing secret expands to an empty string rather than failing.</td></tr>
     <tr><td>Branch shows as <code>HEAD</code> or <code>&lt;n&gt;/merge</code></td><td>On a GitHub pull request <code>GITHUB_REF_NAME</code> is the merge ref; use <code>github.head_ref</code>. On Jenkins prefer <code>BRANCH_NAME</code> over <code>GIT_BRANCH</code>, which includes the remote.</td></tr>

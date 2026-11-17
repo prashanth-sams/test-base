@@ -1,8 +1,13 @@
-"""``test-hub publish`` — send a report to a remote Test Hub.
+"""``test-hub publish`` — send reports to a remote Test Hub.
 
 Identical options to ``ingest``, pointed at a URL instead of a directory. The
 token is read from an environment variable or a file, never from a flag — see
 :func:`test_hub.cli.options.read_token` for why.
+
+Several files go up in one request and land in one run, all or nothing —
+``test-hub publish build/test-results/test/*.xml``. A sharded CI job adds
+``--shard 2/4 --run-key "$GITHUB_RUN_ID"``: every shard finds the same run, and
+the run stays running until the last shard is in.
 """
 
 from __future__ import annotations
@@ -20,9 +25,13 @@ from test_hub.cli.options import (
     EnvironmentOption,
     FormatOption,
     ProjectOption,
+    RunKeyOption,
+    ShardOption,
     TeamOption,
     TestTypeOption,
     TriggerOption,
+    exclusive_run,
+    parse_shard,
     read_token,
 )
 from test_hub.cli.render import render_import_result
@@ -30,9 +39,14 @@ from test_hub.domain.models import RunContext, TestType, TriggerType
 
 
 def publish(
-    path: Annotated[
-        Path,
-        typer.Argument(help="Report file to publish.", exists=True, dir_okay=False, readable=True),
+    paths: Annotated[
+        list[Path],
+        typer.Argument(
+            help="Report files to publish. Several land in one run, all or nothing.",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+        ),
     ],
     project: ProjectOption,
     url: Annotated[
@@ -52,6 +66,8 @@ def publish(
     name: Annotated[str | None, typer.Option("--name")] = None,
     tags: Annotated[str | None, typer.Option("--tags", help="Comma-separated tags.")] = None,
     run_id: Annotated[uuid.UUID | None, typer.Option("--run-id")] = None,
+    run_key: RunKeyOption = None,
+    shard: ShardOption = None,
     format: FormatOption = None,
     token_env: Annotated[
         str | None,
@@ -72,8 +88,11 @@ def publish(
     ] = None,
     json_output: Annotated[bool, typer.Option("--json")] = False,
 ) -> None:
-    """Send a report to a remote Test Hub server."""
+    """Send reports to a remote Test Hub server."""
     from test_hub.sdk import TestHubClient
+
+    exclusive_run(run_id, run_key)
+    shard_ref = parse_shard(shard)
 
     # An unset variable is not an error here: an unauthenticated local server is
     # the normal development case, and read_token only raises when the user
@@ -87,9 +106,11 @@ def publish(
 
     with TestHubClient(url, token=token, timeout=timeout, verify=not insecure) as client:
         result = client.publish_report(
-            path,
+            paths,
             project_key=project,
             run_id=run_id,
+            run_key=run_key,
+            shard=shard_ref,
             name=name,
             team=team,
             component=component,

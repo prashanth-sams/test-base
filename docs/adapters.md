@@ -571,9 +571,12 @@ Three details in there are the ones that matter:
 UUIDv4, which means re-importing the same file would apply everything twice.
 `_event_id` hashes `(source, run_id, sequence, type)` instead, so a repeated
 import of the same file into the same run is a no-op by construction. Both
-built-in adapters do exactly this. The cost is the flip side documented in
-[api.md](api.md#post-apiv1imports): two *different* files into one `run_id`
-collide on those ids and lose events. One file, one run.
+built-in adapters do exactly this. Every file numbers its events from 1, so on
+its own that would make two *different* files imported into one run collide;
+the import service prevents it by giving each upload its own `source` — the
+caller's source plus the file's content digest. Derive your ids from
+`context.source` and you get that for free: different files never collide, and
+the same file imported again still applies nothing.
 
 **Every suite is announced before any result arrives.** `suite.started` is
 emitted the first time a group is seen, and all `suite.finished` events come at

@@ -215,7 +215,7 @@ and because it lets the file stream instead of being base64'd into a string.</p>
 <table>
   <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
   <tbody>
-    <tr><td><code>file</code></td><td><strong>Required.</strong> The report. Gzipped files are decompressed transparently.</td></tr>
+    <tr><td><code>file</code></td><td><strong>Required.</strong> The report. Gzipped files are decompressed transparently. Repeat the field to import several files into one run, all or nothing.</td></tr>
     <tr><td><code>project</code></td><td><strong>Required.</strong> A report file does not carry a project key, so it cannot be guessed.</td></tr>
     <tr><td><code>team</code>, <code>component</code>, <code>name</code></td><td>Ownership and a display name.</td></tr>
     <tr><td><code>type</code>, <code>trigger</code></td><td>Test type and what caused the run.</td></tr>
@@ -223,7 +223,9 @@ and because it lets the file stream instead of being base64'd into a string.</p>
     <tr><td><code>framework</code>, <code>language</code></td><td>Free text.</td></tr>
     <tr><td><code>pipeline_id</code>, <code>pipeline_url</code>, <code>ci_provider</code></td><td>A link back to the build.</td></tr>
     <tr><td><code>tags</code></td><td>Comma-separated.</td></tr>
-    <tr><td><code>run_id</code></td><td>Import into an existing run. How sharded runs merge.</td></tr>
+    <tr><td><code>run_id</code></td><td>Import into an existing run.</td></tr>
+    <tr><td><code>run_key</code></td><td>Name the CI run instead — <code>$GITHUB_RUN_ID</code>. Every upload with the same key and project lands in the same run. Not with <code>run_id</code>.</td></tr>
+    <tr><td><code>shard</code></td><td>This upload's slice of a sharded run, as <code>INDEX/TOTAL</code>, e.g. <code>2/4</code>.</td></tr>
     <tr><td><code>format</code></td><td>Force an adapter by name; always beats detection.</td></tr>
   </tbody>
 </table>
@@ -248,6 +250,40 @@ questions asked when an import surprises somebody:</p>
   "warnings": [ … ]
 }</code></pre>
 </div>
+
+<p>With several files the top-level numbers add them up, and <code>files</code> has one
+entry per file — <code>filename</code>, <code>adapter</code>,
+<code>tests_imported</code>, <code>events_applied</code>, <code>events_ignored</code>.</p>
+
+<h3 id="shards">Several files, shards, and how they merge</h3>
+
+<p>A CI matrix is one run in several uploads. Give every job the same
+<code>run_key</code> and its own <code>shard</code>:</p>
+
+<div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
+<pre><code>curl -X POST "$HUB/api/v1/imports" -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+  -F "file=@unit.xml" -F "file=@integration.xml" \
+  -F "project=payments-api" -F "run_key=$GITHUB_RUN_ID" -F "shard=2/4"</code></pre>
+</div>
+
+<ul>
+  <li><strong>One run.</strong> <code>run_key</code> becomes the run id, scoped to the
+  project, so the shards need no job in front of them to hand out a UUID.</li>
+  <li><strong>Not finished until it is.</strong> The run stays <code>running</code> until
+  every shard is in, however the uploads interleave. Its <code>shards</code> field says how
+  far it has got — <code>{"total": 4, "finished": [1, 2, 4], "waiting": [3]}</code> — and
+  it starts with its earliest shard and finishes with its latest.</li>
+  <li><strong>Nothing lost, nothing doubled.</strong> Each upload is its own event source
+  (its content digest), so different files never collide, and the same file uploaded again
+  applies nothing.</li>
+  <li><strong>A re-run is a retry.</strong> A later upload that reports a different result
+  for a test becomes its next attempt, so a failure that passed on re-run shows as flaky
+  instead of vanishing. The same result again changes nothing.</li>
+</ul>
+
+<p>A shard that never reports keeps the run open; close it with <code>/finish</code> and no
+<code>shard</code>. A matrix of <em>configurations</em> — the same tests on three Python
+versions — is three runs: give each its own <code>run_key</code>.</p>
 
 <h2 id="adapters-endpoint">GET /api/v1/adapters</h2>
 
@@ -275,7 +311,9 @@ its first attempt already announced the run.</p>
 }</code></pre>
 </div>
 
-<p>Send <code>"started": false</code> to open it as <code>queued</code> instead.</p>
+<p>Send <code>"started": false</code> to open it as <code>queued</code> instead. A live
+sharded run sends <code>"run_key"</code> and <code>"shard": {"index": 2, "total": 4}</code>
+from every shard: the first opens the run, the rest join it.</p>
 
 <h2 id="runs-events">POST /api/v1/runs/{run_id}/events</h2>
 
@@ -312,6 +350,10 @@ that actually arrived</strong>, not taken from the request — a publisher's own
 drift the moment anything is retried. <code>status</code> in the body is honoured only for
 <code>cancelled</code>, which cannot be derived: a cancelled run looks exactly like one
 that stopped reporting.</p>
+
+<p>With <code>"shard": {"index": 2, "total": 4}</code> only that shard closes, and the run
+finishes when its last shard does. Without it the whole run closes — the way to give up on
+a shard that will never report.</p>
 
 <h2 id="artifacts">POST /api/v1/runs/{run_id}/artifacts</h2>
 
@@ -498,6 +540,7 @@ explicitly — see <a href="deployment.html#proxy">Deployment</a>.</div>
 <li class="lvl-2"><a href="#idempotency">Idempotency</a></li>
 <li class="lvl-2"><a href="#healthz">GET /healthz</a></li>
 <li class="lvl-2"><a href="#imports">POST /api/v1/imports</a></li>
+<li class="lvl-3"><a href="#shards">Several files, shards, and how they merge</a></li>
 <li class="lvl-2"><a href="#adapters-endpoint">GET /api/v1/adapters</a></li>
 <li class="lvl-2"><a href="#runs-create">POST /api/v1/runs</a></li>
 <li class="lvl-2"><a href="#runs-events">POST /api/v1/runs/{run_id}/events</a></li>

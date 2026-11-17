@@ -21,6 +21,24 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Added
 
+- **Several report files into one run, all or nothing.** `test-hub publish` and
+  `test-hub ingest` take any number of files — `build/test-results/test/*.xml`
+  — and `POST /api/v1/imports` takes `file` more than once. Every file is
+  parsed before anything is written, so one unreadable file fails the whole
+  import, names itself, and leaves nothing half-applied. The result lists each
+  file under `files`.
+- **Shards: one run from parallel CI jobs.** `--shard 2/4` (form field
+  `shard`, or `shard` on `POST /api/v1/runs` and `/finish`) marks an upload as
+  one slice of a run. The run stays running until every shard has finished,
+  in whatever order they arrive; its new `shards` field — and a **Shards** row
+  on the run page — says how far it has got (`2 of 3 finished · waiting for
+  3`). Finishing the run without a shard closes it anyway, for a shard that
+  will never report. Migration `0004_run_shards` adds the column.
+- **`--run-key`: every shard finds the same run on its own.** Pass whatever
+  names the CI run — `$GITHUB_RUN_ID`, `$BUILD_TAG` — and the server derives the
+  run id from it, scoped to the project, so a matrix needs no job in front of
+  it to generate a UUID and hand it out.
+
 - **`test-hub init`: start on SQLite or PostgreSQL, set up once.** It asks where
   results should be kept, and for PostgreSQL the host, port, database and user —
   checking each answer against the real server, re-asking after a typo instead
@@ -221,6 +239,30 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Fixed
 
+- **A second report file imported into a run was silently dropped.** The
+  adapters derive event ids from `(source, run, sequence, type)` and every file
+  numbers its events from 1, so the second file's events matched the first
+  file's ids and were discarded as duplicates — "0 applied, 8 ignored", and
+  shards 2–4 of a matrix never appeared, while the CLI reported success. The
+  CI guides recommended exactly that pattern. Each upload now has its own
+  event source (the file's content digest), so different files never collide
+  and the same file imported again still changes nothing.
+- **The first shard to finish closed the whole run.** Every file's
+  `run.finished` set the run's finish time, so a four-way matrix read `passed`
+  after one shard and flipped later. The run's start and finish are now folded
+  from all of its run events: the earliest start, the latest finish, and — for
+  a sharded run — not before every shard is in.
+- **A re-run overwrote the first result.** A later upload reporting a test
+  that an earlier upload had recorded replaced its verdict, erasing the
+  failure that made the test flaky. A different result from a different upload
+  is now the test's next attempt; the same result again changes nothing.
+- **A retried upload from the SDK sent empty files.** After a 503 — which a
+  busy server sends while shards publish at once — the retry re-sent file
+  handles the first attempt had read to the end. They are rewound first.
+- **A second file's events reused the run's sequence numbers.** Imports into
+  an existing run now continue from its high-water mark, so a live consumer
+  never sees the sequence go backwards.
+
 - **The window now applies to Analytics, Test Suites, Test Metrics, Test Steps,
   Screenshots, API Logs and Test Coverage.** These pages read the newest
   finished runs in full, and took them from the overview's `recent_runs` —
@@ -344,6 +386,14 @@ one of those is listed under **Changed** or **Removed** with the migration.
   nothing on the wire changes shape.
 
 ### Changed
+
+- **A run's start and finish come from all of its parts.** With several files
+  or shards, the run starts at the earliest `run.started` and finishes at the
+  latest `run.finished`, rather than at whichever arrived first or last.
+- **Imported events' `source` names the upload**: `urn:test-hub:api-import#`
+  plus the first 32 hex digits of the file's SHA-256. Re-importing a file
+  imported before this release applies its events once more; results that
+  match what is stored change nothing.
 
 - **A new Test Hub mark.** The dashboard's rail and the docs site carry the TH
   monogram — an off-white T and H cut by one diagonal, with a lime slash below

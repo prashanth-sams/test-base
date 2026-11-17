@@ -250,6 +250,11 @@ class Settings(BaseSettings):
         "and the attempt is flagged, never silently cut.",
     )
     max_events_per_batch: Annotated[int, Field(ge=1)] = 5000
+    max_import_files: Annotated[int, Field(ge=1, le=1000)] = Field(
+        default=1000,
+        description="Most report files one import may carry. The multipart parser "
+        "refuses more than 1000 files per request, so that is also the ceiling.",
+    )
     store_raw_reports: bool = Field(
         default=True, description="Keep the original uploaded report as an artifact."
     )

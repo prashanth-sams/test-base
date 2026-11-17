@@ -104,22 +104,12 @@ A matrix job produces one report per shard. Published naively that is four runs
 with a quarter of the tests each, and the dashboard shows four unrelated
 half-red runs instead of one complete one.
 
-Give every shard the same run id, generated once in a job that runs before them:
+Give every shard the same `--run-key` and its own `--shard`. The server turns
+the key into one run id, so no job has to run first to generate one:
 
 ```yaml
 jobs:
-  prepare:
-    runs-on: ubuntu-latest
-    outputs:
-      run_id: ${{ steps.gen.outputs.run_id }}
-    steps:
-      - id: gen
-        # A UUID generated once and shared. Deriving one from GITHUB_RUN_ID
-        # would also work, as long as every shard derives the same one.
-        run: echo "run_id=$(uuidgen | tr 'A-Z' 'a-z')" >> "$GITHUB_OUTPUT"
-
   test:
-    needs: prepare
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -141,15 +131,21 @@ jobs:
           test-hub publish results.xml \
             --url https://test-hub.internal \
             --project payments-api --team payments --type component \
-            --run-id "${{ needs.prepare.outputs.run_id }}" \
+            --run-key "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --shard ${{ matrix.shard }}/4 \
             --branch "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" \
             --token-env TEST_HUB_TOKEN
 ```
 
-Four shards publishing into one run id produce one run with all the tests. The
-order they arrive in does not matter, and a re-run of a single shard replaces
-nothing — its events were already applied, so they are ignored and the counts do
-not move.
+Four shards produce one run with all the tests. It stays `running` until the
+fourth shard is in, whatever order they arrive in, and its start and finish span
+all four. A shard with several report files passes them all to one `publish`:
+they land together or not at all.
+
+`$GITHUB_RUN_ATTEMPT` in the key makes "Re-run jobs" a new Test Hub run. Leave
+it out to fold a re-run into the original run instead: an identical report
+changes nothing, and a re-run that turns a failure green becomes the test's
+second attempt, so the test shows as flaky instead of the failure vanishing.
 
 ## Streaming results while the suite runs
 
@@ -207,7 +203,8 @@ store one copy.
 |---|---|
 | Step is green, nothing in the dashboard | `curl` without `--fail-with-body`; it exits 0 on a 4xx. |
 | Results only appear when tests pass | The publish step is missing `if: always()`. |
-| Four runs instead of one | Shards did not share a `--run-id`. |
+| Four runs instead of one | Shards did not share a `--run-key`. |
+| The run never leaves `running` | A shard never published — its job failed before the publish step (missing `if: always()`?). Close the run with `POST /api/v1/runs/{id}/finish`. |
 | `415 unknown_format` | The file is not JUnit XML or Test Hub JSON. `GET /api/v1/adapters` lists what this server accepts. |
 | `401 unauthorized` | The secret is unset — a missing secret expands to an empty string rather than failing. |
 | Every run says branch `HEAD` | On `pull_request`, `GITHUB_REF_NAME` is `<n>/merge`. Use `github.head_ref` for the source branch. |

@@ -231,7 +231,13 @@ than randomly, so importing the same file twice against the same run applies zer
 <div class="note note--warn"><span class="note__title">The qualifier matters</span>A report
 with no <code>run.id</code> gets a fresh random run id on every import, therefore fresh event
 ids, therefore a second run. If you want repeatable imports, put a stable <code>id</code> in
-the run block or pass <code>--run-id</code>.</div>
+the run block or pass <code>--run-id</code> or <code>--run-key</code>.</div>
+
+<p>Imports give every upload its own <code>source</code>: the caller's source plus
+<code>#</code> and the first 32 hex digits of the file's SHA-256. Every file numbers its
+events from 1, so without it a second, <em>different</em> file imported into the same run
+would derive the first file's ids and be discarded as duplicates. With it, different files
+never collide — and the same file imported again still applies nothing.</p>
 
 <h3 id="per-batch">Per batch: <code>X-Idempotency-Key</code></h3>
 
@@ -326,6 +332,7 @@ empty.</p>
     <tr><td><code>tags</code></td><td>list of string</td><td></td></tr>
     <tr><td><code>metadata</code></td><td>object</td><td>Free-form.</td></tr>
     <tr><td><code>expected_tests</code></td><td>int or null</td><td>The collected count, when the framework knows it before it starts.</td></tr>
+    <tr><td><code>shard</code></td><td><code>ShardRef</code> or null</td><td><code>{"index": 2, "total": 4}</code>: this publisher is one slice of a sharded run.</td></tr>
   </tbody>
 </table></div>
 
@@ -376,6 +383,7 @@ empty.</p>
     <tr><td><code>started_at</code></td><td>timestamp</td><td>Required, timezone-aware. This is what the run's wall-clock duration is measured from.</td></tr>
     <tr><td><code>project_key</code></td><td>string or null</td><td></td></tr>
     <tr><td><code>context</code></td><td><code>RunContext</code> or null</td><td></td></tr>
+    <tr><td><code>shard</code></td><td><code>ShardRef</code> or null</td><td>The shard that started, when the run is sharded.</td></tr>
   </tbody>
 </table></div>
 
@@ -686,8 +694,17 @@ these.</p>
     <tr><td><code>status</code></td><td><code>RunStatus</code> or null</td><td><b>Advisory.</b> Honoured only to mark a run <code>cancelled</code>; everything else is folded from the attempts.</td></tr>
     <tr><td><code>duration_ms</code></td><td>int or null</td><td>Also advisory — wall clock from <code>started_at</code> wins whenever it can be computed.</td></tr>
     <tr><td><code>metadata</code></td><td>object</td><td></td></tr>
+    <tr><td><code>shard</code></td><td><code>ShardRef</code> or null</td><td>Closes this shard only.</td></tr>
   </tbody>
 </table></div>
+
+<p><strong>Shards.</strong> A run can receive several <code>run.started</code> and
+<code>run.finished</code> — one per shard, one per file — in any order, so the fold derives
+its start and finish from all of them: the earliest start, the latest finish. Once a run
+event has named a shard, the run waits for that shard's <code>total</code> and stays
+<code>running</code> until every index has a <code>run.finished</code>. A
+<code>run.finished</code> without a shard closes the run outright — the way to give up on a
+shard that will never report. The run's <code>shards</code> field shows the progress.</p>
 
 <p>"Advisory" is precise, and it is cheap to test. Every row below is a run with exactly one
 test in it, closed with a <code>status</code> the publisher chose:</p>

@@ -28,10 +28,12 @@ from test_hub.domain.events import (
     RunStartedData,
     make_event,
 )
+from test_hub.domain.identity import run_id_for_key
 from test_hub.domain.models import (
     Artifact,
     ArtifactKind,
     RunContext,
+    ShardRef,
     TestRun,
     TestType,
     TriggerType,
@@ -78,6 +80,8 @@ class RunSpec:
     expected_tests: int | None = None
     started: bool = True
     source: str = "urn:test-hub:api"
+    run_key: str | None = None
+    shard: ShardRef | None = None
 
 
 @dataclass(slots=True)
@@ -130,7 +134,7 @@ class RunService:
         erroring: a retried CI step should not fail because the first attempt
         already announced the run.
         """
-        run_id = spec.run_id or uuid.uuid4()
+        run_id = self._run_id_for(spec)
         with self._context.uow_factory(read_only=True) as uow:
             existing = uow.runs.get_run(run_id)
             if existing is not None:
@@ -157,6 +161,7 @@ class RunService:
                     tags=list(spec.tags or []),
                     metadata=dict(spec.metadata or {}),
                     expected_tests=spec.expected_tests,
+                    shard=spec.shard,
                 ),
             )
         ]
@@ -169,7 +174,9 @@ class RunService:
                     sequence=2,
                     source=spec.source,
                     time=now,
-                    data=RunStartedData(started_at=now, project_key=spec.project_key),
+                    data=RunStartedData(
+                        started_at=now, project_key=spec.project_key, shard=spec.shard
+                    ),
                 )
             )
 
@@ -184,6 +191,19 @@ class RunService:
             raise ConflictError(f"run {run_id} was not created")
         logger.info("run %s opened for project %s", run_id, spec.project_key)
         return run
+
+    def _run_id_for(self, spec: RunSpec) -> uuid.UUID:
+        """The run a publisher means: its id, the id its run key derives, or a new one."""
+        if spec.run_key is None:
+            return spec.run_id or uuid.uuid4()
+        run_key = spec.run_key.strip()
+        if not run_key:
+            raise ValidationError("the run key is empty")
+        if spec.run_id is not None:
+            raise ValidationError("give a run id or a run key, not both")
+        return run_id_for_key(
+            workspace=self._context.workspace_id, project=spec.project_key, run_key=run_key
+        )
 
     # -------------------------------------------------------------- events
 
@@ -273,8 +293,11 @@ class RunService:
         duration_ms: int | None = None,
         metadata: dict[str, Any] | None = None,
         source: str = "urn:test-hub:api",
+        shard: ShardRef | None = None,
     ) -> TestRun:
-        """Close a run. The final status is folded from the attempts, not trusted.
+        """Close a run — or, given ``shard``, one shard of it.
+
+        The final status is folded from the attempts, not trusted.
 
         A publisher's ``status`` is honoured only for ``cancelled`` — the one
         outcome that cannot be derived from the results, because a cancelled run
@@ -297,6 +320,7 @@ class RunService:
                 status=status,
                 duration_ms=duration_ms,
                 metadata=dict(metadata or {}),
+                shard=shard,
             ),
         )
         with self._context.uow_factory() as uow:

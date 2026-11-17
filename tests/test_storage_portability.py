@@ -366,4 +366,4 @@ def test_migrating_twice_is_harmless(context: Any, rerun: bool) -> None:
     head = context.database.head_revision()
     if rerun:
         context.database.upgrade()
-    assert context.database.current_revision() == head == "0003_postgresql_bigint"
+    assert context.database.current_revision() == head == "0004_run_shards"
