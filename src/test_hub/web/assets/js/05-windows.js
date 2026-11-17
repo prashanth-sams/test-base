@@ -276,6 +276,17 @@
     return win.to ? 'in this range' : 'since ' + formatMoment(win.from);
   }
 
+  /**
+   * What a detail page read: "the 5 newest finished runs in the last hour",
+   * "the newest finished run in Nov 2 – Nov 8". Saying the window is the point
+   * — without it, a page drawn from the wrong runs looks exactly like one
+   * drawn from the right ones.
+   */
+  function finishedRuns(count, win) {
+    var runs = count === 1 ? 'the newest finished run' : 'the ' + count + ' newest finished runs';
+    return runs + ' ' + during(win);
+  }
+
   /** A subtitle or hint: "Across the last 6 hours", "Across Nov 2 – Nov 8". */
   function across(win) {
     if (win.kind === 'length') { return 'Across the last ' + win.length.words; }
@@ -516,6 +527,7 @@
     during: during,
     briefly: briefly,
     across: across,
+    finishedRuns: finishedRuns,
     label: label,
     bucketWords: bucketWords,
     bucketLabel: bucketLabel,

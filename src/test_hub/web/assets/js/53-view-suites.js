@@ -240,9 +240,8 @@
       }
 
       subtitle.textContent = util.formatNumber(rows.length) + ' ' +
-        util.pluralize(rows.length, 'suite') + ' across the last ' +
-        util.formatNumber(details.length) + ' finished ' +
-        util.pluralize(details.length, 'run') + ', newest first.';
+        util.pluralize(rows.length, 'suite') + ' across ' +
+        windows.finishedRuns(details.length, windows.of(state.overview)) + '.';
 
       var nodes = [
         el('div', { className: 'stats' }, [

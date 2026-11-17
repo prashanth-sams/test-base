@@ -221,6 +221,14 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Fixed
 
+- **The window now applies to Analytics, Test Suites, Test Metrics, Test Steps,
+  Screenshots, API Logs and Test Coverage.** These pages read the newest
+  finished runs in full, and took them from the overview's `recent_runs` —
+  the newest runs regardless of the window. Unless a filter was set, every
+  window drew the same five runs: `#/suites?window=1h` showed suites from runs
+  five hours old, and a past range showed today's runs. The runs now come from
+  `GET /runs` with the window's bounds, and each page says which it read: "the
+  5 newest finished runs in the last 6 hours".
 - **Typing a cutoff on the Settings page kept only its first digit.** Every
   keystroke redrew the whole page and replaced the field being typed in, so
   "30" came out as "3". A change now redraws only the preview it invalidates.

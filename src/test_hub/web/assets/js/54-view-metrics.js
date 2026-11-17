@@ -247,9 +247,8 @@
       }
 
       subtitle.textContent = util.formatNumber(rows.length) + ' ' +
-        util.pluralize(rows.length, 'test') + ' measured across the last ' +
-        util.formatNumber(details.length) + ' finished ' +
-        util.pluralize(details.length, 'run') + '.';
+        util.pluralize(rows.length, 'test') + ' measured across ' +
+        windows.finishedRuns(details.length, windows.of(state.overview)) + '.';
 
       var visible = ordered(rows.filter(function (row) {
         return inLens(row) && matches(row);

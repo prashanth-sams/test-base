@@ -459,3 +459,17 @@ def test_a_filtered_trend_has_the_servers_buckets(tmp_path: Path, span: timedelt
         """,
     )
     assert result == expected
+
+
+def test_a_detail_page_names_the_window_its_runs_came_from(tmp_path: Path) -> None:
+    """Detail pages read the window's newest finished runs, and say so — a page
+    drawn from the wrong runs otherwise looks exactly like one drawn from the
+    right ones."""
+    said = run_js(
+        tmp_path,
+        "return [W.finishedRuns(5, W.parse('1h')), W.finishedRuns(1, W.parse('30d')),"
+        " W.finishedRuns(3, W.parse('2026-11-02T00:00Z..2026-11-09T00:00Z'))];",
+    )
+    assert said[0] == "the 5 newest finished runs in the last hour"
+    assert said[1] == "the newest finished run in the last 30 days"
+    assert said[2] == f"the 3 newest finished runs in Nov 2 {DASH} Nov 8"

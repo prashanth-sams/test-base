@@ -165,8 +165,10 @@ The payload carries both <code>total_runs</code> (inside the window) and
 answers the four questions that come immediately afterwards: <em>what</em> broke,
 <em>where</em>, <em>whose</em> it is, and what it costs.</p>
 
-<p>It reads the five most recent <em>finished</em> runs that match the filters, in full,
-plus the same overview payload the dashboard uses. In full is the point — failure taxonomy,
+<p>It reads the five most recent <em>finished</em> runs inside the window that match the
+filters, in full, plus the same overview payload the dashboard uses. Change the window and the
+runs change with it; the subtitle names them — "the 5 newest finished runs in the last
+6 hours". In full is the point — failure taxonomy,
 ownership and per-test timings need every attempt of every test, and no summary carries
 those. Runs still in flight are skipped: half a run's failures classified as if they were
 all of them is a wrong answer, not a partial one. Finished runs cannot change, so their
