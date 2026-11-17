@@ -1,4 +1,4 @@
-<!--META {"title": "CLI reference", "eyebrow": "Reference", "description": "Every test-hub command, every option, what it exits with, and why there is no --token flag.", "lede": "Seven commands, one of which has two sub-commands. None of them holds any logic of its own — each is a thin wrapper over the same service layer the HTTP API calls, which is why anything you can do here you can also do over HTTP. Everything below was run against test-hub 0.1.0; the outputs are copied out of a terminal, not paraphrased."} -->
+<!--META {"title": "CLI reference", "eyebrow": "Reference", "description": "Every test-hub command, every option, what it exits with, and why there is no --token flag.", "lede": "Nine commands, two of which have sub-commands of their own. None of them holds any logic of its own — each is a thin wrapper over the same service layer the HTTP API calls, which is why anything you can do here you can also do over HTTP. Everything below was run against test-hub 0.1.0; the outputs are copied out of a terminal, not paraphrased."} -->
 
 <h2 id="shape">The shape of the command line</h2>
 
@@ -12,17 +12,19 @@ test-hub 0.1.0 (canonical schema v1)</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output" data-caption="test-hub --help, commands only">
-<pre><code>  serve    Start the API and serve the dashboard.
+<pre><code>  init     Set up Test Hub: choose SQLite or PostgreSQL, check it, save the choice.
+  serve    Start the API and serve the dashboard.
   ingest   Import a report file into the local store.
   publish  Send a report to a remote Test Hub server.
   demo     Populate the store with realistic sample data.
   prune    Delete runs older than a retention cutoff.
   formats  List the installed report adapters.
-  token    Create and hash API tokens.</code></pre>
+  token    Create and hash API tokens.
+  db       Check the configured database and migrate it.</code></pre>
 </div>
 
 <p>Sub-commands are registered lazily, inside a function, so <code>test-hub --help</code> does not
-import FastAPI, SQLAlchemy and every adapter to print seven lines. That is the difference between
+import FastAPI, SQLAlchemy and every adapter to print nine lines. That is the difference between
 a help screen that feels instant and one that does not, and it is the reason each command imports
 its own service module in its first line of body rather than at module scope.</p>
 
@@ -82,6 +84,70 @@ one-off command, do it through the environment of that single command —
 <code>TEST_HUB_TOKEN="$SECRET" test-hub publish …</code> — rather than through a flag. The value
 still reaches the process, but it never appears in the argument vector that <code>ps</code>
 shows.</div>
+
+<h2 id="init">init</h2>
+
+<p>Chooses the database, proves it works, and remembers the choice. It asks SQLite or PostgreSQL;
+for PostgreSQL, the host, port, database and user — checking the answers against the real server
+and asking again after a typo rather than failing the setup. Then it creates the tables, offers to
+keep the password in <code>~/.pgpass</code>, offers a CI token, and saves everything in the
+<a href="deployment.html#the-settings-file">settings file</a> every command reads. Run it again to
+switch; nothing is copied between databases, and it names the one whose runs stay behind.</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--database</code></td><td>asked</td><td><code>sqlite</code> or
+    <code>postgresql</code>.</td></tr>
+    <tr><td><code>--database-url</code></td><td>—</td><td>The database without a password,
+    <code>postgresql://user@host:5432/dbname</code>. Chooses the backend too; a URL with a
+    password in it is refused, as on every command.</td></tr>
+    <tr><td><code>--data-dir</code></td><td>platform default</td><td>Where artifacts — and the
+    SQLite file — are kept. Not asked; saved unless it is the platform default.</td></tr>
+    <tr><td><code>--password-env NAME</code></td><td><code>PGPASSWORD</code>, else asked</td>
+    <td>The variable holding the PostgreSQL password.</td></tr>
+    <tr><td><code>--save-password</code> / <code>--no-save-password</code></td><td>asked; no with
+    <code>--yes</code></td><td>Keep the password in <code>~/.pgpass</code>, libpq's own file,
+    written readable only by you. Never in the settings file.</td></tr>
+    <tr><td><code>--token</code> / <code>--no-token</code></td><td>asked; no with
+    <code>--yes</code></td><td>Create a token for CI to publish with. It is printed once and only
+    its hash is saved, which turns authentication on.</td></tr>
+    <tr><td><code>--yes</code>, <code>-y</code></td><td>off</td><td>Never ask: the default for
+    anything not given as a flag.</td></tr>
+  </tbody>
+</table></div>
+
+<div class="codeblock" data-lang="output" data-caption="test-hub init, choosing PostgreSQL">
+<pre><code>  Test Hub setup — saves /home/you/.config/test-hub/config.env
+
+  Where should results be kept?
+    1  SQLite      a file on this machine, nothing to install
+    2  PostgreSQL  a database server you already run
+  Choose [1]: 2
+
+  Host [localhost]: db.internal
+  Port [5432]:
+  Database [test_hub]:
+  User [test_hub]:
+  Password (empty if ~/.pgpass has it, or the server needs none):
+  database  postgresql+psycopg://test_hub@db.internal:5432/test_hub
+  server    PostgreSQL 17.11
+  schema    empty
+  Create Test Hub's tables now? [Y/n]:
+  schema    empty → 0003_postgresql_bigint
+  Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
+  password  kept in /home/you/.pgpass, readable only by you</code></pre>
+</div>
+
+<div class="codeblock" data-lang="shell" data-caption="The same, without questions">
+<pre><code>$ test-hub init --yes --database-url postgresql://test_hub@db.internal:5432/test_hub \
+    --password-env DB_PASSWORD --save-password</code></pre>
+</div>
+
+<p>An unreachable server, a missing driver, or a role that may connect but not create tables
+exits <code>78</code> with nothing saved — the last with the <code>ALTER DATABASE … OWNER TO …</code>
+that fixes it. With Docker, the compose file's <code>environment:</code> is the settings file, and
+<code>init</code> is not needed.</p>
 
 <h2 id="serve">serve</h2>
 

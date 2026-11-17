@@ -21,6 +21,40 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Added
 
+- **`test-hub init`: start on SQLite or PostgreSQL, set up once.** It asks where
+  results should be kept, and for PostgreSQL the host, port, database and user —
+  checking each answer against the real server, re-asking after a typo instead
+  of failing the setup — then creates the tables and saves the choice, and ends
+  by saying which database is now in use. A key pressed before a question is on
+  screen never answers it. It can keep the password in `~/.pgpass` (owner-only,
+  where libpq looks) and create a CI token while it is there; a rerun can take
+  the token back. `--yes` runs it without questions for a provisioning script;
+  the password comes from a variable named by `--password-env`, never from the
+  command line, and is never written into the settings file. Run it again to
+  switch: it says whose runs stay behind, since nothing is copied between
+  databases. See [deployment](docs/deployment.md#choosing-a-database).
+- **A settings file every command reads.** What `init` saves lives in
+  `~/.config/test-hub/config.env` (`~/Library/Application Support/test-hub/` on
+  macOS, `%APPDATA%\test-hub\` on Windows; `TEST_HUB_CONFIG` names another), as
+  `TEST_HUB_*` lines anyone can edit. A flag beats the environment, the
+  environment beats `./.env`, and `./.env` beats this file, so nothing that
+  works today changes. See [the settings file](docs/deployment.md#the-settings-file).
+- **A Help page in the dashboard** (`#/help`, in the sidebar and the header
+  menu), with a topic list and a link per topic (`#/help/tokens`): the database
+  and switching it; a PostgreSQL in Docker, one line, published on 127.0.0.1
+  only with a named volume; publishing tokens step by step, with the commands
+  for macOS, Linux and Windows; retention from Settings, the terminal, a
+  schedule and the API; and troubleshooting for the messages people meet.
+  Numbered steps, a Copy button on every command, and a line in each topic
+  saying which of it applies to this server.
+- **Settings holds the settings**: the retention policy and the clear-old-data
+  form, then a read-only summary of how the server is set up — which database
+  (and, for an administrator, where it lives), whether publishing needs a token —
+  each linking to the Help topic that changes it. It is drawn from a new
+  read-only [`GET /api/v1/server`](docs/api.md#get-apiv1server); nothing on the
+  page changes the database, because a control that repoints it can send every
+  result somewhere else. When a token stops the page from clearing data, it says
+  that is the cause — not the database — and what to run instead.
 - **1h, 6h and 24h windows, and a custom range, on every portfolio page.** The
   Window control on the overview, analytics, suites, metrics and evidence pages
   offers 1h · 6h · 24h · 7d · 30d · 90d, and a small calendar button at its end
@@ -155,7 +189,7 @@ one of those is listed under **Changed** or **Removed** with the migration.
   hold. See [ADR-0002](docs/adr/0002-data-retention.md).
 - `ArtifactStore.collect_unreferenced()`, which frees a content-addressed blob only
   once no row anywhere still names its digest.
-- **Retention from the dashboard.** The gear menu's *Retention and data…* opens a
+- **Retention from the dashboard.** The gear menu's *Settings…* opens a
   Settings page that shows the configured policy and clears old data by a cutoff in
   hours, days, weeks, months or years. It previews exactly what would be deleted —
   runs, tests, attempts, events and artifact bytes, broken down by project — before
@@ -187,6 +221,23 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Fixed
 
+- **Typing a cutoff on the Settings page kept only its first digit.** Every
+  keystroke redrew the whole page and replaced the field being typed in, so
+  "30" came out as "3". A change now redraws only the preview it invalidates.
+  After a prune on PostgreSQL, the page also stopped saying that SQLite keeps
+  the freed pages.
+- **A PostgreSQL role that cannot create tables is told how to fix it.** Since
+  PostgreSQL 15, a role may not create tables in `public` unless it owns the
+  database, and `serve`, `db upgrade` and `init` failed there with a traceback
+  from inside Alembic. They now exit `78` with one line naming the role, the
+  database and the schema, and the `ALTER DATABASE … OWNER TO …` or
+  `GRANT CREATE ON SCHEMA …` that fixes it.
+- **An unreachable PostgreSQL server is described address by address.** For
+  `localhost`, libpq tries `::1` and then `127.0.0.1`, and the error kept only
+  its first line: one address of two, without libpq's "is the server running
+  on that host?". Every address tried is listed now with its reason, and
+  `init` adds a hint for a server still starting (in Docker, that takes a few
+  seconds), a missing password, and an unknown user or database.
 - **The Health card's spacing.** Its body — and seven other blocks — used a
   gap class that was never a grid, so nothing in it was spaced: the count bar
   sat on the pills above it and the counters below. `.stack--sm` is a grid now.

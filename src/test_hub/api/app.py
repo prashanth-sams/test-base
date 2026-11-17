@@ -34,7 +34,7 @@ from sqlalchemy import exc as sa_exc
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from test_hub.api.routes import health, imports, queries, retention, runs, stream
+from test_hub.api.routes import health, imports, queries, retention, runs, server, stream
 from test_hub.api.security import TokenVerifier
 from test_hub.config import Settings, get_settings
 from test_hub.errors import StorageBusyError, TestHubError
@@ -254,6 +254,7 @@ def create_app(
     app.include_router(queries.router, prefix=API_PREFIX)
     app.include_router(stream.router, prefix=API_PREFIX)
     app.include_router(retention.router, prefix=API_PREFIX)
+    app.include_router(server.router, prefix=API_PREFIX)
 
     if settings.cors_allow_origins:
         app.add_middleware(

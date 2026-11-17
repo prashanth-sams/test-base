@@ -18,6 +18,14 @@
  * When the server says `admin: false` this view renders an explanation instead
  * of a form. That is not politeness — the endpoints are behind a separate token
  * (ADR-0002 D8), and a form that 403s on submit is worse than no form.
+ *
+ * Below retention sits a read-only summary of how this server is set up — its
+ * database, whether publishing needs a token — each row linking to the Help
+ * page section that changes it. How-to lives on the Help page
+ * (75-view-help.js), not here: this page holds settings, and instructions
+ * would crowd out the one control on it that matters. Nothing here changes the
+ * database, and no endpoint would: a control that repoints the database is a
+ * control that can send every result somewhere else.
  */
 (function (window, document) {
   'use strict';
@@ -43,8 +51,11 @@
     var root = el('div', {});
     var body = el('div', { className: 'stack' });
     var settings = null;
+    var server = null;
     var preview = null;
     var busy = false;
+    var previewSlot = el('div', {});
+    var previewButton = null;
 
     var form = {
       amount: 90,
@@ -59,10 +70,11 @@
         el('h1', { text: 'Settings' }),
         el('p', {
           className: 'page-head__sub',
-          text: 'Retention and housekeeping for this workspace.'
+          text: 'Retention, and how this server is set up.'
         })
       ]),
       el('div', { className: 'page-head__actions' }, [
+        ui.link('#/help', 'Help', 'btn btn--sm'),
         ui.link('#/overview', 'Back to overview', 'btn btn--sm')
       ])
     ]));
@@ -70,14 +82,30 @@
 
     /* ------------------------------------------------------------ render */
 
+    /* A change to the form, or a request in flight, redraws only what depends on
+     * it — the preview below the form and the Preview button. Redrawing the whole
+     * page replaced the field being typed in, so "30" came out as "3": focus
+     * went with the old input after the first keystroke. */
+    function refreshPreview() {
+      util.clear(previewSlot);
+      var predicted = previewCard();
+      if (predicted) { previewSlot.appendChild(predicted); }
+      // Empty, it would still take a gap in the stack of cards.
+      previewSlot.hidden = !predicted;
+      if (previewButton) {
+        previewButton.disabled = busy || form.amount === '' || Number(form.amount) <= 0;
+        previewButton.textContent = busy ? 'Checking…' : 'Preview';
+      }
+    }
+
     function setBusy(next) {
       busy = next;
-      render();
+      refreshPreview();
     }
 
     function invalidatePreview() {
       preview = null;
-      render();
+      refreshPreview();
     }
 
     function cutoffLabel() {
@@ -158,22 +186,62 @@
       ]);
     }
 
+    function code(text) {
+      return el('code', { text: text });
+    }
+
+    function mono(text) {
+      return el('span', { className: 'mono', text: text });
+    }
+
+    /* A small link to the Help section that explains or changes a setting. */
+    function helpLink(section, text) {
+      return ui.link('#/help/' + section, text, 'inlinehelp');
+    }
+
+    /* How this server is set up, at a glance: read-only, each row linking to the
+     * Help section that changes it. The kind of database is shown to everyone;
+     * where it lives only to administrators — the server sends null for those
+     * fields to anyone else, because a host name, a database user and a home
+     * directory are a small map of the infrastructure. */
+    function serverCard() {
+      var db = server.database || {};
+      var engine = db.server || db.label || db.backend || 'unknown';
+      return ui.card({
+        title: 'This server',
+        hint: 'Set where the server runs, not from here',
+        body: ui.kv([
+          ['Database', [
+            el('div', {}, [engine, helpLink('database', 'How to switch')]),
+            db.location ? el('div', { className: 'mono kv__detail', text: db.location }) : null
+          ]],
+          ['Publishing', [
+            server.auth_enabled ? 'Needs a token' : 'Open — no token is set',
+            helpLink('tokens', server.auth_enabled ? 'About tokens' : 'Set up a token')
+          ]],
+          server.settings_file ? ['Settings file', mono(server.settings_file)] : null,
+          server.artifacts_dir ? ['Artifacts', mono(server.artifacts_dir)] : null
+        ])
+      });
+    }
+
     function policyCard() {
       var rows = [
-        ['Configured default', settings.retention_days
+        ['Default cutoff', settings.retention_days
           ? settings.retention_days + ' days'
-          : 'none — this server deletes nothing on its own'],
+          : 'none — nothing is deleted on its own'],
         ['Runs kept per project', String(settings.min_runs)],
         ['New artifacts protected for', settings.grace_hours + ' hours']
       ];
       return ui.card({
-        title: 'Policy',
-        hint: 'Set on the server, not from here',
+        title: 'Retention policy',
+        hint: 'Set in the settings file',
         body: [
           ui.kv(rows),
-          el('p', { className: 'muted', text:
-            'Nothing is deleted automatically. Retention runs when somebody runs it — ' +
-            'here, or with `test-hub prune` on the host.' })
+          el('p', { className: 'muted' }, [
+            'Old runs go when someone clears them — below, or with ', code('test-hub prune'),
+            ' on the host.', helpLink('retention', 'How retention works')
+          ])
         ]
       });
     }
@@ -205,7 +273,7 @@
             function (value) { form.byImportDate = value; invalidatePreview(); },
             'Instead of the date the run happened'),
           el('div', { className: 'formactions' }, [
-            el('button', {
+            previewButton = el('button', {
               className: 'btn btn--primary',
               attrs: { type: 'button', disabled: busy || form.amount === '' || Number(form.amount) <= 0 },
               text: busy ? 'Checking…' : 'Preview',
@@ -310,8 +378,12 @@
     }
 
     function resultCard(result) {
-      var note = 'The database file has not shrunk — SQLite reuses the freed pages. ' +
-        'Run `test-hub prune --vacuum` on the host to return them to the filesystem.';
+      var postgres = server && server.database && server.database.backend === 'postgresql';
+      var note = postgres
+        ? 'PostgreSQL reuses the freed space as autovacuum reaches it; ' +
+          '`test-hub prune --vacuum` on the host does that at once.'
+        : 'The database file has not shrunk — SQLite reuses the freed pages. ' +
+          'Run `test-hub prune --vacuum` on the host to return them to the filesystem.';
       return ui.card({
         title: 'Done',
         body: [
@@ -327,15 +399,26 @@
       });
     }
 
+    /* Why this page cannot clear data, in a sentence, and where to go. Deleting
+     * needs the admin scope (ADR-0002 D8) and this page never sends a token, so
+     * the cause is named exactly: a publishing token, or a server other
+     * machines can reach. Never the database — retention is the same on both. */
     function unavailableCard() {
+      var tokens = !!(server && server.auth_enabled);
       return ui.card({
-        title: 'Retention',
-        body: ui.emptyState({
-          title: 'This dashboard cannot delete data',
-          hint: 'Clearing data needs an administrator token, which is deliberately separate ' +
-            'from the token CI publishes with. Create one with `test-hub token create --admin` ' +
-            'and set TEST_HUB_ADMIN_TOKEN_HASHES — or run `test-hub prune` on the host.'
-        })
+        title: 'Clear old data',
+        body: el('div', { className: 'stack--sm' }, [
+          el('p', {}, tokens
+            ? ['This page cannot delete data while a publishing token is set: deleting then ',
+               'needs an administrator token, which the page has no way to send. It is the ',
+               'token, not the database.']
+            : ['This page cannot delete data: other machines can reach this server, so ',
+               'deleting needs an administrator token.']),
+          el('p', { className: 'muted' }, [
+            'On the host, ', code('test-hub prune --older-than 90d'), ' does the same.',
+            helpLink('retention', 'More on retention')
+          ])
+        ])
       });
     }
 
@@ -345,17 +428,22 @@
         body.appendChild(ui.loadingBlock('Loading settings', 'text', 3));
         return;
       }
-      if (!settings.admin) {
-        body.appendChild(unavailableCard());
-        return;
-      }
       if (settings.lastResult) {
         body.appendChild(resultCard(settings.lastResult));
       }
-      body.appendChild(policyCard());
-      body.appendChild(formCard());
-      var predicted = previewCard();
-      if (predicted) { body.appendChild(predicted); }
+      if (settings.min_runs !== undefined) {
+        body.appendChild(policyCard());
+      }
+      if (settings.admin) {
+        body.appendChild(formCard());
+        body.appendChild(previewSlot);
+        refreshPreview();
+      } else {
+        body.appendChild(unavailableCard());
+      }
+      if (server) {
+        body.appendChild(serverCard());
+      }
     }
 
     function fail(error) {
@@ -374,7 +462,7 @@
       provider.previewPrune(requestBody()).then(function (result) {
         preview = result;
         busy = false;
-        render();
+        refreshPreview();
       })['catch'](function (error) {
         busy = false;
         fail(error);
@@ -400,15 +488,20 @@
     function load() {
       util.clear(body);
       body.appendChild(ui.loadingBlock('Loading settings', 'text', 3));
-      if (!provider.getRetention) {
-        settings = { admin: false };
-        render();
-        return;
-      }
-      provider.getRetention().then(function (result) {
-        settings = result;
-        if (result && result.retention_days) {
-          form.amount = result.retention_days;
+      var retention = provider.getRetention
+        ? provider.getRetention()
+        : Promise.resolve({ admin: false });
+      // The Database card is information, not a control: a server too old to
+      // answer, or one that fails to, leaves the retention controls as they were.
+      var serverInfo = provider.getServer
+        ? provider.getServer()['catch'](function () { return null; })
+        : Promise.resolve(null);
+      // Both, then one render — so the page does not jump when the second lands.
+      Promise.all([retention, serverInfo]).then(function (results) {
+        settings = results[0] || { admin: false };
+        server = results[1];
+        if (settings.retention_days) {
+          form.amount = settings.retention_days;
           form.unit = 'd';
         }
         render();

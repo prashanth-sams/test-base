@@ -1067,3 +1067,50 @@ repeat: the counts returned are what committed.
 `vacuumed` is always `false` here. Reclaiming the file space rewrites the whole
 database behind an exclusive lock, which is not something an HTTP request should
 start — run `test-hub prune --vacuum` on the host.
+
+## `GET /api/v1/server`
+
+What this server runs on — the Settings page's summary of the server, and the Help
+page's "on this server" lines, are drawn from it.
+**Read scope.**
+
+```shell
+$ curl -s "$HUB/api/v1/server" | jq
+{
+  "admin": true,
+  "auth_enabled": false,
+  "version": "0.1.0",
+  "database": {
+    "backend": "sqlite",
+    "label": "SQLite",
+    "server": "SQLite 3.46.1",
+    "location": "/tmp/th-docs/test-hub.db"
+  },
+  "artifacts_dir": "/tmp/th-docs/artifacts",
+  "settings_file": null
+}
+```
+
+Which kind of database, and whether publishing needs a token (`auth_enabled` — an
+unauthenticated `POST` answers that with a 401 anyway), are in every response. Where it lives — `server`,
+`location`, `artifacts_dir` and `settings_file` — is filled only for an
+administrator (an admin token, or an unauthenticated loopback instance, the same
+rule as [retention](#get-apiv1retention)) and is `null` for everyone else: a host
+name, a database user and a home directory are a small map of the
+infrastructure. On a server with tokens, the dashboard sees:
+
+```shell
+$ curl -s https://test-hub.internal/api/v1/server | jq -c
+{"admin":false,"auth_enabled":true,"version":"0.1.0","database":{"backend":"postgresql","label":"PostgreSQL","server":null,"location":null},"artifacts_dir":null,"settings_file":null}
+```
+
+`location` is the SQLite file, or the PostgreSQL URL with neither driver nor
+password — `postgresql://test_hub@db.internal:5432/test_hub`, never the asterisks
+of a masked one. `settings_file` is the file [`test-hub init`](deployment.md#the-settings-file)
+saved, when there is one.
+
+**Nothing over HTTP changes the database**: every other method on this path
+answers 405. Which database a Test Hub writes to is decided where it runs —
+`test-hub init`, or `TEST_HUB_DATABASE_URL` — and takes effect on a restart. An
+endpoint that could repoint it could send every result somewhere else, and on a
+server with `PGPASSWORD` in its environment, the password with them.

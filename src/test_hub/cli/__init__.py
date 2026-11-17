@@ -3,6 +3,7 @@
 Each command is a thin wrapper over the service layer — nothing here contains
 business logic::
 
+    test-hub init       choose SQLite or PostgreSQL, check it, and save the choice
     test-hub serve      start the API and the dashboard
     test-hub ingest     import a report into the local store
     test-hub publish    send a report to a remote Test Hub
@@ -85,7 +86,11 @@ def _register() -> None:
         serve,
         token,
     )
+    from test_hub.cli.commands import init as setup
 
+    app.command(
+        "init", help="Set up Test Hub: choose SQLite or PostgreSQL, check it, save the choice."
+    )(setup.init)
     app.command("serve", help="Start the API and serve the dashboard.")(serve.serve)
     app.command("ingest", help="Import a report file into the local store.")(ingest.ingest)
     app.command("publish", help="Send a report to a remote Test Hub server.")(publish.publish)

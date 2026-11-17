@@ -209,7 +209,7 @@ no `--workers` flag on `test-hub serve` for this reason.
 
 | | SQLite (default) | PostgreSQL |
 |---|---|---|
-| Set up | Nothing. A file in the data directory. | A server, and `TEST_HUB_DATABASE_URL`. |
+| Set up | Nothing. A file in the data directory. | A server, then `test-hub init` — or `TEST_HUB_DATABASE_URL`. |
 | Concurrent publishers | One write at a time, database-wide. The rest queue (`TEST_HUB_SQLITE_BUSY_TIMEOUT_MS`). | Writes to different runs run in parallel; only writes to the **same** run take turns. |
 | Readers vs writers | Never block each other (WAL). | Never block each other (MVCC). |
 | Backups | Copy three files the right way — [Backups](#backups). | `pg_dump`, plus the artifacts directory. |
@@ -218,9 +218,16 @@ no `--workers` flag on `test-hub serve` for this reason.
 
 **SQLite** needs no configuration at all: leave `TEST_HUB_DATABASE_URL` unset.
 
-**PostgreSQL** is selected by pointing `TEST_HUB_DATABASE_URL` at a server.
-Nothing else changes — the API, the CLI, the dashboard and every adapter are the
-same — and the schema is created on first start, exactly as it is for SQLite.
+**PostgreSQL** is selected by pointing Test Hub at a server: with `test-hub init`,
+which asks, checks the server answers and remembers the choice, or with
+`TEST_HUB_DATABASE_URL`. Nothing else changes — the API, the CLI, the dashboard
+and every adapter are the same — and the schema is created on first start,
+exactly as it is for SQLite.
+
+The dashboard's **Settings** page shows which database a server is using — the
+engine to everyone, and its location to an administrator. It has no control that
+changes it, on purpose: a control that repoints the database is one that can send
+every result somewhere else. The choice is made where the server runs.
 
 ### With Docker
 
@@ -253,14 +260,10 @@ environment:
   PGPASSWORD: "${TEST_HUB_DB_PASSWORD}"
 ```
 
-### Without Docker
+`test-hub init` is for installs without Docker. In a container, the compose
+file's `environment:` already is the settings file.
 
-```shell
-$ pip install "test-hub[postgres]"          # adds the psycopg driver
-$ export TEST_HUB_DATABASE_URL='postgresql://test_hub:PASSWORD@db.internal:5432/test_hub'
-$ test-hub db check                         # which database, and is it ready?
-$ test-hub serve
-```
+### Without Docker
 
 Test Hub needs one database and a role that owns it; it creates and migrates its
 own tables:
@@ -269,6 +272,111 @@ own tables:
 CREATE ROLE test_hub LOGIN PASSWORD '…';
 CREATE DATABASE test_hub OWNER test_hub;
 ```
+
+No PostgreSQL server yet? To try Test Hub on one machine, Docker runs one in a
+line — then `init` with its defaults and the password `test_hub`:
+
+```shell
+$ docker run -d --name test-hub-postgres -e POSTGRES_USER=test_hub -e POSTGRES_PASSWORD=test_hub -e POSTGRES_DB=test_hub -p 127.0.0.1:5432:5432 -v test-hub-postgres:/var/lib/postgresql/data postgres:17-alpine
+$ docker exec test-hub-postgres pg_isready -U test_hub     # "accepting connections" = ready
+```
+
+The port is published on `127.0.0.1` only: the image makes `POSTGRES_USER` a
+superuser, and `-p 5432:5432` would offer it, with that password, to the whole
+network. The named volume keeps the results if the container is removed;
+`docker start test-hub-postgres` brings it back after a reboot. The dashboard's
+Help page has the same command, with a Copy button. Anywhere but your own
+machine, choose a real password.
+
+Then:
+
+```shell
+$ pip install "test-hub[postgres]"          # adds the psycopg driver
+$ test-hub init                             # asks, checks, saves the choice
+$ test-hub serve
+```
+
+`init` asks for the host, port, database and user, and keeps asking until the
+server answers — a typo costs a retype, not the setup. Keys pressed before a
+question is on screen are ignored rather than taken as its answer. It creates the tables,
+offers to keep the password in `~/.pgpass` (libpq's own file, readable only by
+you), and can create a token for CI while it is there:
+
+```
+$ test-hub init
+
+  Test Hub setup — saves /home/you/.config/test-hub/config.env
+
+  Where should results be kept?
+    1  SQLite      a file on this machine, nothing to install
+    2  PostgreSQL  a database server you already run
+  Choose [1]: 2
+
+  Host [localhost]: db.internal
+  Port [5432]:
+  Database [test_hub]:
+  User [test_hub]:
+  Password (empty if ~/.pgpass has it, or the server needs none):
+  database  postgresql+psycopg://test_hub@db.internal:5432/test_hub
+  server    PostgreSQL 17.11
+  schema    empty
+  Create Test Hub's tables now? [Y/n]:
+  schema    empty → 0003_postgresql_bigint
+  Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
+  password  kept in /home/you/.pgpass, readable only by you
+
+  Create a token for CI to publish with? … [y/N]:
+
+  using     PostgreSQL — postgresql://test_hub@db.internal:5432/test_hub
+  data      /home/you/.local/share/test-hub  (artifacts; --data-dir moves it)
+  saved     /home/you/.config/test-hub/config.env
+
+  Next:
+    test-hub db check     confirm the database is ready
+    test-hub serve        start the dashboard on http://127.0.0.1:8000
+```
+
+The same without questions, for a provisioning script — the password comes from
+a variable you name, never from the command line:
+
+```shell
+$ test-hub init --yes --database-url postgresql://test_hub@db.internal:5432/test_hub \
+    --password-env DB_PASSWORD --save-password
+```
+
+Or skip `init` and set the URL wherever Test Hub runs:
+
+```shell
+$ export TEST_HUB_DATABASE_URL='postgresql://test_hub:PASSWORD@db.internal:5432/test_hub'
+$ test-hub db check                         # which database, and is it ready?
+```
+
+<a id="the-settings-file"></a>
+
+### The settings file
+
+`test-hub init` saves to one file that every command reads:
+
+| Platform | Path |
+|---|---|
+| Linux | `~/.config/test-hub/config.env` (or under `$XDG_CONFIG_HOME`) |
+| macOS | `~/Library/Application Support/test-hub/config.env` |
+| Windows | `%APPDATA%\test-hub\config.env` |
+
+`TEST_HUB_CONFIG` names a different one. Each line is a setting spelt as its
+environment variable — `TEST_HUB_DATABASE_URL='postgresql://…'` — so it can be
+edited by hand, and any setting in the [reference](#configuration-reference) can
+go in it. Running `init` again changes only the database, the data directory and
+the token hashes, and keeps every other line.
+
+- **What wins.** A command-line flag, then the environment, then a `.env` file in
+  the working directory, then this file, then the defaults. `init` says when the
+  shell it runs in, or a `.env` beside it, would override what it saved.
+- **No password in it.** Not in the file and not in the URL: PostgreSQL reads
+  `PGPASSWORD` or `~/.pgpass`. The file is written readable only by you, because
+  it can hold token hashes.
+- **Switching** is running `init` again. Nothing is copied between databases,
+  and `init` names the one whose runs stay behind.
 
 A few things worth knowing:
 
@@ -301,10 +409,22 @@ A few things worth knowing:
   copied to PostgreSQL. Keep the old instance running for its history until it
   ages out, and point CI at the new one.
 
-If anything is wrong, Test Hub says so in one line and exits `78` (`EX_CONFIG`)
-before it binds a port: an unsupported backend, a missing driver
-(`pip install 'test-hub[postgres]'`), or a server it cannot reach — with the
-reason the server gave, and the URL with its password masked.
+If anything is wrong, Test Hub says so and exits `78` (`EX_CONFIG`) before it
+binds a port: an unsupported backend, a missing driver
+(`pip install 'test-hub[postgres]'`), or a server it cannot reach — with the URL,
+its password masked, and every address tried with the reason it gave. `localhost`
+is two addresses, `::1` and `127.0.0.1`, and a server in Docker refuses on both
+for the few seconds it takes to start; `init` adds a hint for that, and for a
+missing password, user or database. A role that can
+connect but not create tables — the usual cause since PostgreSQL 15, a database
+the role does not own — is told the statement that fixes it:
+
+```
+error: test_hub can connect to test_hub but cannot create tables in schema public
+(permission denied for schema public). As a superuser, make it the database's
+owner — ALTER DATABASE test_hub OWNER TO test_hub — or GRANT CREATE ON SCHEMA
+public TO test_hub; then try again.
+```
 
 ## Persistent data
 
@@ -418,31 +538,37 @@ The reasoning is in [ADR-0002](adr/0002-data-retention.md).
 
 ### From the dashboard
 
-The gear in the header → **Retention and data…** opens `#/settings`, which shows
+The gear in the header → **Settings…** opens `#/settings`, which shows
 the configured policy, lets you pick a cutoff in hours, days, weeks, months or
 years, and — this is the part that matters — **previews exactly what would be
 deleted before anything is**. Changing any field throws the preview away, so the
 delete button always describes the numbers on screen.
 
-**Who may use it.** Deleting needs an administrator token, which is a *different*
-list from the tokens CI publishes with:
+**Who may use it.** Deleting needs the admin scope — a *different* list from the
+tokens CI publishes with — and the page itself never sends a token. So the page
+clears data on one kind of instance: **a loopback instance with no tokens**, the
+laptop case, which is admin already because anyone who can reach that port can
+run `test-hub prune` in a terminal anyway. It is the same on SQLite and
+PostgreSQL.
+
+**Once a publishing token is set** (`test-hub init`, or
+`TEST_HUB_API_TOKEN_HASHES`), authentication is on, and the page says so instead
+of drawing a form that would 403. Clear data with `test-hub prune` on the host, or
+over the API with an admin token:
 
 ```shell
 $ test-hub token create --admin
 $ export TEST_HUB_ADMIN_TOKEN_HASHES="pbkdf2_sha256$..."
 ```
 
-A publisher token cannot prune, and gets a 403 if it tries. The dashboard asks
-`GET /api/v1/retention` first and renders an explanation rather than a form when
-the answer is no.
+A publisher token cannot prune, and gets a 403 if it tries. **A public bind with
+`--insecure-no-auth` is not admin either**: open writes are a choice you made
+knowingly; open deletes are a second choice, and it has to be made separately.
 
-Two exceptions to needing that token, both deliberate:
-
-- **A loopback instance with no auth** — the laptop case — is admin already.
-  Anyone who can reach that port can run `test-hub prune` in a terminal anyway.
-- **A public bind with `--insecure-no-auth` is not.** Open writes are a choice you
-  made knowingly; open deletes are a second choice, and it has to be made
-  separately.
+The dashboard's **Help** page (`#/help/tokens`, also in the sidebar) has these
+steps — create a token, put its hash in the settings file, restart, set
+`TEST_HUB_TOKEN` where tests publish from — with the commands for macOS, Linux and
+Windows and a Copy button on each.
 
 `VACUUM` is not exposed over HTTP — it rewrites the whole database behind an
 exclusive lock. Use the CLI for that.
@@ -688,12 +814,13 @@ exists".
 
 ## Configuration reference
 
-Everything is `TEST_HUB_` + the setting name, from the environment, a `.env` file
-beside the working directory, or a CLI flag. Flags beat the environment; the
-environment beats `.env`.
+Everything is `TEST_HUB_` + the setting name, from a CLI flag, the environment, a
+`.env` file in the working directory, or the [settings file](#the-settings-file)
+`test-hub init` saves — in that order of precedence.
 
 | Variable | Default | Notes |
 |---|---|---|
+| `TEST_HUB_CONFIG` | per-platform | The settings file. Environment only — it cannot name itself. |
 | `TEST_HUB_HOST` | `127.0.0.1` | Anything else requires tokens or `--insecure-no-auth`. |
 | `TEST_HUB_PORT` | `8000` | |
 | `TEST_HUB_ROOT_PATH` | `""` | Set when behind a proxy on a sub-path. |

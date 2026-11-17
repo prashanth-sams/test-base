@@ -42,6 +42,7 @@
 <script src="assets/js/60-view-run.js"></script>
 <script src="assets/js/65-view-test.js"></script>
 <script src="assets/js/70-view-settings.js"></script>
+<script src="assets/js/75-view-help.js"></script>
 <script src="assets/js/80-settings.js"></script>
 <script src="assets/js/90-app.js"></script>
 </head>
@@ -94,6 +95,13 @@
         <a class="nav__link" data-route="screenshots" data-icon="camera" href="#/screenshots">Screenshots</a>
         <a class="nav__link" data-route="logs" data-icon="exchange" href="#/logs">API Logs</a>
         <a class="nav__link" data-route="coverage" data-icon="shield" href="#/coverage">Test Coverage</a>
+      </div>
+
+      <!-- Help stands apart from the three groups: it is about Test Hub, not
+           about any run. Settings is in the header menu instead, beside the
+           server's About block. -->
+      <div class="nav__group">
+        <a class="nav__link" data-route="help" data-icon="question-circle" href="#/help">Help</a>
       </div>
     </nav>
 

@@ -20,7 +20,7 @@ from test_hub.config import DEFAULT_REDACTION_PATTERNS, Settings, normalize_data
 from test_hub.errors import ConfigurationError
 from test_hub.logging import Redactor
 from test_hub.storage import create_database
-from test_hub.storage.db import describe_database_url
+from test_hub.storage.db import describe_database_url, why_unreachable
 
 # ------------------------------------------------------------------ URLs
 
@@ -96,6 +96,118 @@ def test_a_missing_driver_says_what_to_install(
 def test_passwords_are_masked_wherever_the_url_is_shown() -> None:
     shown = describe_database_url("postgresql+psycopg://hub:s3cret@db:5432/hub")
     assert shown == "postgresql+psycopg://hub:***@db:5432/hub"
+
+
+def test_every_address_tried_is_named_with_its_reason() -> None:
+    """For localhost libpq tries ::1 then 127.0.0.1, and psycopg leads with the
+    last failure. The first line alone named one address of two, and lost
+    libpq's "is the server running?" — exactly the line a person needed."""
+    text = (
+        'connection failed: connection to server at "127.0.0.1", port 5432 failed: '
+        "Connection refused\n"
+        "\tIs the server running on that host and accepting TCP/IP connections?\n"
+        "Multiple connection attempts failed. All failures were:\n"
+        "- host: 'localhost', port: '5432', hostaddr: '::1': connection failed: "
+        'connection to server at "::1", port 5432 failed: could not receive data from '
+        "server: Connection refused\n"
+        "- host: 'localhost', port: '5432', hostaddr: '127.0.0.1': connection failed: "
+        'connection to server at "127.0.0.1", port 5432 failed: Connection refused\n'
+        "\tIs the server running on that host and accepting TCP/IP connections?"
+    )
+    assert why_unreachable(text).splitlines() == [
+        "",
+        "    ::1: could not receive data from server: Connection refused",
+        "    127.0.0.1: Connection refused (Is the server running on that host and accepting "
+        "TCP/IP connections?)",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            'connection failed: connection to server at "10.0.0.5", port 5432 failed: '
+            'FATAL:  password authentication failed for user "hub"',
+            '10.0.0.5: FATAL: password authentication failed for user "hub"',
+        ),
+        ('invalid dsn: missing "=" after "x"', 'invalid dsn: missing "=" after "x"'),
+        ("", "no reason given"),
+    ],
+)
+def test_one_failure_reads_on_one_line(text: str, expected: str) -> None:
+    assert why_unreachable(text) == expected
+
+
+def test_the_location_a_person_reads_has_no_driver_and_no_password(tmp_path: Path) -> None:
+    """What the Settings page shows administrators: not even the asterisks."""
+    database = create_database(
+        Settings(data_dir=tmp_path, database_url="postgresql://hub:s3cret@db.internal:5433/th")
+    )
+    try:
+        assert database.location == "postgresql://hub@db.internal:5433/th"
+    finally:
+        database.dispose()
+
+
+def test_the_location_of_sqlite_is_its_file(tmp_path: Path) -> None:
+    database = create_database(Settings(data_dir=tmp_path))
+    try:
+        assert database.location == str(tmp_path / "test-hub.db")
+    finally:
+        database.dispose()
+
+
+def test_a_role_that_cannot_create_tables_is_told_the_statement_that_fixes_it(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Since PostgreSQL 15 a role may not create tables in `public` unless it
+    owns the database: a common way for a first `serve` to fail. A traceback
+    from inside Alembic says none of that; this message says what to run."""
+    from alembic import command
+    from sqlalchemy import exc as sa_exc
+
+    class InsufficientPrivilegeError(Exception):
+        sqlstate = "42501"
+
+        def __str__(self) -> str:
+            return "permission denied for schema public"
+
+    def denied(*args: Any, **kwargs: Any) -> None:
+        raise sa_exc.ProgrammingError(
+            "CREATE TABLE alembic_version", {}, InsufficientPrivilegeError()
+        )
+
+    monkeypatch.setattr(command, "upgrade", denied)
+    database = create_database(settings)
+    try:
+        with pytest.raises(ConfigurationError) as caught:
+            database.upgrade()
+    finally:
+        database.dispose()
+    message = caught.value.message
+    assert "cannot create tables" in message
+    assert "permission denied for schema public" in message
+    assert "ALTER DATABASE" in message
+    assert "GRANT CREATE ON SCHEMA" in message
+    assert caught.value.exit_code == 78
+
+
+def test_other_database_errors_during_a_migration_are_not_disguised(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from alembic import command
+    from sqlalchemy import exc as sa_exc
+
+    def broken(*args: Any, **kwargs: Any) -> None:
+        raise sa_exc.ProgrammingError("SELECT", {}, Exception("syntax error"))
+
+    monkeypatch.setattr(command, "upgrade", broken)
+    database = create_database(settings)
+    try:
+        with pytest.raises(sa_exc.ProgrammingError):
+            database.upgrade()
+    finally:
+        database.dispose()
 
 
 @pytest.mark.parametrize(

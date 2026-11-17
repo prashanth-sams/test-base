@@ -25,7 +25,9 @@ test-hub demo      # five projects, two weeks of history, one run still going
 test-hub serve     # → http://127.0.0.1:8000
 ```
 
-One process and SQLite — nothing else to install.
+One process and SQLite — nothing else to install. Starting on PostgreSQL instead?
+`pip install "test-hub[postgres]"`, then `test-hub init`: it asks for the server,
+checks it answers, creates the tables and remembers the choice for every command.
 
 ## Why Test Hub
 
@@ -37,7 +39,7 @@ One process and SQLite — nothing else to install.
 - **Stable test identity.** A test keeps its history when it is reordered, moved or run on another machine.
 - **Safe to retry.** Repost an event, a batch or a whole report — nothing duplicates, no count moves.
 - **Secure by default.** Loopback-only bind, hashed tokens, hardened XML parsing, a strict CSP.
-- **Runs anywhere.** SQLite by default, PostgreSQL with one variable, Docker Compose included.
+- **Runs anywhere.** SQLite by default, PostgreSQL through `test-hub init` or one variable, Docker Compose included.
 - **No Node, no CDN.** The dashboard ships inside the wheel and works air-gapped.
 
 ## A tour
@@ -151,10 +153,10 @@ Worked pipelines: [GitHub Actions](docs/ci/github-actions.md) · [Jenkins](docs/
 
 | | |
 |---|---|
-| **Database** | SQLite by default — the faster choice for one Test Hub. For PostgreSQL, `pip install "test-hub[postgres]"`, set `TEST_HUB_DATABASE_URL=postgresql://…` and confirm with `test-hub db check`. See [choosing a database](docs/deployment.md#choosing-a-database). |
+| **Database** | SQLite by default — the faster choice for one Test Hub. For PostgreSQL, `pip install "test-hub[postgres]"` and run `test-hub init`, or set `TEST_HUB_DATABASE_URL=postgresql://…`; confirm with `test-hub db check`. Settings shows which one is in use. See [choosing a database](docs/deployment.md#choosing-a-database). |
 | **Docker** | `docker compose up -d` — add `-f docker-compose.postgres.yml` for PostgreSQL. See [deployment](docs/deployment.md). |
-| **Tokens** | `test-hub token create` prints a token once, with the hash to configure on the server. |
-| **Retention** | `test-hub prune --older-than 90d --dry-run`, or the Settings page, which previews exactly what would go before anything does. |
+| **Tokens** | `test-hub init` (or `test-hub token create`) prints a token once and keeps only its hash. The dashboard's Help page has the steps for macOS, Linux and Windows. |
+| **Retention** | `test-hub prune --older-than 90d --dry-run` — SQLite or PostgreSQL — or the Settings page of a local server without tokens, which previews exactly what would go before anything does. |
 | **Scale** | Where the ceilings are, measured: [scaling](docs/scaling.md). |
 
 ## How the numbers are calculated

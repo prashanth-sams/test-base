@@ -428,6 +428,12 @@
       return request('retention');
     };
 
+    /* What the server runs on, for the Settings page's Database card. Read-only
+     * by design: there is no endpoint that changes it (api/routes/server.py). */
+    self.getServer = function () {
+      return request('server');
+    };
+
     self.previewPrune = function (body) {
       return post('retention/preview', body);
     };
