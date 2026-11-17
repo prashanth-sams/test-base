@@ -81,13 +81,17 @@
 
     /* The rail's icons, and the brand's mark above them, come from the
      * component kit rather than from inline SVG in index.html, so there is a
-     * single copy of each path to fix. */
+     * single copy of each path to fix. Each link's words go into a span of
+     * their own beside the icon: the collapsed rail hides that span visually
+     * and leaves it in place as the link's accessible name, and the same words
+     * are the tooltip the icon shows instead. */
     if (brandMarkHost) { util.replace(brandMarkHost, ui.brandMark()); }
     for (var n = 0; n < navLinks.length; n++) {
-      var iconName = navLinks[n].getAttribute('data-icon');
-      if (iconName) {
-        navLinks[n].insertBefore(ui.railIcon(iconName, 16), navLinks[n].firstChild);
-      }
+      var navLink = navLinks[n];
+      var iconName = navLink.getAttribute('data-icon');
+      var words = el('span', { className: 'nav__text', text: navLink.textContent.trim() });
+      navLink.setAttribute('data-tip', words.textContent);
+      util.replace(navLink, [iconName ? ui.railIcon(iconName, 16) : null, words]);
     }
 
     var current = { name: null, view: null };
@@ -103,8 +107,14 @@
     // The theme is already resolved by the bootstrap in 00-util.js; this only
     // mounts the control that changes it.
     if (appearanceHost) {
-      util.replace(appearanceHost, ui.themeSwitch().el);
+      var themeSwitch = ui.themeSwitch().el;
+      themeSwitch.setAttribute('data-tip', 'Dark mode');
+      util.replace(appearanceHost, themeSwitch);
     }
+
+    /* ------------------------------------------------------------- rail */
+
+    railChrome();
 
     /* -------------------------------------------------------------- head */
 
@@ -322,6 +332,114 @@
     mount(store.state);
     syncNav(store.state);
     if (current.view) { current.view.update(store.state, 'route'); }
+  }
+
+  /* The rail's fold: the toggle in its head, Ctrl+B — Cmd+B on a Mac — as in
+   * VS Code, and the tooltips that name each icon while the rail is collapsed.
+   * None of it applies under 860px, where the rail is a bar across the top and
+   * there is nothing to fold: CSS hides the toggle there, and the shortcut and
+   * the tips check the same breakpoint. */
+  var BAR_QUERY = '(max-width: 860px)';
+
+  function railChrome() {
+    var rail = document.getElementById('th-rail');
+    var head = document.getElementById('th-rail-head');
+    if (!rail || !head) { return; }
+
+    var nav = window.navigator || {};
+    var mac = /Mac|iPhone|iPad|iPod/.test(nav.platform || nav.userAgent || '');
+    head.appendChild(ui.railToggle({
+      controls: rail.id,
+      shortcut: mac ? '⌘B' : 'Ctrl+B',
+      keys: mac ? 'Meta+B' : 'Control+B'
+    }).el);
+
+    var barQuery = null;
+    try {
+      barQuery = window.matchMedia ? window.matchMedia(BAR_QUERY) : null;
+    } catch (err) {
+      barQuery = null;
+    }
+    function isBar() { return !!(barQuery && barQuery.matches); }
+
+    // Not while typing: a filter box is the one place a reader might mean the
+    // letter, and a rail that folds under the cursor mid-word is a bug report.
+    document.addEventListener('keydown', function (event) {
+      if (event.defaultPrevented || event.altKey || event.shiftKey) { return; }
+      var held = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (!held || String(event.key).toLowerCase() !== 'b') { return; }
+      if (isTyping(event.target) || isBar()) { return; }
+      event.preventDefault();
+      util.rail.toggle();
+    });
+
+    /* One tooltip for the whole rail, out to the right of the icon the way the
+     * activity bar names its icons. It is mounted on <body> and positioned
+     * `fixed` because the rail scrolls on a short screen, and anything inside
+     * a scroller is clipped at its edge — here, 48px from the left. It is
+     * aria-hidden: every name it shows is already the accessible name of the
+     * control under it, so announcing it as well would say everything twice. */
+    var tip = el('div', { className: 'railtip', attrs: { 'aria-hidden': 'true' } });
+    tip.hidden = true;
+    document.body.appendChild(tip);
+    var anchor = null;
+
+    function tipTarget(node) {
+      while (node && node !== rail) {
+        if (node.nodeType === 1 && node.hasAttribute('data-tip')) { return node; }
+        node = node.parentNode;
+      }
+      return null;
+    }
+
+    function tipText(node) {
+      var text = node.getAttribute('data-tip');
+      if (node.getAttribute('role') === 'switch') {
+        text += node.getAttribute('aria-checked') === 'true' ? ' · On' : ' · Off';
+      }
+      return text;
+    }
+
+    function hideTip() {
+      anchor = null;
+      tip.hidden = true;
+    }
+
+    function showTip(node) {
+      var wanted = node && !isBar() &&
+        (util.rail.collapsed() || node.getAttribute('data-tip-always') === 'true');
+      if (!wanted) {
+        hideTip();
+        return;
+      }
+      anchor = node;
+      tip.textContent = tipText(node);
+      var box = node.getBoundingClientRect();
+      tip.style.top = Math.round(box.top + box.height / 2) + 'px';
+      tip.style.left = Math.round(box.right + 8) + 'px';
+      tip.hidden = false;
+    }
+
+    rail.addEventListener('mouseover', function (event) {
+      var node = tipTarget(event.target);
+      if (node !== anchor) { showTip(node); }
+    });
+    rail.addEventListener('mouseleave', hideTip);
+    rail.addEventListener('focusin', function (event) { showTip(tipTarget(event.target)); });
+    rail.addEventListener('focusout', hideTip);
+    rail.addEventListener('scroll', hideTip);
+    window.addEventListener('resize', hideTip);
+    // The toggle moves when the rail folds, so a tip left up would point at
+    // where it used to be. The dark-mode tip re-reads its On / Off instead.
+    util.rail.onChange(hideTip);
+    util.theme.onChange(function () { if (anchor) { showTip(anchor); } });
+  }
+
+  function isTyping(node) {
+    if (!node || node.nodeType !== 1) { return false; }
+    if (node.isContentEditable) { return true; }
+    var tag = node.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   }
 
   function ready(fn) {

@@ -62,14 +62,22 @@
 
        The icons are attached in 90-app.js from `data-icon`, not written out
        here: the path data lives once, in the icon set in 40-components.js. -->
-  <aside class="sidebar">
-    <a class="brand" href="#/overview">
-      <!-- The mark is drawn into this box at boot, like the icons below. The
-           box is sized in app.css, so drawing it moves nothing. -->
-      <span class="brand__mark" id="th-brand-mark" aria-hidden="true"></span>
-      <span>Test Hub</span>
-      <span class="brand__sub" id="th-brand-sub"></span>
-    </a>
+  <aside class="sidebar" id="th-rail">
+    <!-- The brand shares its row with the rail's collapse toggle, which 90-app.js
+         builds into this head (`ui.railToggle`). Collapsed, the rail is a strip of
+         icons like VS Code's activity bar: the head stacks the mark over the
+         toggle, every word goes visually hidden but stays in the accessibility
+         tree, and each icon names itself in a tooltip. The state is on <html> as
+         `data-rail`, set before first paint by the bootstrap in 00-util.js. -->
+    <div class="sidebar__head" id="th-rail-head">
+      <a class="brand" href="#/overview" data-tip="Test Hub">
+        <!-- The mark is drawn into this box at boot, like the icons below. The
+             box is sized in app.css, so drawing it moves nothing. -->
+        <span class="brand__mark" id="th-brand-mark" aria-hidden="true"></span>
+        <span class="brand__name">Test Hub</span>
+        <span class="brand__sub" id="th-brand-sub"></span>
+      </a>
+    </div>
 
     <!-- Nine routes, in three groups. The grouping is the point: "where things
          stand", "what ran", and "what the run left behind" are three different

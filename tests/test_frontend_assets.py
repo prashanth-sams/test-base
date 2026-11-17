@@ -326,7 +326,7 @@ def test_views_do_not_call_fetch_directly() -> None:
 def test_the_primary_nav_lives_in_the_left_rail() -> None:
     """The routes moved out of the header into a rail, so the header no longer
     has to fit brand, tabs and status in one row."""
-    rail = re.search(r'<aside class="sidebar">(.*?)</aside>', INDEX_MARKUP, re.S)
+    rail = re.search(r'<aside class="sidebar"[^>]*>(.*?)</aside>', INDEX_MARKUP, re.S)
     assert rail, "no sidebar in the shell"
     assert '<nav class="nav"' in rail.group(1), "the nav is not in the rail"
     assert 'class="brand"' in rail.group(1), "the brand is not in the rail"
@@ -389,6 +389,35 @@ def test_the_rail_is_dark_in_both_themes() -> None:
         assert token in light, f"{token} is not defined for the light theme"
         assert token in dark, f"{token} is not defined for the dark theme"
     assert "background: var(--rail-bg)" in css
+
+
+def test_the_rail_folds_to_icons_and_remembers() -> None:
+    """The rail collapses to a strip of icons, like VS Code's activity bar. The
+    choice is on <html> before the first paint, like the theme, or a folded rail
+    opens and snaps shut on every load; it applies only while the rail is a
+    column; and the words it hides stay in the page as the links' names."""
+    boot = JS_FILES[0].read_text(encoding="utf-8")
+    assert "if (storageGet(RAIL_KEY) === 'collapsed') { applyRail(true); }" in boot
+    assert "rail: rail," in boot
+
+    assert 'id="th-rail-head"' in INDEX_MARKUP, "the rail has nowhere to mount its toggle"
+    assert "railToggle: railToggle," in components_source()
+    app = (WEB / "assets/js/90-app.js").read_text(encoding="utf-8")
+    assert "ui.railToggle(" in app
+    assert "className: 'nav__text'" in app, "the link words cannot be hidden on their own"
+
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+    start = css.index("@media not all and (max-width: 860px)")
+    folded = css[start : css.index("\n}\n", start)]
+    assert "width: var(--rail-w-collapsed);" in folded
+    words = folded[folded.index(":root[data-rail=\"collapsed\"] .nav__text") :]
+    words = words[: words.index("}")]
+    assert "clip-path: inset(50%)" in words, "the folded rail drops its words instead of hiding them"
+    assert "display: none" not in words
+
+    phone = css[css.index("@media (max-width: 860px)") :]
+    phone = phone[: phone.index("@media (max-width: 640px)")]
+    assert ".railtoggle { display: none; }" in phone, "a bar shows a toggle with nothing to fold"
 
 
 def test_wide_content_scrolls_inside_its_own_box() -> None:

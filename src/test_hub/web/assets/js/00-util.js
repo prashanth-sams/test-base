@@ -171,6 +171,66 @@
     }
   };
 
+  /* ----------------------------------------------------------------- rail */
+
+  /* Whether the rail is the full column or the narrow strip of icons — VS
+   * Code's activity bar. Decided here, beside the theme and for the same
+   * reason: `data-rail` has to be on <html> before the first paint, or a reader
+   * who folded the rail away watches it open at full width and snap shut again
+   * on every load. Only the collapsed state is stored; no key is the open rail,
+   * so clearing site data brings the labels back rather than hiding them. */
+  var RAIL_KEY = 'testHubRail';
+  var railListeners = [];
+
+  function railCollapsed() {
+    return document.documentElement.getAttribute('data-rail') === 'collapsed';
+  }
+
+  function applyRail(collapsed) {
+    if (collapsed) {
+      document.documentElement.setAttribute('data-rail', 'collapsed');
+    } else {
+      document.documentElement.removeAttribute('data-rail');
+    }
+  }
+
+  // Runs during head parsing, before first paint, like the theme above. Set
+  // only, never cleared: the markup does not carry the attribute, so an open
+  // rail is already what is on the page.
+  if (storageGet(RAIL_KEY) === 'collapsed') { applyRail(true); }
+
+  function setRail(collapsed) {
+    var next = !!collapsed;
+    applyRail(next);
+    if (next) {
+      storageSet(RAIL_KEY, 'collapsed');
+    } else {
+      storageRemove(RAIL_KEY);
+    }
+    for (var i = 0; i < railListeners.length; i++) {
+      try {
+        railListeners[i](next);
+      } catch (err) {
+        reportError('rail listener failed', err);
+      }
+    }
+    return next;
+  }
+
+  var rail = {
+    KEY: RAIL_KEY,
+    collapsed: railCollapsed,
+    set: setRail,
+    toggle: function () { return setRail(!railCollapsed()); },
+    onChange: function (fn) {
+      railListeners.push(fn);
+      return function () {
+        var index = railListeners.indexOf(fn);
+        if (index >= 0) { railListeners.splice(index, 1); }
+      };
+    }
+  };
+
   /* --------------------------------------------------------------- errors */
 
   function reportError(message, err) {
@@ -661,6 +721,7 @@
     DASH: DASH,
     STATUS_ORDER: STATUS_ORDER,
     theme: theme,
+    rail: rail,
     storage: { get: storageGet, set: storageSet, remove: storageRemove },
     escapeHtml: escapeHtml,
     el: el,

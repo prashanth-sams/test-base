@@ -26,6 +26,10 @@
     sun: ['M12 17.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z', 'M12 1.8v2.4M12 19.8v2.4M4.2 12H1.8M22.2 12h-2.4M6.5 6.5 4.8 4.8M19.2 19.2l-1.7-1.7M17.5 6.5l1.7-1.7M4.8 19.2l1.7-1.7'],
     moon: ['M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1Z'],
     chevron: ['m9 6 6 6-6 6'],
+    // The rail's toggle: a window with its left pane ruled off, as VS Code
+    // draws "Toggle Primary Side Bar", and a chevron saying which way it goes.
+    collapse: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M9 4.5v15', 'm16 9-3 3 3 3'],
+    expand: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M9 4.5v15', 'm13 9 3 3-3 3'],
     alert: ['M12 9v4.5M12 17h.01', 'M10.3 3.9 2.6 17.4A2 2 0 0 0 4.3 20.4h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z'],
     inbox: ['M3.5 13.5h4l1.5 3h6l1.5-3h4', 'M5.6 4.8h12.8l2.1 8.7v4a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2v-4Z'],
     refresh: ['M20.5 12a8.5 8.5 0 1 1-2.6-6.1', 'M20.8 4.2v4.6h-4.6'],
@@ -1672,6 +1676,48 @@
     };
   }
 
+  /* The rail's fold, VS Code's "Toggle Primary Side Bar": one button that
+   * takes the rail down to its icons and brings the labels back. Its name is
+   * what it will do — "Collapse sidebar", "Expand sidebar" — and its chevron
+   * points that way. Like the theme switch, it listens to the preference rather
+   * than to its own click, so the keyboard shortcut moves it as well.
+   *
+   * `data-tip` is the name the rail's tooltip shows; `data-tip-always` because
+   * this is the one control in the rail with no visible words even when it is
+   * open. */
+  function railToggle(options) {
+    var opts = options || {};
+    var node = el('button', {
+      className: 'railtoggle',
+      attrs: {
+        type: 'button',
+        'aria-controls': opts.controls || null,
+        'data-tip-always': 'true'
+      },
+      on: {
+        click: function () { util.rail.toggle(); }
+      }
+    });
+
+    function sync() {
+      var collapsed = util.rail.collapsed();
+      var label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+      node.setAttribute('aria-expanded', String(!collapsed));
+      node.setAttribute('aria-label', label);
+      node.setAttribute('data-tip', opts.shortcut ? label + ' (' + opts.shortcut + ')' : label);
+      if (opts.shortcut) { node.setAttribute('aria-keyshortcuts', opts.keys || opts.shortcut); }
+      util.replace(node, icon(collapsed ? 'expand' : 'collapse', 18));
+    }
+
+    var stopListening = util.rail.onChange(sync);
+    sync();
+
+    return {
+      el: node,
+      destroy: function () { if (stopListening) { stopListening(); } }
+    };
+  }
+
   function menuSection(title, children) {
     return el('div', { className: 'menu__section' }, [
       title ? el('div', { className: 'menu__label', text: title }) : null,
@@ -2039,6 +2085,7 @@
     popover: popover,
     menuSection: menuSection,
     themeSwitch: themeSwitch,
+    railToggle: railToggle,
     statusPill: statusPill,
     triagePill: triagePill,
     liveBadge: liveBadge,

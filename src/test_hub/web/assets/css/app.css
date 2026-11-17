@@ -181,6 +181,8 @@
   --sp-7: 48px;
   --shell-max: 1440px;
   --rail-w: 180px;
+  /* Folded, the rail is VS Code's activity bar: one 48px lane of icons. */
+  --rail-w-collapsed: 48px;
   --header-h: 64px;
   --ease: cubic-bezier(0.2, 0, 0.15, 1);
 }
@@ -495,6 +497,66 @@ table.sr-only,
 }
 .brand__sub:empty { display: none; }
 
+/* The brand's row, shared with the collapse toggle at its far end. Top-aligned
+ * rather than centred: the brand wraps the subtitle onto a second line, and the
+ * toggle belongs beside the wordmark, not halfway down the pair. */
+.sidebar__head { display: flex; align-items: flex-start; gap: var(--sp-1); }
+.sidebar__head .brand { flex: 1 1 auto; min-width: 0; }
+.railtoggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-top: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--rail-muted);
+  cursor: pointer;
+  transition: background 120ms var(--ease), color 120ms var(--ease);
+}
+.railtoggle:hover { background: var(--rail-bg-soft); color: var(--rail-text); }
+/* The page's focus ring is the accent blue, which all but vanishes on the
+ * rail's near-black; the rail's own active blue is the one that reads there. */
+.sidebar :focus-visible { outline-color: var(--rail-active-bar); }
+
+/* The collapsed rail's tooltip: mounted on <body> by 90-app.js and placed
+ * against the icon's right edge, with a notch pointing back at it. Rail
+ * colours in both themes, because what it labels is rail. */
+.railtip {
+  position: fixed;
+  z-index: 70;
+  transform: translateY(-50%);
+  padding: 5px 10px;
+  border: 1px solid var(--rail-active-bg);
+  border-radius: var(--r-control);
+  background: var(--rail-bg-soft);
+  color: var(--rail-active-text);
+  box-shadow: var(--shadow-2);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.railtip[hidden] { display: none; }
+.railtip::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: -5px;
+  width: 8px;
+  height: 8px;
+  margin-top: -4px;
+  background: inherit;
+  border-left: 1px solid var(--rail-active-bg);
+  border-bottom: 1px solid var(--rail-active-bg);
+  transform: rotate(45deg);
+}
+
 /* Nine routes is more than a flat list carries. They are grouped — where you
  * are, what ran, what it left behind — and each group is labelled, so the rail
  * is scanned by section rather than read top to bottom every time. */
@@ -575,6 +637,110 @@ table.sr-only,
   font-variant-numeric: tabular-nums;
 }
 .nav__link[aria-current="page"] .nav__count { color: var(--rail-active-text); }
+
+/* ---------------------------------------------------------- collapsed rail */
+/* Folded down to VS Code's activity bar: a 48px lane, one centred icon per
+ * route, grey until hovered or current, and the current one marked by a bar
+ * down the rail's edge rather than a filled row. Every word in the rail is
+ * still there, visually hidden — the links keep their names for a screen
+ * reader, and the tooltip shows the same words to everyone else. The groups
+ * keep their separation as a hairline between them in place of their labels.
+ *
+ * Only while the rail is a column: under 860px it is a bar across the top, the
+ * toggle is hidden, and a stored "collapsed" simply waits for a wider screen.
+ * `not all and (max-width: 860px)` is the exact complement of that breakpoint
+ * — a `min-width: 861px` leaves a sliver at fractional zoom where neither
+ * applies. */
+@media not all and (max-width: 860px) {
+  :root[data-rail="collapsed"] .sidebar {
+    width: var(--rail-w-collapsed);
+    padding-left: 0;
+    padding-right: 0;
+    gap: var(--sp-3);
+    scrollbar-width: none;
+  }
+  :root[data-rail="collapsed"] .sidebar::-webkit-scrollbar { display: none; }
+
+  :root[data-rail="collapsed"] .brand__name,
+  :root[data-rail="collapsed"] .brand__sub,
+  :root[data-rail="collapsed"] .nav__label,
+  :root[data-rail="collapsed"] .nav__text,
+  :root[data-rail="collapsed"] .sidebar .switchrow__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    max-width: 1px;
+    max-height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  /* The mark over the toggle, both centred in the lane. */
+  :root[data-rail="collapsed"] .sidebar__head {
+    flex-direction: column;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+  :root[data-rail="collapsed"] .sidebar__head .brand {
+    flex: none;
+    justify-content: center;
+    padding: 7px 10px;
+  }
+  :root[data-rail="collapsed"] .railtoggle { width: 32px; height: 32px; margin-top: 0; }
+
+  :root[data-rail="collapsed"] .nav { gap: var(--sp-2); overflow-x: hidden; }
+  :root[data-rail="collapsed"] .nav__group { gap: 0; }
+  :root[data-rail="collapsed"] .nav__group + .nav__group::before {
+    content: "";
+    display: block;
+    height: 1px;
+    margin: 0 12px var(--sp-2);
+    background: var(--rail-border);
+  }
+  :root[data-rail="collapsed"] .nav__link {
+    justify-content: center;
+    height: 44px;
+    padding: 0;
+    border-radius: 0;
+  }
+  :root[data-rail="collapsed"] .nav__link svg { width: 20px; height: 20px; }
+  :root[data-rail="collapsed"] .nav__link:hover { background: none; color: var(--rail-active-text); }
+  :root[data-rail="collapsed"] .nav__link[aria-current="page"] {
+    background: none;
+    color: var(--rail-active-text);
+  }
+  :root[data-rail="collapsed"] .nav__link[aria-current="page"]::before {
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    border-radius: 0;
+  }
+  /* Full-bleed rows, so the ring goes inside them rather than off the rail. */
+  :root[data-rail="collapsed"] .nav__link:focus-visible,
+  :root[data-rail="collapsed"] .sidebar .switchrow:focus-visible {
+    outline-offset: -2px;
+    border-radius: 0;
+  }
+
+  /* The dark-mode switch keeps its moon and loses its track. With no track to
+   * show the state, the moon carries it: rail blue while dark is on. */
+  :root[data-rail="collapsed"] .sidebar__foot { padding-top: var(--sp-1); }
+  :root[data-rail="collapsed"] .sidebar .switchrow {
+    justify-content: center;
+    height: 44px;
+    padding: 0;
+    border-radius: 0;
+  }
+  :root[data-rail="collapsed"] .sidebar .switchrow .switch { display: none; }
+  :root[data-rail="collapsed"] .sidebar .switchrow svg { width: 20px; height: 20px; }
+  :root[data-rail="collapsed"] .sidebar .switchrow[aria-checked="true"] { color: var(--rail-active-bar); }
+  :root[data-rail="collapsed"] .sidebar .switchrow:hover { background: none; color: var(--rail-active-text); }
+}
 
 .topbar__meta {
   margin-left: auto;
@@ -2849,6 +3015,10 @@ kbd {
     border-bottom: 1px solid var(--rail-border);
   }
   .sidebar .brand { flex: none; }
+  /* A bar has nothing to fold, so the toggle goes and the head is just the
+     brand again. */
+  .sidebar__head { flex: none; }
+  .railtoggle { display: none; }
   .nav { order: 3; flex: 1 0 100%; }
   /* The groups collapse into one scrolling row of links. Their labels go: in a
    * horizontal bar a heading sits beside what it heads rather than above it,
