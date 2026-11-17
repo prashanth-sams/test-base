@@ -62,6 +62,14 @@
     }
   };
 
+  /* A PostgreSQL to try Test Hub against, on this machine. The port is bound to
+   * 127.0.0.1 because the image makes POSTGRES_USER a superuser, and a password
+   * printed on this page must not be reachable from the network; the named
+   * volume keeps the results when the container is removed and run again. */
+  var DOCKER_POSTGRES = 'docker run -d --name test-hub-postgres ' +
+    '-e POSTGRES_USER=test_hub -e POSTGRES_PASSWORD=test_hub -e POSTGRES_DB=test_hub ' +
+    '-p 127.0.0.1:5432:5432 -v test-hub-postgres:/var/lib/postgresql/data postgres:17-alpine';
+
   /* The reader's own platform, to open the token steps on. A guess from the
    * user agent, so it only chooses which tab is open first. */
   function guessOs() {
@@ -245,10 +253,53 @@
               className: 'muted',
               text: 'There is no switch on this page, on purpose: a control that repoints ' +
                 'the database is one that can send every result somewhere else.'
-            })
+            }),
+            dockerHint(db.backend)
           ])
         ]
       });
+    }
+
+    /* A long command that wraps only where a person would break it: after a
+     * space or a "/". Browsers also break after a hyphen, and "test-hub-" over
+     * "postgres" reads as two words to anyone retyping it. Each piece is an
+     * unbreakable span, joined by <wbr> — which copies as nothing, so the
+     * clipboard gets the command exactly. */
+    function commandBlock(text) {
+      var block = el('pre', { className: 'pre pre--wrap pre--command' });
+      var pieces = text.match(/[^ /]*[ /]|[^ /]+$/g) || [text];
+      for (var i = 0; i < pieces.length; i++) {
+        if (i) { block.appendChild(document.createElement('wbr')); }
+        block.appendChild(el('span', { text: pieces[i] }));
+      }
+      return block;
+    }
+
+    /* Where a PostgreSQL server comes from when there is none yet: Docker, on
+     * this machine. Open on a SQLite server, where it is the next step; folded
+     * on a PostgreSQL one, where it is only a reminder. Native <details>, so
+     * the browser keeps the open state and the page keeps none. */
+    function dockerHint(backend) {
+      return el('details', { className: 'disclosure', attrs: { open: backend !== 'postgresql' } }, [
+        el('summary', { className: 'disclosure__summary' }, [
+          el('span', { className: 'disclosure__chevron' }, ui.icon('chevron', 16)),
+          el('span', { text: 'No PostgreSQL server yet? Run one in Docker' })
+        ]),
+        el('div', { className: 'disclosure__body' }, [
+          commandBlock(DOCKER_POSTGRES),
+          el('p', {}, [
+            'It is ready when ', code('docker exec test-hub-postgres pg_isready -U test_hub'),
+            ' says “accepting connections”. Then run ', code('test-hub init'),
+            ', choose PostgreSQL, press Enter for the host, port, database and user, type the ',
+            'password ', code('test_hub'), ', and restart ', code('test-hub serve'), '.'
+          ]),
+          el('p', { className: 'muted' }, [
+            'For trying it on this machine: the port is published on 127.0.0.1 only, and the ',
+            'named volume keeps the results if the container is removed. After a reboot, ',
+            code('docker start test-hub-postgres'), '. Anywhere else, choose a real password.'
+          ])
+        ])
+      ]);
     }
 
     /* How a CI token is set up. Instructions, not a control: creating one is a

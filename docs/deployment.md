@@ -273,6 +273,21 @@ CREATE ROLE test_hub LOGIN PASSWORD '…';
 CREATE DATABASE test_hub OWNER test_hub;
 ```
 
+No PostgreSQL server yet? To try Test Hub on one machine, Docker runs one in a
+line — then `init` with its defaults and the password `test_hub`:
+
+```shell
+$ docker run -d --name test-hub-postgres -e POSTGRES_USER=test_hub -e POSTGRES_PASSWORD=test_hub -e POSTGRES_DB=test_hub -p 127.0.0.1:5432:5432 -v test-hub-postgres:/var/lib/postgresql/data postgres:17-alpine
+$ docker exec test-hub-postgres pg_isready -U test_hub     # "accepting connections" = ready
+```
+
+The port is published on `127.0.0.1` only: the image makes `POSTGRES_USER` a
+superuser, and `-p 5432:5432` would offer it, with that password, to the whole
+network. The named volume keeps the results if the container is removed;
+`docker start test-hub-postgres` brings it back after a reboot. The Settings
+page shows the same command. Anywhere but your own machine, choose a real
+password.
+
 Then:
 
 ```shell

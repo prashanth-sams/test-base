@@ -695,6 +695,24 @@ def test_typing_in_the_retention_form_does_not_rebuild_the_page() -> None:
         assert "render()" not in body, name
 
 
+def test_the_docker_suggestion_keeps_its_database_off_the_network() -> None:
+    """The Database card offers a one-line PostgreSQL in Docker. The image makes
+    POSTGRES_USER a superuser, and the password is printed on the page — so the
+    port is published on 127.0.0.1 only, never on every interface."""
+    source = settings_view_source()
+    command = re.search(r"var DOCKER_POSTGRES = ((?:'[^']*'\s*\+?\s*)+);", source)
+    assert command, "the command is one constant"
+    text = "".join(re.findall(r"'([^']*)'", command.group(1)))
+    assert text.startswith("docker run -d --name test-hub-postgres ")
+    assert "-p 127.0.0.1:5432:5432" in text
+    assert " -p 5432:5432" not in text
+    assert "-v test-hub-postgres:/var/lib/postgresql/data" in text, "results outlive the container"
+    card = source[source.index("function dockerHint") : source.index("function tokensCard")]
+    assert "pg_isready" in card
+    assert "commandBlock(DOCKER_POSTGRES)" in card
+    assert "createElement('wbr')" in source, "wraps without breaking inside a name"
+
+
 def test_a_server_without_the_endpoint_still_gets_its_retention_controls() -> None:
     """Server info is information: when it fails, the page renders without it."""
     source = settings_view_source()

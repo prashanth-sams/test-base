@@ -172,6 +172,16 @@ $ test-hub init        # asks for the server, checks it, creates the tables, sav
 $ test-hub serve</code></pre>
 </div>
 
+<p>No PostgreSQL server yet? To try Test Hub on one machine, Docker runs one in a line — then
+<code>init</code> with its defaults and the password <code>test_hub</code>. The port is published on
+<code>127.0.0.1</code> only, because the image makes <code>POSTGRES_USER</code> a superuser; the
+named volume keeps the results if the container is removed.</p>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ docker run -d --name test-hub-postgres -e POSTGRES_USER=test_hub -e POSTGRES_PASSWORD=test_hub -e POSTGRES_DB=test_hub -p 127.0.0.1:5432:5432 -v test-hub-postgres:/var/lib/postgresql/data postgres:17-alpine
+$ docker exec test-hub-postgres pg_isready -U test_hub</code></pre>
+</div>
+
 <p>Test Hub needs one database and a role that owns it
 (<code>CREATE DATABASE test_hub OWNER test_hub</code>), and creates its own tables.
 <code>init</code> asks for the host, port, database and user and re-asks after a typo; it can keep

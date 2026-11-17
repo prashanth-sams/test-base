@@ -1099,6 +1099,8 @@ table.sr-only,
   tab-size: 4;
 }
 .pre--wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Pieces of a command that must not break inside (see commandBlock). */
+.pre--command > span { white-space: pre; }
 .pre--fail { border-color: var(--status-failed-soft); background: var(--status-failed-soft); }
 .pre--fail .pre__label { color: var(--status-failed-fg); }
 
@@ -2515,6 +2517,10 @@ th[aria-sort] .table__sort { color: var(--text); }
   border-radius: var(--r-md) var(--r-md) 0 0;
 }
 .disclosure__body { display: grid; gap: var(--sp-3); padding: var(--sp-3); min-width: 0; }
+/* A chevron for a disclosure that holds instructions rather than a row: it
+ * turns to point down when open, like every other expander on the page. */
+.disclosure__chevron { display: inline-flex; color: var(--text-subtle); }
+.disclosure[open] > .disclosure__summary .disclosure__chevron { transform: rotate(90deg); }
 .disclosure__body > * { min-width: 0; }
 
 /* Published steps. Numbered by the list itself — the numbers are the sequence,

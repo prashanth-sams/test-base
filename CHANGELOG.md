@@ -50,7 +50,10 @@ one of those is listed under **Changed** or **Removed** with the migration.
   where tests publish from — with the commands for macOS, Linux and Windows.
   When a token stops the page from clearing data, the Retention card now says
   that is the cause — not the database — and gives the `test-hub prune`
-  commands that work instead.
+  commands that work instead. For a server with no PostgreSQL yet, the Database
+  card has the one-line `docker run` that starts one on this machine — published
+  on 127.0.0.1 only, with a named volume — and the `init` answers that go with
+  it.
 - **1h, 6h and 24h windows, and a custom range, on every portfolio page.** The
   Window control on the overview, analytics, suites, metrics and evidence pages
   offers 1h · 6h · 24h · 7d · 30d · 90d, and a small calendar button at its end
