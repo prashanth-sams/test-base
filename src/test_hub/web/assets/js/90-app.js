@@ -323,7 +323,7 @@
       var icon = (link && link.getAttribute('data-icon')) || FALLBACK_ICONS[name];
       if (!icon) { return null; }
       return el('span', { className: 'topbar__icon', attrs: { 'aria-hidden': 'true' } },
-        ui.railIcon(icon, 18));
+        ui.railIcon(icon, 20));
     }
 
     function fallbackTitle(name) {

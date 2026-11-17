@@ -435,7 +435,7 @@ def test_only_the_page_title_is_lifted_into_the_header() -> None:
     assert "viewHost.querySelector('.page-head h1')" in app
     assert "viewHost.querySelector('.crumbs')" not in app, "the breadcrumbs left the page"
     assert "resetTitle(name);" in app, "a route change would leave the old page's title up"
-    assert "ui.railIcon(icon, 18)" in app, "the title is not led by the page's icon"
+    assert "ui.railIcon(icon, 20)" in app, "the title is not led by the page's icon"
 
     css = CSS_FILES[0].read_text(encoding="utf-8")
     assert ".topbar__title .page-head__sub" not in css, "the description is styled for the header"
