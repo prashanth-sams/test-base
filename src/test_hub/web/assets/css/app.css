@@ -1519,6 +1519,10 @@ button.statstrip__item:hover { background: var(--surface-2); }
 .select { padding-right: 26px; cursor: pointer; }
 .input::placeholder { color: var(--text-subtle); }
 .select:hover, .input:hover { border-color: var(--text-subtle); }
+/* A field shows focus in its own border, not with the ring buttons get: a text
+ * field counts as focus-visible even when clicked, so the ring doubled every
+ * field's outline the moment anyone typed. The caret marks a text field too. */
+.select:focus-visible, .input:focus-visible { outline: none; border-color: var(--text-subtle); }
 .field-holder { display: flex; min-width: 0; }
 .field--grow { flex: 1 1 220px; }
 .field--grow .input { width: 100%; }
@@ -1575,10 +1579,10 @@ button.statstrip__item:hover { background: var(--surface-2); }
   transform: translateY(-70%) rotate(45deg);
   pointer-events: none;
 }
-/* Focus is shown on the whole control, and only to the keyboard: a choice
- * made with the pointer leaves nothing outlined behind it. */
+/* Focus is shown on the whole control's border, like any field, and only to
+ * the keyboard: a choice made with the pointer leaves nothing behind it. */
 .field--inline > .select:focus-visible { outline: none; }
-.field--inline:has(> .select:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+.field--inline:has(> .select:focus-visible) { border-color: var(--text-subtle); }
 
 /* The open list of a select, drawn in the theme instead of by the OS: the
  * same panel as the header menu, the same rows as its items, and the chosen
@@ -1868,6 +1872,8 @@ button.statstrip__item:hover { background: var(--surface-2); }
   font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
+/* A field, so no ring: the browser highlights the segment being edited. */
+.rangepick__time:focus-visible { outline: none; }
 .rangepick__problem { margin: 0; font-size: var(--fs-xs); color: var(--status-failed-fg); }
 .rangepick__actions {
   display: flex;
