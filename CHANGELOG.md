@@ -39,21 +39,22 @@ one of those is listed under **Changed** or **Removed** with the migration.
   `TEST_HUB_*` lines anyone can edit. A flag beats the environment, the
   environment beats `./.env`, and `./.env` beats this file, so nothing that
   works today changes. See [the settings file](docs/deployment.md#the-settings-file).
-- **Database and Publishing tokens cards on the Settings page**, from a new
-  read-only [`GET /api/v1/server`](docs/api.md#get-apiv1server). The Database
-  card shows which engine a server writes to for everyone, and where it lives —
-  file or URL, never a password — for an administrator; it says how to switch
-  (`test-hub init`, then restart) and why the page itself cannot: a control that
-  repoints the database can send every result somewhere else. The Publishing
-  tokens card says whether publishing needs a token, and how to set one up —
-  create it, put its hash in the settings file, restart, set `TEST_HUB_TOKEN`
-  where tests publish from — with the commands for macOS, Linux and Windows.
-  When a token stops the page from clearing data, the Retention card now says
-  that is the cause — not the database — and gives the `test-hub prune`
-  commands that work instead. For a server with no PostgreSQL yet, the Database
-  card has the one-line `docker run` that starts one on this machine — published
-  on 127.0.0.1 only, with a named volume — and the `init` answers that go with
-  it.
+- **A Help page in the dashboard** (`#/help`, in the sidebar and the header
+  menu), with a topic list and a link per topic (`#/help/tokens`): the database
+  and switching it; a PostgreSQL in Docker, one line, published on 127.0.0.1
+  only with a named volume; publishing tokens step by step, with the commands
+  for macOS, Linux and Windows; retention from Settings, the terminal, a
+  schedule and the API; and troubleshooting for the messages people meet.
+  Numbered steps, a Copy button on every command, and a line in each topic
+  saying which of it applies to this server.
+- **Settings holds the settings**: the retention policy and the clear-old-data
+  form, then a read-only summary of how the server is set up — which database
+  (and, for an administrator, where it lives), whether publishing needs a token —
+  each linking to the Help topic that changes it. It is drawn from a new
+  read-only [`GET /api/v1/server`](docs/api.md#get-apiv1server); nothing on the
+  page changes the database, because a control that repoints it can send every
+  result somewhere else. When a token stops the page from clearing data, it says
+  that is the cause — not the database — and what to run instead.
 - **1h, 6h and 24h windows, and a custom range, on every portfolio page.** The
   Window control on the overview, analytics, suites, metrics and evidence pages
   offers 1h · 6h · 24h · 7d · 30d · 90d, and a small calendar button at its end
@@ -188,7 +189,7 @@ one of those is listed under **Changed** or **Removed** with the migration.
   hold. See [ADR-0002](docs/adr/0002-data-retention.md).
 - `ArtifactStore.collect_unreferenced()`, which frees a content-addressed blob only
   once no row anywhere still names its digest.
-- **Retention from the dashboard.** The gear menu's *Retention and data…* opens a
+- **Retention from the dashboard.** The gear menu's *Settings…* opens a
   Settings page that shows the configured policy and clears old data by a cutoff in
   hours, days, weeks, months or years. It previews exactly what would be deleted —
   runs, tests, attempts, events and artifact bytes, broken down by project — before

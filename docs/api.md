@@ -1070,7 +1070,8 @@ start — run `test-hub prune --vacuum` on the host.
 
 ## `GET /api/v1/server`
 
-What this server runs on — the Settings page's Database card is drawn from it.
+What this server runs on — the Settings page's summary of the server, and the Help
+page's "on this server" lines, are drawn from it.
 **Read scope.**
 
 ```shell

@@ -19,11 +19,13 @@
  * of a form. That is not politeness — the endpoints are behind a separate token
  * (ADR-0002 D8), and a form that 403s on submit is worse than no form.
  *
- * Above all that sits the Database card: which database this server writes to,
- * and how to change it. It is read-only, and there is no endpoint that would
- * make it otherwise — the choice is made where the server runs, by `test-hub
- * init` or TEST_HUB_DATABASE_URL, because a control that repoints the database
- * is a control that can send every result somewhere else.
+ * Below retention sits a read-only summary of how this server is set up — its
+ * database, whether publishing needs a token — each row linking to the Help
+ * page section that changes it. How-to lives on the Help page
+ * (75-view-help.js), not here: this page holds settings, and instructions
+ * would crowd out the one control on it that matters. Nothing here changes the
+ * database, and no endpoint would: a control that repoints the database is a
+ * control that can send every result somewhere else.
  */
 (function (window, document) {
   'use strict';
@@ -44,48 +46,12 @@
     { value: 'y', label: 'years' }
   ];
 
-  /* Where `test-hub init` keeps its settings (test_hub.config.default_config_file)
-   * and how each platform's shell keeps a variable for every new terminal. */
-  var TOKEN_OS = {
-    macos: {
-      file: '~/Library/Application Support/test-hub/config.env',
-      save: "echo 'export TEST_HUB_TOKEN=ths_…' >> ~/.zshrc\nsource ~/.zshrc"
-    },
-    linux: {
-      file: '~/.config/test-hub/config.env',
-      save: "echo 'export TEST_HUB_TOKEN=ths_…' >> ~/.bashrc\nsource ~/.bashrc"
-    },
-    windows: {
-      file: '%APPDATA%\\test-hub\\config.env',
-      save: 'setx TEST_HUB_TOKEN "ths_…"        # every new terminal\n' +
-        '$env:TEST_HUB_TOKEN = "ths_…"   # this one'
-    }
-  };
-
-  /* A PostgreSQL to try Test Hub against, on this machine. The port is bound to
-   * 127.0.0.1 because the image makes POSTGRES_USER a superuser, and a password
-   * printed on this page must not be reachable from the network; the named
-   * volume keeps the results when the container is removed and run again. */
-  var DOCKER_POSTGRES = 'docker run -d --name test-hub-postgres ' +
-    '-e POSTGRES_USER=test_hub -e POSTGRES_PASSWORD=test_hub -e POSTGRES_DB=test_hub ' +
-    '-p 127.0.0.1:5432:5432 -v test-hub-postgres:/var/lib/postgresql/data postgres:17-alpine';
-
-  /* The reader's own platform, to open the token steps on. A guess from the
-   * user agent, so it only chooses which tab is open first. */
-  function guessOs() {
-    var agent = (window.navigator && window.navigator.userAgent) || '';
-    if (/Windows/i.test(agent)) { return 'windows'; }
-    if (/Mac OS|Macintosh|iPhone|iPad/i.test(agent)) { return 'macos'; }
-    return 'linux';
-  }
-
   function create(ctx) {
     var provider = ctx.provider;
     var root = el('div', {});
     var body = el('div', { className: 'stack' });
     var settings = null;
     var server = null;
-    var tokenOs = guessOs();
     var preview = null;
     var busy = false;
     var previewSlot = el('div', {});
@@ -104,10 +70,11 @@
         el('h1', { text: 'Settings' }),
         el('p', {
           className: 'page-head__sub',
-          text: 'Where results are stored, who may publish them, and how long they are kept.'
+          text: 'Retention, and how this server is set up.'
         })
       ]),
       el('div', { className: 'page-head__actions' }, [
+        ui.link('#/help', 'Help', 'btn btn--sm'),
         ui.link('#/overview', 'Back to overview', 'btn btn--sm')
       ])
     ]));
@@ -123,6 +90,8 @@
       util.clear(previewSlot);
       var predicted = previewCard();
       if (predicted) { previewSlot.appendChild(predicted); }
+      // Empty, it would still take a gap in the stack of cards.
+      previewSlot.hidden = !predicted;
       if (previewButton) {
         previewButton.disabled = busy || form.amount === '' || Number(form.amount) <= 0;
         previewButton.textContent = busy ? 'Checking…' : 'Preview';
@@ -225,168 +194,53 @@
       return el('span', { className: 'mono', text: text });
     }
 
-    /* Where results are stored. The kind of database is shown to everyone; where
-     * it lives only to administrators, because a host name, a database user and
-     * a home directory are a small map of the infrastructure — the server sends
-     * null for those fields to anyone else. */
-    function databaseCard() {
+    /* A small link to the Help section that explains or changes a setting. */
+    function helpLink(section, text) {
+      return ui.link('#/help/' + section, text, 'inlinehelp');
+    }
+
+    /* How this server is set up, at a glance: read-only, each row linking to the
+     * Help section that changes it. The kind of database is shown to everyone;
+     * where it lives only to administrators — the server sends null for those
+     * fields to anyone else, because a host name, a database user and a home
+     * directory are a small map of the infrastructure. */
+    function serverCard() {
       var db = server.database || {};
-      var rows = [
-        ['Engine', db.server || db.label || db.backend || 'unknown'],
-        ['Location', db.location ? mono(db.location)
-          : el('span', { className: 'muted' }, [code('test-hub db check'), ' on the host prints it'])],
-        server.artifacts_dir ? ['Artifacts', mono(server.artifacts_dir)] : null,
-        server.settings_file ? ['Saved settings', mono(server.settings_file)] : null
-      ];
+      var engine = db.server || db.label || db.backend || 'unknown';
       return ui.card({
-        title: 'Database',
-        hint: 'Set on the server, not from here',
-        body: [
-          ui.kv(rows),
-          el('div', { className: 'stack--sm' }, [
-            el('p', { className: 'muted' }, [
-              'To switch, run ', code('test-hub init'), ' on the host — or set ',
-              code('TEST_HUB_DATABASE_URL'), ' — then restart ', code('test-hub serve'),
-              '. The new database starts empty: nothing is copied across.'
-            ]),
-            el('p', {
-              className: 'muted',
-              text: 'There is no switch on this page, on purpose: a control that repoints ' +
-                'the database is one that can send every result somewhere else.'
-            }),
-            dockerHint(db.backend)
-          ])
-        ]
-      });
-    }
-
-    /* A long command that wraps only where a person would break it: after a
-     * space or a "/". Browsers also break after a hyphen, and "test-hub-" over
-     * "postgres" reads as two words to anyone retyping it. Each piece is an
-     * unbreakable span, joined by <wbr> — which copies as nothing, so the
-     * clipboard gets the command exactly. */
-    function commandBlock(text) {
-      var block = el('pre', { className: 'pre pre--wrap pre--command' });
-      var pieces = text.match(/[^ /]*[ /]|[^ /]+$/g) || [text];
-      for (var i = 0; i < pieces.length; i++) {
-        if (i) { block.appendChild(document.createElement('wbr')); }
-        block.appendChild(el('span', { text: pieces[i] }));
-      }
-      return block;
-    }
-
-    /* Where a PostgreSQL server comes from when there is none yet: Docker, on
-     * this machine. Open on a SQLite server, where it is the next step; folded
-     * on a PostgreSQL one, where it is only a reminder. Native <details>, so
-     * the browser keeps the open state and the page keeps none. */
-    function dockerHint(backend) {
-      return el('details', { className: 'disclosure', attrs: { open: backend !== 'postgresql' } }, [
-        el('summary', { className: 'disclosure__summary' }, [
-          el('span', { className: 'disclosure__chevron' }, ui.icon('chevron', 16)),
-          el('span', { text: 'No PostgreSQL server yet? Run one in Docker' })
-        ]),
-        el('div', { className: 'disclosure__body' }, [
-          commandBlock(DOCKER_POSTGRES),
-          el('p', {}, [
-            'It is ready when ', code('docker exec test-hub-postgres pg_isready -U test_hub'),
-            ' says “accepting connections”. Then run ', code('test-hub init'),
-            ', choose PostgreSQL, press Enter for the host, port, database and user, type the ',
-            'password ', code('test_hub'), ', and restart ', code('test-hub serve'), '.'
-          ]),
-          el('p', { className: 'muted' }, [
-            'For trying it on this machine: the port is published on 127.0.0.1 only, and the ',
-            'named volume keeps the results if the container is removed. After a reboot, ',
-            code('docker start test-hub-postgres'), '. Anywhere else, choose a real password.'
-          ])
+        title: 'This server',
+        hint: 'Set where the server runs, not from here',
+        body: ui.kv([
+          ['Database', [
+            el('div', {}, [engine, helpLink('database', 'How to switch')]),
+            db.location ? el('div', { className: 'mono kv__detail', text: db.location }) : null
+          ]],
+          ['Publishing', [
+            server.auth_enabled ? 'Needs a token' : 'Open — no token is set',
+            helpLink('tokens', server.auth_enabled ? 'About tokens' : 'Set up a token')
+          ]],
+          server.settings_file ? ['Settings file', mono(server.settings_file)] : null,
+          server.artifacts_dir ? ['Artifacts', mono(server.artifacts_dir)] : null
         ])
-      ]);
-    }
-
-    /* How a CI token is set up. Instructions, not a control: creating one is a
-     * step on the server (only its hash is stored there) and the token itself
-     * belongs to whoever publishes — neither passes through this page. The
-     * steps that differ by platform sit behind a switch, starting on the
-     * reader's own; its choice survives the page re-rendering for the form. */
-    function tokensCard() {
-      var os = TOKEN_OS[tokenOs] ? tokenOs : 'linux';
-      var file = el('span', { className: 'mono' });
-      var save = el('pre', { className: 'pre pre--wrap' });
-      var pick = ui.segmented({
-        label: 'Your system',
-        bare: true,
-        options: [
-          { value: 'macos', label: 'macOS' },
-          { value: 'linux', label: 'Linux' },
-          { value: 'windows', label: 'Windows' }
-        ],
-        value: os,
-        onChange: function (value) { show(value); }
-      });
-
-      function show(value) {
-        tokenOs = value;
-        file.textContent = TOKEN_OS[value].file;
-        save.textContent = TOKEN_OS[value].save;
-        pick.sync(value);
-      }
-      show(os);
-
-      return ui.card({
-        title: 'Publishing tokens',
-        hint: 'Set on the server, not from here',
-        body: [
-          ui.kv([
-            ['Authentication', server.auth_enabled
-              ? 'on — publishing needs a token'
-              : 'off — anything that can reach this server can publish']
-          ]),
-          el('ol', { className: 'howto' }, [
-            el('li', {}, [
-              'On the server, run ', code('test-hub init'), ' and answer yes to ',
-              '“Create a token for CI”: it prints the token once and saves only its hash. ',
-              'Or run ', code('test-hub token create'), ' and add the hash to the settings ',
-              'file yourself, single quotes included: ',
-              code("TEST_HUB_API_TOKEN_HASHES='pbkdf2_sha256$…'"), '.'
-            ]),
-            el('li', {}, ['Restart ', code('test-hub serve'), ': it reads the settings file when it starts.']),
-            el('li', {}, [
-              'Where tests publish from, set ', code('TEST_HUB_TOKEN'),
-              ' to the token — the ', code('ths_…'), ' value, never the hash.'
-            ])
-          ]),
-          el('div', { className: 'stack--sm' }, [
-            el('div', { className: 'stack--sm howto__os' }, [
-              pick.el,
-              ui.kv([['Settings file', file]]),
-              save
-            ]),
-            el('p', { className: 'muted' }, [
-              'To rotate a token, do the same again and replace the old line rather than ',
-              'adding a second. While a token is set, this page can still be read, but ',
-              'clearing old data moves to ', code('test-hub prune'), ' on the host.'
-            ])
-          ])
-        ]
       });
     }
 
     function policyCard() {
       var rows = [
-        ['Configured default', settings.retention_days
+        ['Default cutoff', settings.retention_days
           ? settings.retention_days + ' days'
-          : 'none — this server deletes nothing on its own'],
+          : 'none — nothing is deleted on its own'],
         ['Runs kept per project', String(settings.min_runs)],
         ['New artifacts protected for', settings.grace_hours + ' hours']
       ];
       return ui.card({
-        title: 'Policy',
-        hint: 'Set on the server, not from here',
+        title: 'Retention policy',
+        hint: 'Set in the settings file',
         body: [
           ui.kv(rows),
           el('p', { className: 'muted' }, [
-            'Nothing is deleted automatically. Retention runs when somebody runs it — ',
-            'here, or with ', code('test-hub prune'), ' on the host. The default cutoff is ',
-            code('TEST_HUB_RETENTION_DAYS'), ', set in the settings file like any other setting.'
+            'Old runs go when someone clears them — below, or with ', code('test-hub prune'),
+            ' on the host.', helpLink('retention', 'How retention works')
           ])
         ]
       });
@@ -545,34 +399,25 @@
       });
     }
 
-    /* Why this page cannot clear data, and what can. Deleting needs the admin
-     * scope (ADR-0002 D8), and this page never sends a token — so the cause is
-     * named exactly: a token being set, or a server other machines can reach.
-     * Never the database: retention is the same on SQLite and PostgreSQL. */
+    /* Why this page cannot clear data, in a sentence, and where to go. Deleting
+     * needs the admin scope (ADR-0002 D8) and this page never sends a token, so
+     * the cause is named exactly: a publishing token, or a server other
+     * machines can reach. Never the database — retention is the same on both. */
     function unavailableCard() {
       var tokens = !!(server && server.auth_enabled);
       return ui.card({
-        title: 'Retention',
-        hint: 'Clearing old data',
+        title: 'Clear old data',
         body: el('div', { className: 'stack--sm' }, [
           el('p', {}, tokens
-            ? ['A publishing token is set, so authentication is on — and deleting then needs ',
-               'an administrator token, which this page has no way to send. It is the token, ',
-               'not the database: retention works the same on SQLite and PostgreSQL.']
-            : ['This server can be reached from other machines, so deleting needs an ',
-               'administrator token — which this page has no way to send.']),
-          el('p', {}, ['On the host, ', code('test-hub prune'), ' does the same — preview first:']),
-          el('pre', {
-            className: 'pre pre--wrap',
-            text: 'test-hub prune --older-than 90d --dry-run\ntest-hub prune --older-than 90d'
-          }),
-          el('p', { className: 'muted' }, tokens
-            ? ['To clear data from this page again, remove the token: run ',
-               code('test-hub init'), ' and answer no to keeping it, then restart ',
-               code('test-hub serve'), '. Scripts can prune over the API with an administrator ',
-               'token (', code('test-hub token create --admin'), ').']
-            : ['Scripts can prune over the API with an administrator token (',
-               code('test-hub token create --admin'), ').'])
+            ? ['This page cannot delete data while a publishing token is set: deleting then ',
+               'needs an administrator token, which the page has no way to send. It is the ',
+               'token, not the database.']
+            : ['This page cannot delete data: other machines can reach this server, so ',
+               'deleting needs an administrator token.']),
+          el('p', { className: 'muted' }, [
+            'On the host, ', code('test-hub prune --older-than 90d'), ' does the same.',
+            helpLink('retention', 'More on retention')
+          ])
         ])
       });
     }
@@ -586,18 +431,19 @@
       if (settings.lastResult) {
         body.appendChild(resultCard(settings.lastResult));
       }
-      if (server) {
-        body.appendChild(databaseCard());
-        body.appendChild(tokensCard());
+      if (settings.min_runs !== undefined) {
+        body.appendChild(policyCard());
       }
-      if (!settings.admin) {
+      if (settings.admin) {
+        body.appendChild(formCard());
+        body.appendChild(previewSlot);
+        refreshPreview();
+      } else {
         body.appendChild(unavailableCard());
-        return;
       }
-      body.appendChild(policyCard());
-      body.appendChild(formCard());
-      body.appendChild(previewSlot);
-      refreshPreview();
+      if (server) {
+        body.appendChild(serverCard());
+      }
     }
 
     function fail(error) {

@@ -29,7 +29,8 @@
     runs: function () { return TestHub.views.runs; },
     run: function () { return TestHub.views.run; },
     test: function () { return TestHub.views.test; },
-    settings: function () { return TestHub.views.settings; }
+    settings: function () { return TestHub.views.settings; },
+    help: function () { return TestHub.views.help; }
   };
 
   var STATUS_TEXT = {

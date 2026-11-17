@@ -1,11 +1,12 @@
 """``GET /api/v1/server`` — what this server runs on, read-only.
 
-The Settings page draws its Database card from this. There is deliberately no
-endpoint that changes the answer: which database a Test Hub writes to is decided
-where the server runs — ``test-hub init``, or ``TEST_HUB_DATABASE_URL`` — and
-takes effect on a restart. A control that repoints the database is a control that
-can send every result somewhere else, and on a server with a ``PGPASSWORD`` in its
-environment, the password with them.
+The Settings page draws its server summary from this, and the Help page its "on
+this server" lines. There is deliberately no endpoint that changes the answer:
+which database a Test Hub writes to is decided where the server runs —
+``test-hub init``, or ``TEST_HUB_DATABASE_URL`` — and takes effect on a restart.
+A control that repoints the database is a control that can send every result
+somewhere else, and on a server with a ``PGPASSWORD`` in its environment, the
+password with them.
 """
 
 from __future__ import annotations

@@ -320,7 +320,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 code, pre, .mono { font-family: var(--font-mono); }
 /* A command inside a sentence: set apart, and a step smaller, because mono type
    beside sans reads a size larger than it is. */
-p code, .kv code, .howto code {
+p code, .kv code, .helpsteps__body code, .callout code {
   padding: 1px 5px;
   border-radius: var(--r-control);
   background: var(--surface-inset);
@@ -328,6 +328,10 @@ p code, .kv code, .howto code {
   font-size: var(--fs-xs);
 }
 .kv .mono { font-size: var(--fs-xs); }
+/* A setting's detail on a second line, and a quiet link to the Help section
+   that explains or changes it. */
+.kv__detail { margin-top: 2px; color: var(--text-muted); }
+.inlinehelp { margin-left: var(--sp-2); font-size: var(--fs-xs); white-space: nowrap; }
 
 .sr-only {
   position: absolute !important;
@@ -836,21 +840,6 @@ table.sr-only,
   font-size: var(--fs-xs);
   line-height: 1.6;
 }
-/* Numbered steps to follow, at the size of the text around them. */
-.howto {
-  display: grid;
-  gap: var(--sp-2);
-  margin: var(--sp-3) 0;
-  padding-left: var(--sp-5);
-  color: var(--text);
-  font-size: var(--fs-sm);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-/* The platform switch under them: as wide as its buttons, and the list beside
-   it without the definition list's default margins. */
-.howto__os > .segmented { justify-self: start; }
-.howto__os > .kv { margin: 0; }
 @keyframes menu-in {
   from { opacity: 0; transform: translateY(-4px); }
   to { opacity: 1; transform: translateY(0); }
@@ -2570,6 +2559,180 @@ th[aria-sort] .table__sort { color: var(--text); }
 /* Responsive — a real small-screen layout, not a squashed desktop          */
 /* ====================================================================== */
 
+/* ----------------------------------------------------------------- help */
+
+/* Topics on the left, the page on the right. The topic list stays in view
+   while the page scrolls under it; under 860px it is a row of links above. */
+.help {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: var(--sp-5);
+  align-items: start;
+}
+.helpnav { position: sticky; top: 80px; }
+.helpnav__list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.helpnav__link {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 7px var(--sp-3);
+  border-radius: var(--r-md);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  text-decoration: none;
+}
+.helpnav__link:hover { background: var(--surface-3); color: var(--text); }
+.helpnav__link[aria-current="true"] {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.helpnav__link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.helpcontent { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); min-width: 0; }
+/* Under the sticky header when a topic link scrolls a section into view. */
+.helpsection { scroll-margin-top: 80px; }
+/* minmax(0, 1fr), or one long path makes the column — and every line in it —
+   as wide as the path. */
+.helpsection__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); overflow-wrap: anywhere; }
+.helplead { color: var(--text); font-size: var(--fs-md); line-height: 1.65; max-width: 76ch; overflow-wrap: anywhere; }
+.helpnote { color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.6; max-width: 80ch; }
+.helpsub { margin: var(--sp-2) 0 0; color: var(--text); font-size: var(--fs-md); font-weight: 650; }
+
+/* "On this server: …" — which of the instructions around it apply here. */
+.helpnow { display: flex; align-items: flex-start; gap: var(--sp-2); color: var(--text-muted); font-size: var(--fs-sm); line-height: 1.6; overflow-wrap: anywhere; }
+.helpnow > span:last-child { min-width: 0; }
+.helpnow[hidden] { display: none; }
+.helpnow__dot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--accent); }
+
+/* Numbered steps, joined by a line from one number to the next. */
+.helpsteps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--sp-4); counter-reset: helpstep; }
+.helpsteps__item { position: relative; min-width: 0; padding-left: 40px; counter-increment: helpstep; }
+.helpsteps__item::before {
+  content: counter(helpstep);
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--accent-border);
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.helpsteps__item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 32px;
+  bottom: calc(6px - var(--sp-4));
+  left: 13px;
+  width: 1px;
+  background: var(--border-strong);
+}
+.helpsteps__title { color: var(--text); font-size: var(--fs-sm); font-weight: 600; line-height: 26px; }
+.helpsteps__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-2);
+  min-width: 0;
+  margin-top: var(--sp-1);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
+/* A command with a Copy button in its corner, and room kept for it. */
+.codeblock { position: relative; min-width: 0; }
+.codeblock__pre { margin: 0; padding-right: 92px; }
+.codeblock__copy {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+}
+.codeblock__copy:hover { border-color: var(--border-strong); color: var(--text); }
+.codeblock__copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+.callout {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+.callout__icon { display: inline-flex; flex: none; margin-top: 3px; color: var(--text-subtle); }
+.callout__body { display: grid; gap: var(--sp-2); min-width: 0; }
+.callout--info { border-color: var(--accent-border); background: var(--accent-soft); }
+.callout--info .callout__icon { color: var(--accent-ink); }
+.callout--warn { border-color: var(--status-skipped-soft); background: var(--status-skipped-soft); }
+.callout--warn .callout__icon { color: var(--status-skipped-fg); }
+
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--r-control);
+  background: var(--surface);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+}
+
+.helpplatform { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); }
+.helpplatform__label {
+  color: var(--text-subtle);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.helppair { display: grid; gap: var(--sp-2); }
+
+/* Messages people meet, each with what fixes it. */
+.helpfaq { display: grid; gap: var(--sp-3); }
+.helpfaq__item { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-md); }
+.helpfaq__q {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-inset);
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  overflow-wrap: anywhere;
+}
+.helpfaq__q svg { flex: none; margin-top: 2px; color: var(--status-failed-fg); }
+.helpfaq__a {
+  display: grid;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  color: var(--text-muted);
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+}
+
 @media (max-width: 1080px) {
   .grid--sidebar, .grid--3 { grid-template-columns: minmax(0, 1fr); }
   .sbars { --sbars-label: 180px; }
@@ -2752,4 +2915,28 @@ th[aria-sort] .table__sort { color: var(--text); }
 @media print {
   .topbar, .sidebar, .filters, .pager { display: none; }
   .card { box-shadow: none; }
+}
+
+/* The help page on narrow screens: topics become a row of links above it, and
+   a command's Copy button keeps only its icon. */
+@media (max-width: 860px) {
+  .help { grid-template-columns: minmax(0, 1fr); gap: var(--sp-3); }
+  .helpnav { position: static; }
+  .helpnav__list { display: flex; gap: var(--sp-1); overflow-x: auto; padding-bottom: 2px; }
+  .helpnav__link { white-space: nowrap; }
+}
+
+@media (max-width: 640px) {
+  .helpsteps__item { padding-left: 34px; }
+  /* The button keeps its icon and its spoken label; the visible word goes. */
+  .codeblock__pre { padding-right: 46px; }
+  .codeblock__copy { padding: 4px 6px; }
+  .codeblock__copy span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }

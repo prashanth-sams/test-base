@@ -141,6 +141,9 @@
       if (head === 'settings') {
         return { name: 'settings', params: {}, query: parsed.query };
       }
+      if (head === 'help') {
+        return { name: 'help', params: { section: segments[1] || null }, query: parsed.query };
+      }
       return { name: 'overview', params: {}, query: parsed.query };
     }
 

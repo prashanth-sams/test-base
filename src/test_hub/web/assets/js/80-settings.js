@@ -11,8 +11,8 @@
  * **The display preference is not in here.** The dark-mode switch lives at the
  * foot of the navigation rail (`ui.themeSwitch`), where it is one click rather
  * than two and visible without opening anything. What is left in this menu is
- * the doorway to retention and the About block — the things you go looking for
- * rather than flip in passing.
+ * the doorway to Settings (retention, and how this server is set up), Help, and
+ * the About block — the things you go looking for rather than flip in passing.
  */
 (function (window, document) {
   'use strict';
@@ -68,19 +68,22 @@
      * dropdown is no place to put "delete 4,000 rows" one stray click from
      * anything else. This is the doorway; the preview and the confirmation are
      * on the page. */
-    var dataItems = [
-      el('a', {
+    function item(href, icon, label) {
+      return el('a', {
         className: 'menu__item',
-        attrs: { role: 'menuitem', href: '#/settings' },
+        attrs: { role: 'menuitem', href: href },
         on: { click: function () { control.close(); } }
       }, [
-        ui.icon('gear', 17),
-        el('span', { className: 'menu__item-label', text: 'Retention and data\u2026' })
-      ])
-    ];
+        ui.icon(icon, 17),
+        el('span', { className: 'menu__item-label', text: label })
+      ]);
+    }
 
     util.appendChild(control.panel, [
-      ui.menuSection('Data', dataItems),
+      ui.menuSection('Test Hub', [
+        item('#/settings', 'gear', 'Settings\u2026'),
+        item('#/help', 'help', 'Help')
+      ]),
       about
     ]);
     fillAbout();

@@ -284,9 +284,9 @@ $ docker exec test-hub-postgres pg_isready -U test_hub     # "accepting connecti
 The port is published on `127.0.0.1` only: the image makes `POSTGRES_USER` a
 superuser, and `-p 5432:5432` would offer it, with that password, to the whole
 network. The named volume keeps the results if the container is removed;
-`docker start test-hub-postgres` brings it back after a reboot. The Settings
-page shows the same command. Anywhere but your own machine, choose a real
-password.
+`docker start test-hub-postgres` brings it back after a reboot. The dashboard's
+Help page has the same command, with a Copy button. Anywhere but your own
+machine, choose a real password.
 
 Then:
 
@@ -538,7 +538,7 @@ The reasoning is in [ADR-0002](adr/0002-data-retention.md).
 
 ### From the dashboard
 
-The gear in the header → **Retention and data…** opens `#/settings`, which shows
+The gear in the header → **Settings…** opens `#/settings`, which shows
 the configured policy, lets you pick a cutoff in hours, days, weeks, months or
 years, and — this is the part that matters — **previews exactly what would be
 deleted before anything is**. Changing any field throws the preview away, so the
@@ -565,9 +565,10 @@ A publisher token cannot prune, and gets a 403 if it tries. **A public bind with
 `--insecure-no-auth` is not admin either**: open writes are a choice you made
 knowingly; open deletes are a second choice, and it has to be made separately.
 
-The same page has a **Publishing tokens** card with these steps — create a token,
-put its hash in the settings file, restart, set `TEST_HUB_TOKEN` where tests
-publish from — and the commands for macOS, Linux and Windows.
+The dashboard's **Help** page (`#/help/tokens`, also in the sidebar) has these
+steps — create a token, put its hash in the settings file, restart, set
+`TEST_HUB_TOKEN` where tests publish from — with the commands for macOS, Linux and
+Windows and a Copy button on each.
 
 `VACUUM` is not exposed over HTTP — it rewrites the whole database behind an
 exclusive lock. Use the CLI for that.

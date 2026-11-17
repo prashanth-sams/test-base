@@ -623,46 +623,87 @@ def test_the_view_never_calls_fetch_itself() -> None:
         assert call in source
 
 
-def test_the_database_card_explains_and_never_switches() -> None:
-    """Which database a server writes to is decided where it runs. The card says
-    how — and holds no control, because a control that repoints the database can
-    send every result somewhere else."""
-    source = settings_view_source()
-    card = source[source.index("function databaseCard") : source.index("function policyCard")]
-    assert "test-hub init" in card
-    assert "TEST_HUB_DATABASE_URL" in card
+def help_view_source() -> str:
+    return (WEB / "assets" / "js" / "75-view-help.js").read_text(encoding="utf-8")
+
+
+def test_settings_holds_settings_and_help_holds_the_how_to() -> None:
+    """Settings is retention and a read-only summary of the server; the steps —
+    switching databases, Docker, tokens — are on the Help page."""
+    settings = settings_view_source()
+    for how_to in (
+        "docker run",
+        "test-hub token create",
+        "TEST_HUB_API_TOKEN_HASHES",
+        "pg_isready",
+    ):
+        assert how_to not in settings, how_to
+    summary = settings[
+        settings.index("function serverCard") : settings.index("function policyCard")
+    ]
     for control in ("el('button'", "el('input'", "el('select'", "provider."):
-        assert control not in card, control
-    provider = (WEB / "assets" / "js" / "12-live-provider.js").read_text(encoding="utf-8")
-    assert re.search(r"self\.getServer = function \(\) \{\s*return request\('server'\);", provider)
+        assert control not in summary, control
+    help_source = help_view_source()
+    for how_to in (
+        "docker run",
+        "test-hub token create",
+        "TEST_HUB_API_TOKEN_HASHES",
+        "pg_isready",
+    ):
+        assert how_to in help_source, how_to
 
 
-def test_the_tokens_card_gives_the_steps_and_holds_no_secret() -> None:
-    """Creating a token happens on the server and the token goes to whoever
-    publishes: the card says how, for each platform, and takes nothing in."""
-    source = settings_view_source()
-    card = source[source.index("function tokensCard") : source.index("function policyCard")]
+def test_every_help_link_on_settings_lands_on_a_help_section() -> None:
+    sections = set(re.findall(r"\{ id: '([a-z]+)', title:", help_view_source()))
+    assert sections == {"database", "postgres", "tokens", "retention", "troubleshooting"}
+    linked = set(re.findall(r"helpLink\('([a-z]+)'", settings_view_source()))
+    assert linked, "Settings points at Help"
+    assert linked <= sections, linked - sections
+
+
+def test_the_help_page_is_a_route_and_in_the_nav() -> None:
+    store = (WEB / "assets" / "js" / "30-store.js").read_text(encoding="utf-8")
+    assert "head === 'help'" in store
+    assert "section: segments[1] || null" in store, "#/help/<section> opens at that section"
+    assert "help: function () { return TestHub.views.help; }" in app_source()
+    assert "TestHub.views.help = { create: create };" in help_view_source()
+    index = (WEB / "index.html").read_text(encoding="utf-8")
+    assert 'data-route="help"' in index
+    menu = (WEB / "assets" / "js" / "80-settings.js").read_text(encoding="utf-8")
+    assert "item('#/help'" in menu and "item('#/settings'" in menu
+
+
+def test_the_help_page_never_calls_fetch_and_copies_without_it() -> None:
+    source = help_view_source()
+    assert "fetch(" not in source and "XMLHttpRequest" not in source
+    assert "provider.getServer" in source
+    # The Clipboard API where allowed; a textarea and execCommand where not.
+    assert "navigator.clipboard" in source and "execCommand('copy')" in source
+    assert "selectContents(pre)" in source, "a refused copy leaves the text selected"
+
+
+def test_the_token_steps_cover_every_platform_and_hold_no_secret() -> None:
+    source = help_view_source()
+    steps = source[source.index("function tokenSteps") : source.index("function retentionBody")]
     for step in (
         "test-hub init",
         "test-hub token create",
         "TEST_HUB_API_TOKEN_HASHES",
-        "TEST_HUB_TOKEN",
+        "test-hub publish",
     ):
-        assert step in card, step
+        assert step in steps, step
     for platform in ("macos", "linux", "windows"):
-        assert f"value: '{platform}'" in card
-    for control in ("el('input'", "provider."):
-        assert control not in card, control
+        assert re.search(rf"{platform}: \{{\s*file: '", source), platform
+    assert "el('input'" not in source, "the page takes nothing in"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="moves the home directory through HOME")
-def test_the_settings_file_paths_on_the_page_are_the_ones_init_uses(
+def test_the_settings_file_paths_on_the_help_page_are_the_ones_init_uses(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     from test_hub.config import default_config_file
 
-    source = settings_view_source()
-    paths = dict(re.findall(r"(macos|linux|windows): \{\s*file: '([^']+)'", source))
+    paths = dict(re.findall(r"(macos|linux|windows): \{\s*file: '([^']+)'", help_view_source()))
     monkeypatch.delenv("TEST_HUB_CONFIG", raising=False)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setenv("HOME", "/home/you")
@@ -679,7 +720,8 @@ def test_the_retention_card_names_the_real_cause() -> None:
     card = source[source.index("function unavailableCard") : source.index("function render")]
     assert "server.auth_enabled" in card
     assert "not the database" in card
-    assert "test-hub prune --older-than 90d --dry-run" in card
+    assert "test-hub prune --older-than 90d" in card
+    assert "helpLink('retention'" in card
     result = source[source.index("function resultCard") : source.index("function unavailableCard")]
     assert "autovacuum" in result, "after a prune, PostgreSQL is not told about SQLite pages"
 
@@ -696,10 +738,10 @@ def test_typing_in_the_retention_form_does_not_rebuild_the_page() -> None:
 
 
 def test_the_docker_suggestion_keeps_its_database_off_the_network() -> None:
-    """The Database card offers a one-line PostgreSQL in Docker. The image makes
-    POSTGRES_USER a superuser, and the password is printed on the page — so the
-    port is published on 127.0.0.1 only, never on every interface."""
-    source = settings_view_source()
+    """Help offers a one-line PostgreSQL in Docker. The image makes POSTGRES_USER
+    a superuser, and the password is printed on the page — so the port is
+    published on 127.0.0.1 only, never on every interface."""
+    source = help_view_source()
     command = re.search(r"var DOCKER_POSTGRES = ((?:'[^']*'\s*\+?\s*)+);", source)
     assert command, "the command is one constant"
     text = "".join(re.findall(r"'([^']*)'", command.group(1)))
@@ -707,9 +749,9 @@ def test_the_docker_suggestion_keeps_its_database_off_the_network() -> None:
     assert "-p 127.0.0.1:5432:5432" in text
     assert " -p 5432:5432" not in text
     assert "-v test-hub-postgres:/var/lib/postgresql/data" in text, "results outlive the container"
-    card = source[source.index("function dockerHint") : source.index("function tokensCard")]
-    assert "pg_isready" in card
-    assert "commandBlock(DOCKER_POSTGRES)" in card
+    section = source[source.index("function postgresBody") : source.index("function tokensBody")]
+    assert "pg_isready" in section
+    assert "codeBlock(DOCKER_POSTGRES)" in section
     assert "createElement('wbr')" in source, "wraps without breaking inside a name"
 
 

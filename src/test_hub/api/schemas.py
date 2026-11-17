@@ -229,7 +229,7 @@ class ServerDatabase(_Response):
 
 
 class ServerInfoResponse(_Response):
-    """``GET /api/v1/server`` — what this server runs on, for the Settings page.
+    """``GET /api/v1/server`` — what this server runs on, for Settings and Help.
 
     Which kind of database is no secret; where it lives is. A host name, a
     database user and a home directory in a path are a small map of the
