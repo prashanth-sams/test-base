@@ -36,6 +36,7 @@ from test_hub.domain.models import (
     Artifact,
     ArtifactKind,
     FailureDetail,
+    FailureGroupSummary,
     ImportResult,
     RunContext,
     ShardRef,
@@ -449,6 +450,44 @@ class TestHubClient:
     def get_run(self, run_id: uuid.UUID) -> dict[str, Any]:
         return self._request("GET", f"/api/v1/runs/{run_id}")  # type: ignore[no-any-return]
 
+    # ----------------------------------------------------------- failures
+
+    def list_failures(self, **params: Any) -> dict[str, Any]:
+        """``GET /failures``: ``project``, ``since``/``until``, ``triage``, ``q``, ``sort``.
+
+        ``triage`` takes a status or a list of them, and ``regressed`` for
+        groups marked fixed that have failed again. A dictionary, like every
+        read here: a field a newer server adds must not break this client.
+        """
+        query = _query(params)
+        return self._request(  # type: ignore[no-any-return]
+            "GET", f"/api/v1/failures{'?' + query if query else ''}"
+        )
+
+    def get_failure(self, fingerprint: str, **params: Any) -> dict[str, Any]:
+        """``GET /failures/{fingerprint}``, narrowed by the same filters as the list."""
+        query = _query(params)
+        return self._request(  # type: ignore[no-any-return]
+            "GET", f"/api/v1/failures/{fingerprint}{'?' + query if query else ''}"
+        )
+
+    def triage_failure(self, fingerprint: str, **changes: Any) -> FailureGroupSummary:
+        """``PATCH /failures/{fingerprint}``: ``status``, ``owner``, ``issue_url``, ``note``.
+
+        Only the keyword arguments given are sent, so ``triage_failure(fp,
+        status="fixed")`` leaves the owner and the note as they were;
+        ``note=None`` clears the note.
+        """
+        unknown = set(changes) - {"status", "owner", "issue_url", "note"}
+        if unknown:
+            raise TypeError(f"triage_failure() got unexpected fields: {', '.join(sorted(unknown))}")
+        body = {
+            key: str(value) if key == "status" and value is not None else value
+            for key, value in changes.items()
+        }
+        payload = self._request("PATCH", f"/api/v1/failures/{fingerprint}", json=body)
+        return FailureGroupSummary.model_validate(payload)
+
     def _next_sequence(self, run_id: uuid.UUID) -> int:
         """Client-side sequence allocation for a run this client opened."""
         current = self._sequences.get(run_id, 1)
@@ -486,6 +525,22 @@ def _backoff(attempt: int, response: httpx.Response | None = None) -> float:
             if seconds is not None:
                 return min(30.0, seconds)
     return min(8.0, 0.5 * (2.0**attempt))
+
+
+def _query(params: dict[str, Any]) -> str:
+    """A GET's parameters: aware datetimes as ISO 8601, lists repeated, ``None`` left out."""
+    values: list[tuple[str, Any]] = []
+    for key, value in params.items():
+        for item in value if isinstance(value, (list, tuple)) else [value]:
+            if item is None:
+                continue
+            if isinstance(item, datetime):
+                if item.utcoffset() is None:
+                    raise ValueError(f"{key} needs a timezone; the API will not guess one")
+                item = item.isoformat()
+            values.append((key, str(item)))
+    # Encoded, not joined: an offset's `+` is a space in a query string.
+    return urlencode(values)
 
 
 def _shard(shard: ShardRef | str) -> ShardRef:

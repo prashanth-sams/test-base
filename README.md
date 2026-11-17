@@ -44,6 +44,7 @@ checks it answers, creates the tables and remembers the choice for every command
 - **One time window, every page.** 1 hour to 90 days, or any range on a calendar — kept in the URL, so a link shares it.
 - **Flakiness you can see.** A retry is a new attempt, never an overwrite; flaky tests are caught within a run and across runs.
 - **Every run compared.** Against the previous comparable run: newly failing, newly passing, still failing.
+- **Failures, grouped and triaged.** One row per distinct failure across tests and runs, with an owner, an issue link and a verdict that outlives the runs — and *Regressed* when a fixed one comes back.
 - **Stable test identity.** A test keeps its history when it is reordered, moved or run on another machine.
 - **Safe to retry.** Repost an event, a batch or a whole report — nothing duplicates, no count moves.
 - **Secure by default.** Loopback-only bind, hashed tokens, hardened XML parsing, a strict CSP.
@@ -81,6 +82,13 @@ until you flip the switch in its rail.
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/analytics-dark.png">
   <img alt="Analytics" src="docs/images/analytics-light.png" width="100%">
+</picture>
+
+**Failures** — every distinct way the tests failed, grouped across tests and runs: how often, where, since when, and what the team decided about it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/failures-dark.png">
+  <img alt="Failures: failure groups with their triage, counts, and first and last seen" src="docs/images/failures-light.png" width="100%">
 </picture>
 
 **Run detail** — context, outcome, the comparison with the previous run, the suite tree and every test.

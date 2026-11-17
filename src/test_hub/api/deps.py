@@ -97,6 +97,23 @@ def require_read(
     require_write(request, authorization, x_api_key)
 
 
+def require_triage(
+    request: Request,
+    authorization: Annotated[str | None, Header()] = None,
+    x_api_key: Annotated[str | None, Header()] = None,
+) -> None:
+    """Guard triage: a write, unless the operator opened it to every reader.
+
+    Triage annotates failures and never changes a result, which is why an
+    operator may choose ``TEST_HUB_OPEN_TRIAGE=true`` — the people triaging
+    are the team reading the dashboard, not the CI that holds the token.
+    Without that choice it is guarded like every other write.
+    """
+    if get_context(request).settings.open_triage:
+        return
+    require_write(request, authorization, x_api_key)
+
+
 def is_admin(
     request: Request,
     authorization: str | None = None,

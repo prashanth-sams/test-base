@@ -264,6 +264,11 @@ class Settings(BaseSettings):
         default=False, description="Require a bearer token on writes (and on reads if configured)."
     )
     require_auth_for_reads: bool = False
+    open_triage: bool = Field(
+        default=False,
+        description="Let anyone who can read also triage failure groups. Off by default: "
+        "triage is a write, and once auth is on writes need a token.",
+    )
     api_tokens: CsvList = Field(
         default_factory=list,
         description="Bearer tokens in plaintext. Prefer api_token_hashes or the token store; "

@@ -442,6 +442,40 @@
       return post('retention/prune', body);
     };
 
+    /* Failure groups. The store sends the window as since/until and the
+     * portfolio facets as everywhere else, so a group's counts come from the
+     * runs every other page is counting. */
+    function failureParams(filters) {
+      var clean = provider.cleanFilters(filters);
+      var params = facetParams(clean);
+      if (clean.since) { params.since = clean.since; }
+      if (clean.until) { params.until = clean.until; }
+      return params;
+    }
+
+    self.listFailures = function (filters, options) {
+      var params = failureParams(filters);
+      var opts = options || {};
+      if (opts.triage) { params.triage = opts.triage; }
+      if (opts.q) { params.q = opts.q; }
+      if (opts.sort) { params.sort = opts.sort; }
+      params.limit = Math.max(1, Number(opts.limit) || 50);
+      params.offset = Math.max(0, Number(opts.offset) || 0);
+      return request('failures', params);
+    };
+
+    self.getFailure = function (fingerprint, filters) {
+      return request('failures/' + encodeURIComponent(fingerprint), failureParams(filters));
+    };
+
+    self.triageFailure = function (fingerprint, changes) {
+      return request('failures/' + encodeURIComponent(fingerprint), null, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(changes || {})
+      });
+    };
+
     self.getFacets = function () {
       var projectsPromise = request('projects').then(function (payload) {
         return (payload.projects || []).map(function (project) { return project.key; });

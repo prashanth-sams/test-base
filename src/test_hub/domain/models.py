@@ -38,11 +38,18 @@ from pydantic import (
     model_validator,
 )
 
+from test_hub.domain.failures import TriageStatus
 from test_hub.domain.status import RunStatus, TestStatus
 from test_hub.version import SCHEMA_VERSION
 
 __all__ = [
     "Artifact",
+    "FailureGroupDetail",
+    "FailureGroupList",
+    "FailureGroupSummary",
+    "FailureGroupTest",
+    "FailureOccurrence",
+    "FailureTriage",
     "ImportResult",
     "ImportedFile",
     "OverviewSnapshot",
@@ -50,6 +57,7 @@ __all__ = [
     "Project",
     "RunCounts",
     "RunDetail",
+    "RunFailureGroup",
     "RunSummary",
     "ShardProgress",
     "ShardRef",
@@ -382,6 +390,10 @@ class TestAttempt(_Base):
     worker: ShortText | None = Field(default=None, description="xdist worker / shard, if any.")
     artifact_ids: list[uuid.UUID] = Field(default_factory=list, max_length=256)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    failure_group: ShortText | None = Field(
+        default=None,
+        description="Fingerprint of the failure group this attempt's failure belongs to.",
+    )
 
     @model_validator(mode="after")
     def _consistent_timing(self) -> TestAttempt:
@@ -645,6 +657,40 @@ class RunComparison(_Base):
     removed: list[uuid.UUID] = Field(default_factory=list)
 
 
+class FailureTriage(_Base):
+    """A person's verdict on a failure group. Never changes a result."""
+
+    status: TriageStatus = TriageStatus.UNTRIAGED
+    owner: ShortText | None = None
+    issue_url: Annotated[str, Field(max_length=2048)] | None = None
+    note: LongText | None = None
+    triaged_at: AwareDatetime | None = None
+    resolved_at: AwareDatetime | None = Field(
+        default=None, description="When it was marked fixed; a failure after this is a regression."
+    )
+
+
+class RunFailureGroup(_Base):
+    """One failure group as it appears in one run: what broke, and whether it is news."""
+
+    fingerprint: ShortText
+    title: ShortText
+    exception_type: ShortText | None = None
+    location: ShortText | None = Field(
+        default=None,
+        description="Where it failed — a frame, or the test — when the message names nothing that "
+        "tells it apart: such failures are grouped by place, not across tests.",
+    )
+    triage: FailureTriage = Field(default_factory=FailureTriage)
+    first_seen_at: AwareDatetime | None = None
+    new: bool = Field(default=False, description="This run is the first one it was seen in.")
+    regressed: bool = Field(
+        default=False, description="Marked fixed before this run started, and failing again."
+    )
+    occurrences: int = 0
+    test_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
 class RunDetail(_VersionedBase):
     """A run with everything the run page needs, in one payload."""
 
@@ -653,6 +699,83 @@ class RunDetail(_VersionedBase):
     tests: list[TestCase] = Field(default_factory=list)
     artifacts: list[Artifact] = Field(default_factory=list)
     comparison: RunComparison | None = None
+    failure_groups: list[RunFailureGroup] = Field(
+        default_factory=list, description="This run's failures, grouped, most widespread first."
+    )
+
+
+class FailureGroupSummary(_Base):
+    """A failure group, with what it did inside the window that was asked about."""
+
+    fingerprint: ShortText
+    project_key: Slug
+    title: ShortText
+    exception_type: ShortText | None = None
+    signature: ShortText
+    location: ShortText | None = Field(
+        default=None,
+        description="Where it failed — a frame, or the test — when the message names nothing that "
+        "tells it apart: such failures are grouped by place, not across tests.",
+    )
+    triage: FailureTriage = Field(default_factory=FailureTriage)
+    regressed: bool = Field(
+        default=False, description="Marked fixed, and seen again in a run that started later."
+    )
+    first_seen_at: AwareDatetime | None = Field(
+        default=None, description="Ever — not just inside the window."
+    )
+    first_seen_run_id: uuid.UUID | None = None
+    last_seen_at: AwareDatetime | None = None
+    occurrences: int = Field(default=0, description="Failing attempts inside the window.")
+    tests: int = Field(default=0, description="Distinct tests that failed this way.")
+    runs: int = Field(default=0, description="Distinct runs it happened in.")
+
+
+class FailureGroupList(_Base):
+    """One page of failure groups."""
+
+    groups: list[FailureGroupSummary] = Field(default_factory=list)
+    total: int = 0
+    limit: int = 50
+    offset: int = 0
+
+
+class FailureGroupTest(_Base):
+    """A test that has failed this way, and how often."""
+
+    test_id: uuid.UUID
+    name: ShortText
+    suite_path: ShortText | None = None
+    occurrences: int = 0
+    last_seen_at: AwareDatetime | None = None
+    last_run_id: uuid.UUID | None = None
+
+
+class FailureOccurrence(_Base):
+    """One failing attempt that belongs to the group."""
+
+    run_id: uuid.UUID
+    run_name: ShortText | None = None
+    project_key: Slug
+    branch: ShortText | None = None
+    environment: Slug | None = None
+    started_at: AwareDatetime | None = None
+    test_id: uuid.UUID
+    test_name: ShortText
+    attempt_number: int = 1
+    status: TestStatus
+    message: LongText | None = None
+
+
+class FailureGroupDetail(_VersionedBase):
+    """A failure group in full: its triage, its latest failure, where it struck."""
+
+    group: FailureGroupSummary
+    latest: FailureDetail | None = Field(
+        default=None, description="The newest occurrence's failure, message and stack trace."
+    )
+    tests: list[FailureGroupTest] = Field(default_factory=list)
+    occurrences: list[FailureOccurrence] = Field(default_factory=list)
 
 
 class TestHistoryPoint(_Base):

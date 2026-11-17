@@ -414,7 +414,12 @@
         hint: util.formatNumber(failed.length) + ' ' + util.pluralize(failed.length, 'failure') +
           ' across ' + (details.length === 1 ? 'the newest finished run'
             : 'the ' + util.formatNumber(details.length) + ' newest finished runs'),
-        body: el('div', { className: 'taxonomy' }, rows)
+        body: el('div', { className: 'stack--sm' }, [
+          el('div', { className: 'taxonomy' }, rows),
+          el('p', { className: 'subtle' }, [
+            ui.link(util.buildHash(['failures'], {}), 'Every failure over time, and its triage')
+          ])
+        ])
       });
     }
 

@@ -14,6 +14,9 @@
  *   getRun(runId)          -> Promise<RunDetail>
  *   getTest(testId)        -> Promise<TestDetail>
  *   getFacets()            -> Promise<{teams: [], components: [], ...}>
+ *   listFailures(filters, options)        -> Promise<FailureGroupList>
+ *   getFailure(fingerprint, filters)      -> Promise<FailureGroupDetail>
+ *   triageFailure(fingerprint, changes)   -> Promise<FailureGroupSummary>
  *   subscribe(handler)     -> unsubscribe function
  *   capabilities           -> {live, artifacts, paging}
  *   status                 -> 'connecting'|'live'|'reconnecting'|'offline'

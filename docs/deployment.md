@@ -240,7 +240,7 @@ $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-hub test-hub db check
   database  postgresql+psycopg://test_hub@postgres:5432/test_hub
   server    PostgreSQL 17.11
-  schema    0004_run_shards (up to date)
+  schema    0005_failure_groups (up to date)
   ready
 ```
 
@@ -321,7 +321,7 @@ $ test-hub init
   server    PostgreSQL 17.11
   schema    empty
   Create Test Hub's tables now? [Y/n]:
-  schema    empty → 0004_run_shards
+  schema    empty → 0005_failure_groups
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you
 
@@ -785,7 +785,7 @@ Check what a database is stamped with — SQLite or PostgreSQL alike:
 $ test-hub db check
   database  sqlite+pysqlite:////var/lib/test-hub/test-hub.db
   server    SQLite 3.46.1
-  schema    0004_run_shards (up to date)
+  schema    0005_failure_groups (up to date)
   ready
 ```
 
@@ -836,6 +836,7 @@ Everything is `TEST_HUB_` + the setting name, from a CLI flag, the environment, 
 | `TEST_HUB_ADMIN_TOKENS` | — | Plaintext admin tokens. Use the hashes instead. |
 | `TEST_HUB_AUTH_ENABLED` | auto | Turns itself on when any token is configured. |
 | `TEST_HUB_REQUIRE_AUTH_FOR_READS` | `false` | Reads are open by default even with auth on. |
+| `TEST_HUB_OPEN_TRIAGE` | `false` | Let anyone who can read record triage on a failure group, without a token. Triage never changes a result; every other write stays guarded. |
 | `TEST_HUB_INSECURE_NO_AUTH` | `false` | Explicit opt-in to an unauthenticated non-loopback bind. |
 | `TEST_HUB_CORS_ALLOW_ORIGINS` | — | Empty means no CORS headers at all. |
 | `TEST_HUB_TRUSTED_HOSTS` | — | Adds Starlette's `TrustedHostMiddleware`. |

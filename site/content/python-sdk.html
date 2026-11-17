@@ -205,6 +205,31 @@ client.workspace_id()                # fetched once from /healthz, then cached</
 <p>These return plain dictionaries rather than models: they are for scripts and
 assertions, and pinning them to a model would break every time a field was added.</p>
 
+<h3 id="failure-groups">Failure groups and triage</h3>
+
+<div class="codeblock" data-lang="python">
+<pre><code>page = client.list_failures(project="payments-api", triage=["untriaged", "regressed"])
+for group in page["groups"]:
+    print(group["occurrences"], group["title"], group["triage"]["status"])
+
+client.get_failure(fingerprint)      # one group: latest failure, tests, occurrences
+
+client.triage_failure(               # a write: needs a token, unless triage is open
+    fingerprint,
+    status="known",
+    owner="payments",
+    issue_url="https://tracker.example/browse/PAY-412",
+)</code></pre>
+</div>
+
+<p><code>list_failures</code> takes the run list's filters — <code>project</code>,
+<code>branch</code>, <code>since</code> and <code>until</code> as aware datetimes — plus
+<code>triage</code>, <code>q</code> and <code>sort</code>. <code>triage_failure</code> sends
+only the fields it is given, so <code>triage_failure(fp, status="fixed")</code> leaves the
+owner and note alone and <code>note=None</code> clears the note; it returns the updated
+group as a model, like the other writes. See <a href="rest-api.html#failures">the REST
+API</a> for the fields.</p>
+
 <h2 id="errors">Errors</h2>
 
 <p>Everything raises <code>TestHubClientError</code>, carrying the server's structured

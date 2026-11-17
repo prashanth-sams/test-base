@@ -21,6 +21,29 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Added
 
+- **Failure groups and triage: what broke, once per distinct failure.** Every
+  failed or errored attempt is reduced to a signature — its exception type and
+  the first line of its message, with timestamps, ids, durations and other
+  values that change every run scrubbed out — and failures in one project with
+  the same signature are one group, across tests and runs. A message that says
+  only *that* a check failed (`expected: <true> but was: <false>`,
+  `expect(received).toBe(expected)`) is told apart by where it failed instead,
+  so every `assertTrue` in a project is not one failure. A new **Failures** page
+  lists the groups in the window with how often, in how many tests and runs,
+  first and last seen, filters by triage and searches by message, owner or
+  issue; a group's page shows its newest failure in full, the tests it hit and
+  where it struck. Triage — *untriaged*, *investigating*, *known*, *fixed*,
+  *ignored*, an owner, an issue link, a note — is kept with the group for good,
+  even after retention deletes its runs, so the next run that fails the same way
+  arrives already explained, and one marked *fixed* that fails again is flagged
+  **Regressed**. The run page gains **Failures in this run**, marking what is
+  new in it; a test's failing attempts link to their group; Analytics links
+  "Why runs fail" to the page. Triage never changes a result. API:
+  [`GET /api/v1/failures`](docs/api.md#get-apiv1failures), `GET` and `PATCH
+  /api/v1/failures/{fingerprint}`; SDK: `list_failures`, `get_failure`,
+  `triage_failure`. Triage is a write unless `TEST_HUB_OPEN_TRIAGE=true` opens
+  it to every reader. Migration `0005_failure_groups` groups the failures
+  already stored. The rules are in [metrics](docs/metrics.md#failure-groups).
 - **Several report files into one run, all or nothing.** `test-hub publish` and
   `test-hub ingest` take any number of files — `build/test-results/test/*.xml`
   — and `POST /api/v1/imports` takes `file` more than once. Every file is

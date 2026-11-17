@@ -320,6 +320,7 @@ class AttemptRow(Base):
         ),
         Index("ix_attempts_run_id_test_id", "run_id", "test_id"),
         Index("ix_attempts_test_id", "test_id"),
+        Index("ix_attempts_failure_group", "failure_group"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), primary_key=True)
@@ -340,6 +341,48 @@ class AttemptRow(Base):
     skip_reason: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
     worker: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
     meta: Mapped[dict[str, Any]] = mapped_column(sa.JSON, nullable=False, default=dict)
+    # The fingerprint of the failure group this attempt's failure belongs to,
+    # set by the fold for failed and errored attempts — see
+    # test_hub.domain.failures. NULL for everything else.
+    failure_group: Mapped[str | None] = mapped_column(String(16))
+
+
+class FailureGroupRow(Base):
+    """A failure group: one row per distinct failure per project, kept for good.
+
+    The fold creates it the first time an attempt fails this way. Everything
+    else on it is a person's: the triage. Its counts are not stored — they are
+    read from ``attempts`` for whatever window is asked about — so they can
+    never drift from the results, and a row outlives the runs retention deletes:
+    a failure marked fixed in March that comes back in June is still a
+    regression, though March is long gone.
+    """
+
+    __tablename__ = "failure_groups"
+    __table_args__ = (
+        Index("ix_failure_groups_workspace_id_project_key", "workspace_id", "project_key"),
+        Index("ix_failure_groups_status", "status"),
+    )
+
+    fingerprint: Mapped[str] = mapped_column(String(16), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
+    project_key: Mapped[str] = mapped_column(String(SLUG_MAX), nullable=False)
+    exception_type: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
+    title: Mapped[str] = mapped_column(String(SHORT_TEXT_MAX), nullable=False)
+    signature: Mapped[str] = mapped_column(String(SHORT_TEXT_MAX), nullable=False)
+    #: Set when the message alone names nothing, and the place it failed is
+    #: part of the signature: ``domain.failures.FailureSignature.location``.
+    location: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
+    first_seen_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    first_seen_run_id: Mapped[uuid.UUID | None] = mapped_column(sa.Uuid())
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="untriaged")
+    owner: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
+    issue_url: Mapped[str | None] = mapped_column(String(2048))
+    note: Mapped[str | None] = mapped_column(Text)
+    triaged_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    resolved_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
 
 
 # -------------------------------------------------------------------- events

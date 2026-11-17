@@ -25,6 +25,11 @@ awkward to set an <code>Authorization</code> header on a generic HTTP step.</p>
 team may look, only CI may write". Set
 <code>TEST_HUB_REQUIRE_AUTH_FOR_READS=true</code> to close them too.</p>
 
+<p>Triage — <code>PATCH /api/v1/failures/{fingerprint}</code> — is a write too. It never
+changes a result, so a team whose dashboard readers do the triaging may set
+<code>TEST_HUB_OPEN_TRIAGE=true</code>, which opens that one endpoint to everyone who can
+read, and nothing else.</p>
+
 <h2 id="errors">Errors</h2>
 
 <p>Every failing endpoint returns the same shape, so a client needs exactly one error
@@ -364,6 +369,13 @@ and branch, which is the narrowest slice that makes the comparison honest.</p>
 is <code>null</code> when there is no comparable predecessor. Pass
 <code>?compare=false</code> to skip the work.</p>
 
+<p><code>failure_groups</code> lists the run's failures once per distinct failure, widest
+first — <code>fingerprint</code>, <code>title</code>, <code>location</code>,
+<code>triage</code>, <code>new</code> (this run is the first it was ever seen in),
+<code>regressed</code>, <code>occurrences</code> and <code>test_ids</code> — and every
+failed or errored attempt carries its group's fingerprint as
+<code>failure_group</code>.</p>
+
 <h2 id="test-detail">GET /api/v1/tests/{test_id}</h2>
 
 <p>One stable test identity across runs: its latest result with all attempts, its history,
@@ -373,6 +385,72 @@ is <code>null</code> when there is no comparable predecessor. Pass
 <p>The id is the stable identity from
 <a href="canonical-schema.html">the canonical schema</a> — the same value in every run
 that executed the test, which is what makes history and flakiness possible at all.</p>
+
+<h2 id="failures">GET /api/v1/failures</h2>
+
+<p>The distinct ways the tests failed, grouped by what they failed with — see
+<a href="metrics.html#failure-groups">Metrics</a> for what counts as the same failure.
+Takes every <a href="#filters">filter</a> the run list takes, <code>since</code> and
+<code>until</code> included, plus <code>triage</code> (<code>untriaged</code>,
+<code>investigating</code>, <code>known</code>, <code>fixed</code>, <code>ignored</code>,
+or <code>regressed</code>; repeat or comma-separate), <code>q</code> (titles, signatures,
+owners, issue links) and <code>sort</code> (<code>recent</code> or
+<code>occurrences</code>).</p>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ curl -s "$HUB/api/v1/failures?project=payments-api&amp;sort=occurrences&amp;limit=1"
+{
+  "groups": [
+    {
+      "fingerprint": "4e532a97a798b53c",
+      "project_key": "payments-api",
+      "title": "TimeoutError: issuer did not respond within 3000ms",
+      "exception_type": "TimeoutError",
+      "signature": "TimeoutError: issuer did not respond within &lt;n&gt;ms",
+      "location": null,
+      "triage": {"status": "untriaged", "owner": null, "issue_url": null, "note": null,
+                 "triaged_at": null, "resolved_at": null},
+      "regressed": false,
+      "first_seen_at": "2026-11-10T10:43:26.843287Z",
+      "first_seen_run_id": "90c94b27-38ac-40c5-b55c-3cee7e3cbb67",
+      "last_seen_at": "2026-11-17T14:12:44.658989Z",
+      "occurrences": 3,
+      "tests": 3,
+      "runs": 3
+    }
+  ],
+  "total": 5,
+  "limit": 1,
+  "offset": 0
+}</code></pre>
+</div>
+
+<p>The counts and <code>last_seen_at</code> are read from the runs the filters select;
+<code>first_seen_at</code> is ever. <code>location</code> is set when the message names
+nothing that tells the failure apart — <code>expected: &lt;true&gt; but was:
+&lt;false&gt;</code> — and the group is told apart by where it failed instead.</p>
+
+<p><code>GET /api/v1/failures/{fingerprint}</code> is one group, narrowed by the same
+filters: <code>group</code>, <code>latest</code> (the newest failure in full),
+<code>tests</code> and the newest <code>occurrences</code>. A group whose runs retention
+deleted is still found, with its triage and zero occurrences.</p>
+
+<h3 id="failures-triage">PATCH /api/v1/failures/{fingerprint}</h3>
+
+<p>Record triage. Only the fields sent change; <code>null</code> or <code>""</code> clears
+<code>owner</code>, <code>issue_url</code> and <code>note</code>. <code>status</code> can
+only be set — <code>untriaged</code> takes a verdict back — and <code>fixed</code> starts
+the clock after which a failure is a regression. <code>issue_url</code> must be
+<code>http://</code> or <code>https://</code>.</p>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ curl -s -X PATCH "$HUB/api/v1/failures/4e532a97a798b53c" \
+    -H "Authorization: Bearer $TEST_HUB_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"status": "known", "owner": "payments", "issue_url": "https://tracker.example/browse/PAY-412"}'</code></pre>
+</div>
+
+<p>The answer is the group as listed. Triage never changes a result: an ignored failure
+still fails its run.</p>
 
 <h2 id="projects">GET /api/v1/projects</h2>
 

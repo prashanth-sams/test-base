@@ -1334,6 +1334,29 @@ table.sr-only,
 .taxonomy__count { color: var(--status-failed-fg); font-weight: 650; }
 .taxonomy .meter { width: 100%; height: 5px; }
 
+.taxonomy__where { font-size: var(--fs-xs); }
+
+/* Failures: the bar above the list, and the triage form on a group's page. */
+.failures__bar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+.failures__bar > .field--grow { flex: 1 1 220px; }
+/* Seven triage filters do not fit a phone in one line: they wrap, whole. */
+.failures__bar > .field { max-width: 100%; }
+.failures__bar .segmented { flex-wrap: wrap; }
+.failures__bar .segmented button { white-space: nowrap; }
+@media (max-width: 640px) {
+  .failures__bar > .field { flex: 1 1 100%; }
+}
+/* min-width: 0 lets the ellipsis work when a phone lays the row out as a card. */
+.failures__cell { max-width: 520px; min-width: 0; }
+.failures__triage { max-width: 200px; min-width: 0; }
+.triage { display: grid; gap: var(--sp-3); }
+.triage__note { min-height: 88px; resize: vertical; font: inherit; }
+.triage__actions { display: flex; align-items: center; gap: var(--sp-3); flex-wrap: wrap; }
+.triage__status, .triage__meta { margin: 0; font-size: var(--fs-sm); }
+
 /* The outcome counters under the donut. Every status is drawn, including the
  * zeroes: "0 failed" is the reassurance people came for. */
 .statstrip {

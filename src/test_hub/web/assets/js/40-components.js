@@ -83,6 +83,9 @@
     'camera': { box: '128 -64 1792 1792', d: 'M1024 672q119 0 203.5 84.5t84.5 203.5-84.5 203.5-203.5 84.5-203.5-84.5-84.5-203.5 84.5-203.5 203.5-84.5zm704-416q106 0 181 75t75 181v896q0 106-75 181t-181 75h-1408q-106 0-181-75t-75-181v-896q0-106 75-181t181-75h224l51-136q19-49 69.5-84.5t103.5-35.5h512q53 0 103.5 35.5t69.5 84.5l51 136h224zm-704 1152q185 0 316.5-131.5t131.5-316.5-131.5-316.5-316.5-131.5-316.5 131.5-131.5 316.5 131.5 316.5 316.5 131.5z' },
     'exchange': { box: '0 64 1792 1792', d: 'M1792 1184v192q0 13-9.5 22.5t-22.5 9.5h-1376v192q0 13-9.5 22.5t-22.5 9.5q-12 0-24-10l-319-320q-9-9-9-22 0-14 9-23l320-320q9-9 23-9 13 0 22.5 9.5t9.5 22.5v192h1376q13 0 22.5 9.5t9.5 22.5zm0-544q0 14-9 23l-320 320q-9 9-23 9-13 0-22.5-9.5t-9.5-22.5v-192h-1376q-13 0-22.5-9.5t-9.5-22.5v-192q0-13 9.5-22.5t22.5-9.5h1376v-192q0-14 9-23t23-9q12 0 24 10l319 319q9 9 9 23z' },
     'shield': { box: '0 0 1792 1792', d: 'M1344 960v-640h-448v1137q119-63 213-137 235-184 235-360zm192-768v768q0 86-33.5 170.5t-83 150-118 127.5-126.5 103-121 77.5-89.5 49.5-42.5 20q-12 6-26 6t-26-6q-16-7-42.5-20t-89.5-49.5-121-77.5-126.5-103-118-127.5-83-150-33.5-170.5v-768q0-26 19-45t45-19h1152q26 0 45 19t19 45z' },
+    // Drawn for Test Hub rather than taken from Font Awesome: a solid beetle on
+    // the same 1792-unit square, for Failures.
+    'bug': { box: '0 0 1792 1792', d: 'M864 656A336 440 0 0 0 864 1536ZM928 656A336 440 0 0 1 928 1536ZM736 500A160 160 0 1 0 1056 500A160 160 0 1 0 736 500ZM641 841L341 681L299 759L599 919ZM1193 919L1493 759L1451 681L1151 841ZM560 1052L240 1052L240 1140L560 1140ZM1232 1140L1552 1140L1552 1052L1232 1052ZM598 1292L298 1462L342 1538L642 1368ZM1150 1368L1450 1538L1494 1462L1194 1292ZM845 360L705 188L655 228L795 400ZM997 400L1137 228L1087 188L947 360Z' },
     'question-circle': { box: '-128 0 1792 1792', d: 'M1024 1376v-192q0-14-9-23t-23-9h-192q-14 0-23 9t-9 23v192q0 14 9 23t23 9h192q14 0 23-9t9-23zm256-672q0-88-55.5-163t-138.5-116-170-41q-243 0-371 213-15 24 8 42l132 100q7 6 19 6 16 0 25-12 53-68 86-92 34-24 86-24 48 0 85.5 26t37.5 59q0 38-20 61t-68 45q-63 28-115.5 86.5t-52.5 125.5v36q0 14 9 23t23 9h192q14 0 23-9t9-23q0-19 21.5-49.5t54.5-49.5q32-18 49-28.5t46-35 44.5-48 28-60.5 12.5-81zm384 192q0 209-103 385.5t-279.5 279.5-385.5 103-385.5-103-279.5-279.5-103-385.5 103-385.5 279.5-279.5 385.5-103 385.5 103 279.5 279.5 103 385.5z' }
   };
 
@@ -143,6 +146,27 @@
       text: opts.label || util.statusLabel(value),
       attrs: opts.title ? { title: opts.title } : null
     });
+  }
+
+  /* How a failure group's triage reads, in the status colours the rest of the
+   * dashboard already uses: green for fixed, red for a regression, amber for a
+   * known issue. A regression outranks the stored status — "fixed" over a
+   * failure that is happening again would be the one wrong thing to show. */
+  var TRIAGE_PILLS = {
+    untriaged: { status: 'queued', label: 'Untriaged' },
+    investigating: { status: 'running', label: 'Investigating' },
+    known: { status: 'skipped', label: 'Known issue' },
+    fixed: { status: 'passed', label: 'Fixed' },
+    ignored: { status: 'cancelled', label: 'Ignored' }
+  };
+
+  function triagePill(group) {
+    if (group && group.regressed) {
+      return statusPill('failed', { label: 'Regressed', title: 'Marked fixed, and failing again since' });
+    }
+    var triage = (group && group.triage) || {};
+    var spec = TRIAGE_PILLS[triage.status] || TRIAGE_PILLS.untriaged;
+    return statusPill(spec.status, { label: spec.label });
   }
 
   function liveBadge(text) {
@@ -2016,6 +2040,7 @@
     menuSection: menuSection,
     themeSwitch: themeSwitch,
     statusPill: statusPill,
+    triagePill: triagePill,
     liveBadge: liveBadge,
     tag: tag,
     tagList: tagList,

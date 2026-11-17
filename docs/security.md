@@ -129,6 +129,24 @@ Rotation is additive: `TEST_HUB_API_TOKEN_HASHES` is a list, so add the new hash
 roll the publishers, then remove the old one. No downtime, no window where both
 are invalid.
 
+### Triage is a write, unless you open it
+
+Recording triage on a failure group — `PATCH /api/v1/failures/{fingerprint}` —
+is guarded like every other write. The dashboard sends no token, so on a server
+with tokens configured its triage form says why it cannot save instead of
+failing silently. The people triaging, though, are usually the team reading the
+dashboard, not the CI job that holds the token, and triage never changes a
+result: an `ignored` failure still fails its run. `TEST_HUB_OPEN_TRIAGE=true`
+opens that one endpoint to everyone who can read, and nothing else — imports,
+events, finishing a run and retention stay exactly as guarded as before.
+
+What opening it costs: anyone who can reach the dashboard can mark any failure
+group `ignored` or `fixed`, or point its issue link somewhere else. They cannot
+hide a failure — counts, statuses and pass rates do not read triage — and an
+issue link is accepted only as `http://` or `https://`, so it can never become a
+`javascript:` URL in somebody else's browser. There is no record of who changed
+a verdict ([there is no audit log](#what-test-hub-does-not-protect-against)).
+
 ## Untrusted test output in a browser
 
 The dashboard's rule, enforced by review: **no `innerHTML` with interpolated

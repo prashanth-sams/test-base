@@ -69,6 +69,11 @@ Three, and the third one matters:
 | write | Imports, run creation, events, artifacts. | `TEST_HUB_API_TOKEN_HASHES` |
 | **admin** | `/retention/*` — the only endpoints that delete anything. | `TEST_HUB_ADMIN_TOKEN_HASHES` |
 
+`PATCH /failures/{fingerprint}` — triage — is a write by default. It annotates a
+failure and never changes a result, so an operator whose dashboard readers are
+the people doing the triage may set `TEST_HUB_OPEN_TRIAGE=true`, which opens that
+one endpoint to everyone who can read and nothing else.
+
 Admin is a separate list, not a flag on a write token, because the write token is
 the one that lives in every repository's CI settings and gets copied between
 projects. A credential that can post a test result must not also be able to delete
@@ -735,7 +740,7 @@ $ curl -s "$HUB/api/v1/runs/$RUN"
 ```
 
 Top-level keys: `schema_version`, `run`, `suites`, `tests`, `artifacts`,
-`comparison`.
+`comparison`, `failure_groups`.
 
 - `run` — the same shape as `POST /runs` returns, plus `warnings`,
   `source_adapter`, `metadata` and `shards` (`null` unless the run was sharded:
@@ -748,8 +753,13 @@ Top-level keys: `schema_version`, `run`, `suites`, `tests`, `artifacts`,
   `status`, `duration_ms`, `flaky`, and `attempts[]`.
 - `attempts[]` — `attempt_number`, `status`, `original_status` (the framework's
   own word, always kept), `started_at`, `finished_at`, `duration_ms`, `failure`,
-  `stdout`, `stderr`, `logs`, `skip_reason`, `worker`, `artifact_ids`,
-  `metadata`.
+  `failure_group` (the fingerprint of a failed or errored attempt's
+  [failure group](#get-apiv1failures), else `null`), `stdout`, `stderr`, `logs`,
+  `skip_reason`, `worker`, `artifact_ids`, `metadata`.
+- `failure_groups[]` — the run's failures, once per distinct failure, widest
+  first: `fingerprint`, `title`, `exception_type`, `location`, `triage`,
+  `first_seen_at`, `new` (this run is the first one it was ever seen in),
+  `regressed`, `occurrences` and `test_ids`.
 
 `?compare=false` skips the comparison, which is the expensive part.
 
@@ -798,6 +808,97 @@ rename of the file it lives in, a reordering of its parameters and a move to a
 different machine — see [Adapters § Identity](adapters.md#identity).
 
 404 when nothing has ever been recorded under that identity.
+
+## `GET /api/v1/failures`
+
+The distinct ways the tests failed, grouped by what they failed with — see
+[Metrics § Failure groups](metrics.md#failure-groups) for what counts as the
+same failure. Takes every [filter](#filters) the run list takes, `since` and
+`until` included, plus:
+
+| Parameter | Meaning |
+|---|---|
+| `triage` | `untriaged`, `investigating`, `known`, `fixed`, `ignored`, or `regressed` (fixed, and failing again). Repeat or comma-separate. |
+| `q` | Search titles, signatures, owners and issue links (case-insensitive). |
+| `sort` | `recent` (last seen first, the default) or `occurrences` (most failures first). |
+| `limit`, `offset` | As everywhere: 1–500, default 50. |
+
+```shell
+$ curl -s "$HUB/api/v1/failures?project=payments-api&sort=occurrences&limit=1"
+{
+  "groups": [
+    {
+      "fingerprint": "4e532a97a798b53c",
+      "project_key": "payments-api",
+      "title": "TimeoutError: issuer did not respond within 3000ms",
+      "exception_type": "TimeoutError",
+      "signature": "TimeoutError: issuer did not respond within <n>ms",
+      "location": null,
+      "triage": {"status": "untriaged", "owner": null, "issue_url": null, "note": null,
+                 "triaged_at": null, "resolved_at": null},
+      "regressed": false,
+      "first_seen_at": "2026-11-10T10:43:26.843287Z",
+      "first_seen_run_id": "90c94b27-38ac-40c5-b55c-3cee7e3cbb67",
+      "last_seen_at": "2026-11-17T14:12:44.658989Z",
+      "occurrences": 3,
+      "tests": 3,
+      "runs": 3
+    }
+  ],
+  "total": 5,
+  "limit": 1,
+  "offset": 0
+}
+```
+
+`occurrences`, `tests`, `runs` and `last_seen_at` are counted inside the filters;
+`first_seen_at` is ever. Only groups that failed inside the filters are listed.
+`location` is set when the message names nothing that tells the failure apart —
+`expected: <true> but was: <false>` — and the group is told apart by where it
+failed instead.
+
+## `GET /api/v1/failures/{fingerprint}`
+
+One group, narrowed by the same filters: `schema_version`, `group` (the shape
+above), `latest` (the newest failure in full: `type`, `message`, `stack_trace`,
+…), `tests[]` (`test_id`, `name`, `suite_path`, `occurrences`, `last_seen_at`,
+`last_run_id`, the most frequent first, up to 50) and `occurrences[]` (`run_id`,
+`run_name`, `project_key`, `branch`, `environment`, `started_at`, `test_id`,
+`test_name`, `attempt_number`, `status`, `message`, the newest first, up to 30).
+
+404 when no group has that fingerprint. A group whose runs retention has deleted
+is still found, with its triage and zero occurrences.
+
+## `PATCH /api/v1/failures/{fingerprint}`
+
+Record triage. Only the fields sent change; `null` or `""` clears `owner`,
+`issue_url` and `note`. `status` can only be set — `untriaged` is how to take a
+verdict back. Guarded as a write unless the server runs with
+`TEST_HUB_OPEN_TRIAGE=true` ([Scopes](#scopes)).
+
+```shell
+$ curl -s -X PATCH "$HUB/api/v1/failures/4e532a97a798b53c" \
+    -H "Authorization: Bearer $TEST_HUB_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"status": "known", "owner": "payments", "issue_url": "https://tracker.example/browse/PAY-412"}'
+```
+
+The answer is the group, as listed. `triage` now reads:
+
+```json
+{"status": "known", "owner": "payments", "issue_url": "https://tracker.example/browse/PAY-412",
+ "note": null, "triaged_at": "2026-11-17T14:17:04.676957Z", "resolved_at": null}
+```
+
+| Field | Rules |
+|---|---|
+| `status` | `untriaged`, `investigating`, `known`, `fixed`, `ignored`. `fixed` sets `resolved_at`, from which a later failure is a regression; any other status clears it. |
+| `owner` | Up to 120 characters. |
+| `issue_url` | `http://` or `https://` only, up to 2048 characters: the dashboard renders it as a link, and a `javascript:` URL must never become one. |
+| `note` | Up to 4000 characters. |
+
+422 for an empty body, an unknown field or status, `status: null` or a non-web
+link; 404 for an unknown fingerprint. Triage never changes a result: an ignored
+failure still fails its run.
 
 ## `GET /api/v1/overview`
 

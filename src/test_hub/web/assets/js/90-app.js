@@ -28,6 +28,8 @@
     coverage: function () { return TestHub.views.coverage; },
     runs: function () { return TestHub.views.runs; },
     run: function () { return TestHub.views.run; },
+    failures: function () { return TestHub.views.failures; },
+    failure: function () { return TestHub.views.failure; },
     test: function () { return TestHub.views.test; },
     settings: function () { return TestHub.views.settings; },
     help: function () { return TestHub.views.help; }
@@ -230,7 +232,7 @@
     function syncNav(state) {
       var name = state.route.name === 'run' || state.route.name === 'test'
         ? 'runs'
-        : state.route.name;
+        : state.route.name === 'failure' ? 'failures' : state.route.name;
       var active = null;
       for (var i = 0; i < navLinks.length; i++) {
         var link = navLinks[i];

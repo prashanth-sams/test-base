@@ -133,6 +133,22 @@ comparison honest: comparing a staging e2e run against a unit run on a feature b
 produce a delta that means nothing. The comparison names newly failing, newly passing, still
 failing, added and removed tests by identity, plus deltas on pass rate, duration and total.</p>
 
+<h2 id="failure-groups">Failure groups, and triage that outlives the runs</h2>
+
+<p>Forty red tests may be one problem or forty. Every failed or errored attempt is reduced to
+a signature — its exception type and the first line of its message, with durations,
+timestamps, ids and ports scrubbed out — and failures in one project with the same signature
+are one group, across tests and runs. A message that only says <em>that</em> a check failed
+is told apart by where it failed, so every <code>assertTrue</code> in a project is not one
+failure.</p>
+
+<p>Each group carries a verdict — <em>untriaged</em>, <em>investigating</em>,
+<em>known</em>, <em>fixed</em>, <em>ignored</em> — with an owner, an issue link and a note,
+kept for good: the next run that fails the same way arrives already explained, and a group
+marked fixed that fails again is flagged <b>Regressed</b>. The counts are read from the runs,
+never stored, and triage never changes a result. <a href="metrics.html#failure-groups">The
+rules.</a></p>
+
 <h2 id="flaky">Flaky detection, two definitions, both written down</h2>
 
 <p>Within a run, a test is flaky when it both failed and succeeded across its attempts in that
@@ -216,7 +232,8 @@ features is a sales document:</p>
   <li>Full multi-tenancy. Every row already carries a <code>workspace_id</code>; there is one
   workspace and no UI to change it.</li>
   <li>Kubernetes manifests, licence enforcement, notifications and issue-tracker
-  integrations.</li>
+  integrations. A failure group links to an issue by URL; nothing is created in, or synced
+  with, a tracker.</li>
 </ul>
 
 <p>Two known limits of the first release are documented rather than hidden: single-process
