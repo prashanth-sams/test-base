@@ -299,7 +299,7 @@ optional metadata that ends up on the run.
 
 | Field | Notes |
 |---|---|
-| `file` | The report. Detected by content, not by extension. |
+| `file` | The report. Detected by content, not by extension. Repeat it to import several files into one run, all or nothing. |
 | `project` | Project key, e.g. `payments-api`. |
 | `team`, `component`, `name` | Free text. |
 | `type` | One of the test types above. Default `other`. |
@@ -309,6 +309,8 @@ optional metadata that ends up on the run.
 | `pipeline_id`, `pipeline_url`, `ci_provider` | Links back to the build. |
 | `tags` | Comma-separated. |
 | `run_id` | Reuse an existing run id instead of creating one. |
+| `run_key` | Name the CI run instead — `$GITHUB_RUN_ID`, say. Every upload with the same key and project lands in the same run. Not with `run_id`. |
+| `shard` | This upload's slice of a sharded run, as `INDEX/TOTAL`, e.g. `2/4`. The run stays running until every shard is in. |
 | `format` | Force an adapter by name; skips detection entirely. |
 | `X-Idempotency-Key` (header) | Makes a retried upload a no-op. |
 
@@ -371,29 +373,86 @@ shows up.
 with one skip give a 50% pass rate rather than 40%. The formulas are in
 [docs/metrics.md](metrics.md).
 
-**Importing two different files into one `run_id` loses results.** Both built-in
-adapters derive each event's id from `(source, run_id, sequence, type)` so that
-re-importing the *same* file is a no-op. Two *different* files both start their
-sequence at 1, so the second file's events collide with the first's and are
-discarded as duplicates wherever the type also matches. Verified: importing a
-5-test report and then a 4-test report into one run id produced a run with 6
-tests and a suite with an empty path, not 9 tests.
+Failure modes: 413 when a file exceeds `TEST_HUB_MAX_REPORT_BYTES` or there are
+more than `TEST_HUB_MAX_IMPORT_FILES` files (1000), 415 when nothing recognises
+a file, 422 when an adapter recognised a file and then could not parse it. With
+several files, the error names the file.
+
+### Several files, one run
+
+Repeat `file` to send several reports in one request. Gradle and Surefire write
+one file per test class, so this is the ordinary case rather than a corner:
 
 ```shell
-$ curl -sX POST … -F file=@simple.xml        -F run_id=$RUN   # 5 tests
-$ curl -sX POST … -F file=@nested-suites.xml -F run_id=$RUN   # 4 tests
-$ curl -s "$HUB/api/v1/runs/$RUN" | jq '.run.counts.total'
-6
+$ curl -s -X POST "$HUB/api/v1/imports" \
+    -F "file=@build/test-results/test/TEST-CartTest.xml" \
+    -F "file=@build/test-results/test/TEST-PaymentTest.xml" \
+    -F "project=checkout-service"
 ```
 
-So: **one report file per run.** To collect parallel shards under one run,
-publish them through `POST /runs/{id}/events`, which allocates sequence numbers
-server-side from the run's high-water mark and is safe from any number of
-concurrent publishers. Both CI guides show that pattern.
+Every file lands in the run, or none does: they are all parsed before anything
+is written, so one unreadable file fails the whole request and retrying it is
+safe. The top-level numbers in the response add the files up; `files` has one
+entry per file, in upload order:
 
-Failure modes: 413 when the file exceeds `TEST_HUB_MAX_REPORT_BYTES`, 415 when
-nothing recognises it, 422 when an adapter recognised it and then could not
-parse it.
+```json
+"files": [
+  {"filename": "TEST-CartTest.xml", "adapter": "junit-xml", "detection_confidence": 0.9,
+   "tests_imported": 3, "events_applied": 8, "events_ignored": 0},
+  {"filename": "TEST-PaymentTest.xml", "adapter": "junit-xml", "detection_confidence": 0.9,
+   "tests_imported": 3, "events_applied": 8, "events_ignored": 0}
+]
+```
+
+Files can also arrive in separate requests with the same `run_id` or `run_key`,
+and they merge the same way:
+
+- **Each upload is its own source.** An event's source names the upload's
+  content digest, so two different files can never be mistaken for each other's
+  duplicates — while the *same* file uploaded again still changes nothing
+  (`events_applied: 0`).
+- **Sequence numbers continue.** A second file's events are numbered after the
+  run's last event, so the run's log only ever climbs.
+- **A rerun is a retry, not an overwrite.** When a later upload reports a test
+  that an earlier upload recorded with a *different* result — a shard that was
+  re-run, a second report from rerunning the failures — it becomes the test's
+  next attempt. The first verdict stays, so a test that failed and then passed
+  is green *and* flaky. The same result reported again lands on the same
+  attempt, which is what keeps a regenerated copy of a report from inventing
+  retries. A later attempt is later by *arrival*: JUnit files carry no
+  per-test timestamps to order them by.
+- **The run spans all of it.** It started when its earliest file says it
+  started and finished when its latest file says it finished.
+
+A matrix of *configurations* — the same tests on three Python versions — is
+three runs, not one: the same test reported three times would read as three
+attempts. Give each configuration its own `run_key`.
+
+### Shards
+
+A CI matrix that splits one suite across parallel jobs is one run in several
+uploads. Give every job the same `run_key` — whatever names the CI run — and
+its own `shard`:
+
+```shell
+$ curl -s -X POST "$HUB/api/v1/imports" -F "file=@results.xml" \
+    -F "project=checkout-service" -F "run_key=$GITHUB_RUN_ID" -F "shard=2/4"
+```
+
+- `run_key` becomes the run id, scoped to the workspace and the project, so
+  every shard arrives at the same run without a job in front of them to
+  generate a UUID and hand it out. Send `run_id` or `run_key`, not both.
+- `shard=INDEX/TOTAL` tells the run how many shards to expect. It stays
+  `running` until every one of them has finished, however their uploads
+  interleave, and the run's `shards` says how far it has got:
+
+```json
+"shards": {"total": 4, "finished": [1, 2, 4], "waiting": [3]}
+```
+
+A shard that never reports — its job was cancelled — keeps the run open, which
+is the truth. Close it anyway with `POST /api/v1/runs/{run_id}/finish` and no
+`shard`.
 
 ## `GET /api/v1/adapters`
 
@@ -463,13 +522,18 @@ $ curl -sX POST http://127.0.0.1:8123/api/v1/runs \
 
 Status **201**. Body fields: `project_key` (required), `run_id`, `name`, `team`,
 `component`, `test_type`, `trigger`, `context`, `tags`, `metadata`,
-`expected_tests`, `started`. Set `started: false` to open the run as `queued`
-rather than `running`.
+`expected_tests`, `started`, `run_key`, `shard`. Set `started: false` to open the
+run as `queued` rather than `running`.
 
 Send your own `run_id` whenever you can generate a UUID: it is what makes this
 call idempotent, and it is what lets every shard of a matrix build agree on
 which run they are writing into without a coordination step. Reposting a known
 `run_id` returns the existing run unchanged.
+
+Or send a `run_key` — `$GITHUB_RUN_ID`, say — and let the server derive the id.
+For a live sharded run, every shard posts the same `run_key` with its own
+`shard` (`{"index": 2, "total": 4}`): the first opens the run, the rest get it
+back, and each closes its own shard with `POST /runs/{run_id}/finish`.
 
 You cannot post `counts`. They are derived from the stored attempts, and
 accepting a publisher's totals would create two sources of truth for the number
@@ -557,7 +621,10 @@ counts {'total': 1, 'passed': 1, 'failed': 0, …, 'pass_rate': 100.0}
 ```
 
 Body fields are all optional: `finished_at`, `status`, `duration_ms`,
-`metadata`. `status` is advisory and is honoured only for `cancelled` — every
+`metadata`, `shard`. With `shard` (`{"index": 2, "total": 4}`) only that shard
+closes, and the run finishes when its last shard does; without it the whole run
+closes, shards that never reported included. `status` is advisory and is
+honoured only for `cancelled` — every
 other outcome is folded from the results that were actually reported, because a
 cancelled run is the one outcome that looks exactly like a run that simply
 stopped reporting.
@@ -671,7 +738,8 @@ Top-level keys: `schema_version`, `run`, `suites`, `tests`, `artifacts`,
 `comparison`.
 
 - `run` — the same shape as `POST /runs` returns, plus `warnings`,
-  `source_adapter` and `metadata`.
+  `source_adapter`, `metadata` and `shards` (`null` unless the run was sharded:
+  `total`, `finished`, `waiting`).
 - `suites[]` — `id`, `run_id`, `name`, `path`, `parent_id`, `started_at`,
   `finished_at`, `duration_ms`, `counts`, `metadata`. `parent_id` chains nested
   suites; `path` is the full slash-joined path.

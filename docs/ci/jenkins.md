@@ -97,8 +97,9 @@ any build step that traces its commands.
 ## Parallel stages that belong to one run
 
 Jenkins `parallel` stages each produce their own report. Published separately
-they become four unrelated runs. Generate one run id before the parallel block
-and give it to every branch:
+they become three unrelated runs. Give every branch the same `--run-key` — the
+build's `BUILD_TAG` is unique per build — and its own `--shard`; the server
+turns the key into one run id, so there is no id to generate up front:
 
 ```groovy
 pipeline {
@@ -109,20 +110,6 @@ pipeline {
   }
 
   stages {
-    stage('Prepare') {
-      steps {
-        script {
-          // One id, shared. Deriving it from BUILD_TAG would work equally well,
-          // as long as every branch derives the same one.
-          env.TEST_HUB_RUN_ID = sh(
-            script: 'python3 -c "import uuid; print(uuid.uuid4())"',
-            returnStdout: true
-          ).trim()
-        }
-        echo "Test Hub run: ${env.TEST_HUB_RUN_ID}"
-      }
-    }
-
     stage('Test') {
       parallel {
         stage('unit')        { steps { shardedTests('unit', '1/3') } }
@@ -133,7 +120,7 @@ pipeline {
   }
 }
 
-// Each branch publishes into the same run id, so the four reports fold into one.
+// Each branch publishes its shard into the run BUILD_TAG names.
 void shardedTests(String name, String shard) {
   sh """
     set -eu
@@ -141,15 +128,21 @@ void shardedTests(String name, String shard) {
     test-hub publish ${name}.xml \
       --url "\$TEST_HUB_URL" \
       --project payments-api --team payments --type component \
-      --run-id "\$TEST_HUB_RUN_ID" \
+      --run-key "\$BUILD_TAG" --shard ${shard} \
       --branch "\${BRANCH_NAME:-\$GIT_BRANCH}" --commit "\$GIT_COMMIT" \
       --token-env TEST_HUB_TOKEN
   """
 }
 ```
 
-Order does not matter, and re-running one branch is safe: its events were
-already applied, so they are ignored and no count moves.
+The run stays `running` until all three shards are in, in whatever order they
+arrive, and then takes its status from all of them. A branch with several
+report files passes them all to one `publish`; they land together or not at
+all. Re-running a branch is safe: an identical report changes nothing, and a
+re-run that turns a failure green adds an attempt — the test shows as flaky
+rather than the failure disappearing. A branch that dies before publishing
+leaves the run waiting for its shard; close it with
+`POST /api/v1/runs/{id}/finish`.
 
 ## Streaming while the suite runs
 
@@ -216,7 +209,8 @@ node {
 |---|---|
 | Stage green, nothing published | `curl` without `--fail-with-body`, or a `sh` script without `set -e`. |
 | Results only for passing builds | Publishing in `post { success }` instead of `post { always }`, or a failing `pytest` aborting the stage. |
-| One run per parallel branch | The branches did not share `--run-id`. |
+| One run per parallel branch | The branches did not share `--run-key`. |
+| The run never leaves `running` | A shard never published — its branch failed before the publish step. Close the run with `POST /api/v1/runs/{id}/finish`. |
 | `401 unauthorized` | The credential id does not match, so the variable is empty. |
 | Branch shows as `origin/main` | `GIT_BRANCH` includes the remote. Prefer `BRANCH_NAME` on a multibranch pipeline. |
 | Token visible in the console | It was passed as an argument instead of through `--token-env`. |

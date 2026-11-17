@@ -113,7 +113,7 @@ def test_two_instances_starting_on_an_empty_database_both_come_up(
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         revisions = list(pool.map(start, range(2)))
-    assert revisions == ["0003_postgresql_bigint", "0003_postgresql_bigint"]
+    assert revisions == ["0004_run_shards", "0004_run_shards"]
 
 
 def test_counters_are_bigint(context: Any) -> None:

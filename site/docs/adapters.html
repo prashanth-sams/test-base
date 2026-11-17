@@ -801,9 +801,11 @@ def _timestamp(value: Any) -&gt; datetime | None:
   everything twice. <code>_event_id</code> hashes
   <code>(source, run_id, sequence, type)</code> instead, so a repeated import of the same
   file into the same run is a no-op by construction. Both built-in adapters do exactly
-  this. The flip side is real and worth stating: two <em>different</em> files imported
-  into one <code>run_id</code> collide on those ids and lose events. One file, one
-  run.</li>
+  this. Every file numbers its events from 1, so two <em>different</em> files imported
+  into one run would collide on those ids — except that the import service gives each
+  upload its own <code>source</code>, the caller's source plus the file's content digest.
+  Derive ids from <code>context.source</code> and different files never collide, while the
+  same file imported again still applies nothing.</li>
   <li><b>Every suite is announced before any result arrives.</b>
   <code>suite.started</code> is emitted the first time a group is seen and all
   <code>suite.finished</code> events come at the end, because a dashboard that subscribes

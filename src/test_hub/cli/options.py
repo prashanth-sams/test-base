@@ -16,7 +16,7 @@ from typing import Annotated, Any
 import typer
 
 from test_hub.config import Settings, get_settings
-from test_hub.domain.models import TestType, TriggerType
+from test_hub.domain.models import ShardRef, TestType, TriggerType
 from test_hub.errors import ConfigurationError
 
 __all__ = [
@@ -54,6 +54,40 @@ EnvironmentOption = Annotated[
 ]
 BranchOption = Annotated[str | None, typer.Option("--branch", help="Source branch.")]
 CommitOption = Annotated[str | None, typer.Option("--commit", help="Commit SHA.")]
+ShardOption = Annotated[
+    str | None,
+    typer.Option(
+        "--shard",
+        help="This job's slice of a sharded run, as INDEX/TOTAL (e.g. 2/4). The run stays "
+        "running until every shard has published.",
+    ),
+]
+RunKeyOption = Annotated[
+    str | None,
+    typer.Option(
+        "--run-key",
+        help="Name of the CI run, e.g. $GITHUB_RUN_ID. Every job that publishes with the same "
+        "key and project lands in the same run — no run id to generate and hand around.",
+    ),
+]
+
+
+def parse_shard(value: str | None) -> ShardRef | None:
+    """``--shard 2/4`` as a :class:`ShardRef`; a typo is a usage error, not a traceback."""
+    if value is None:
+        return None
+    try:
+        return ShardRef.parse(value)
+    except ValueError as exc:
+        raise typer.BadParameter(str(exc), param_hint="--shard") from exc
+
+
+def exclusive_run(run_id: object, run_key: str | None) -> None:
+    """``--run-id`` and ``--run-key`` both name the run; refuse being told twice."""
+    if run_id is not None and run_key is not None:
+        raise typer.BadParameter("give --run-id or --run-key, not both", param_hint="--run-key")
+
+
 FormatOption = Annotated[
     str | None,
     typer.Option(

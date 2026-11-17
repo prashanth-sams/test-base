@@ -13,8 +13,10 @@ server does not produce a duplicate run.
 
 from __future__ import annotations
 
+import contextlib
 import time
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from types import TracebackType
@@ -36,6 +38,7 @@ from test_hub.domain.models import (
     FailureDetail,
     ImportResult,
     RunContext,
+    ShardRef,
     TestRun,
     TestType,
     TriggerType,
@@ -123,9 +126,17 @@ class TestHubClient:
         files: Any = None,
         headers: dict[str, str] | None = None,
     ) -> Any:
-        """Send a request, retrying only what is safe to retry."""
+        """Send a request, retrying only what is safe to retry.
+
+        An upload's file handles are rewound before every attempt: the first
+        attempt read them to the end, and a retry that sent what was left would
+        upload empty reports — exactly when shards are publishing at once and
+        a busy server is answering 503.
+        """
+        marks = _stream_marks(files)
         last_error: Exception | None = None
         for attempt in range(self.retries + 1):
+            _rewind(marks)
             try:
                 response = self._client.request(
                     method, path, json=json, data=data, files=files, headers=headers
@@ -148,7 +159,7 @@ class TestHubClient:
 
     def publish_report(
         self,
-        path: str | Path | IO[bytes],
+        path: str | Path | IO[bytes] | Sequence[str | Path],
         *,
         project_key: str,
         run_id: uuid.UUID | None = None,
@@ -162,8 +173,15 @@ class TestHubClient:
         explicit_format: str | None = None,
         filename: str | None = None,
         idempotency_key: str | None = None,
+        run_key: str | None = None,
+        shard: ShardRef | str | None = None,
     ) -> ImportResult:
-        """Upload a report file and get back the parsed result."""
+        """Upload a report file — or several, into one run, all or nothing.
+
+        ``run_key`` names the CI run (``$GITHUB_RUN_ID``) instead of a run id,
+        and ``shard`` (``"2/4"``) marks this upload as one slice of a sharded
+        run, which stays open until every shard has published.
+        """
         context = context or RunContext()
         form: dict[str, Any] = {
             "project": project_key,
@@ -185,12 +203,26 @@ class TestHubClient:
             "tags": ",".join(tags) if tags else None,
             "run_id": str(run_id) if run_id else None,
             "format": explicit_format,
+            "run_key": run_key,
+            "shard": str(_shard(shard)) if shard else None,
         }
         form.update({key: value for key, value in optional.items() if value})
 
         headers = {"x-idempotency-key": idempotency_key} if idempotency_key else None
 
-        if isinstance(path, (str, Path)):
+        if isinstance(path, Sequence) and not isinstance(path, (str, bytes)):
+            paths = [Path(item) for item in path]
+            if not paths:
+                raise ValueError("publish_report was given no files")
+            with contextlib.ExitStack() as stack:
+                parts = [
+                    ("file", (item.name, stack.enter_context(item.open("rb")), _guess_type(item)))
+                    for item in paths
+                ]
+                payload = self._request(
+                    "POST", "/api/v1/imports", data=form, files=parts, headers=headers
+                )
+        elif isinstance(path, (str, Path)):
             file_path = Path(path)
             with file_path.open("rb") as handle:
                 payload = self._request(
@@ -226,8 +258,14 @@ class TestHubClient:
         tags: list[str] | None = None,
         metadata: dict[str, Any] | None = None,
         expected_tests: int | None = None,
+        run_key: str | None = None,
+        shard: ShardRef | str | None = None,
     ) -> TestRun:
-        """Open a run to publish results into."""
+        """Open a run to publish results into.
+
+        Every shard of a sharded run can call this with the same ``run_key``
+        and its own ``shard``: the first opens the run, the rest join it.
+        """
         body = {
             "project_key": project_key,
             "run_id": str(run_id) if run_id else None,
@@ -240,6 +278,8 @@ class TestHubClient:
             "tags": tags or [],
             "metadata": metadata or {},
             "expected_tests": expected_tests,
+            "run_key": run_key,
+            "shard": _shard(shard).model_dump() if shard else None,
         }
         payload = self._request(
             "POST", "/api/v1/runs", json={k: v for k, v in body.items() if v is not None}
@@ -336,9 +376,15 @@ class TestHubClient:
         status: RunStatus | str | None = None,
         duration_ms: int | None = None,
         metadata: dict[str, Any] | None = None,
+        shard: ShardRef | str | None = None,
     ) -> TestRun:
-        """Close a run. The final status is folded server-side from the results."""
+        """Close a run — or, given ``shard``, only that shard of it.
+
+        The final status is folded server-side from the results.
+        """
         body: dict[str, Any] = {"finished_at": utcnow().isoformat()}
+        if shard:
+            body["shard"] = _shard(shard).model_dump()
         if status is not None:
             body["status"] = str(RunStatus(status) if isinstance(status, str) else status)
         if duration_ms is not None:
@@ -440,6 +486,29 @@ def _backoff(attempt: int, response: httpx.Response | None = None) -> float:
             if seconds is not None:
                 return min(30.0, seconds)
     return min(8.0, 0.5 * (2.0**attempt))
+
+
+def _shard(shard: ShardRef | str) -> ShardRef:
+    return ShardRef.parse(shard) if isinstance(shard, str) else shard
+
+
+def _stream_marks(files: Any) -> list[tuple[Any, int]]:
+    """Where each seekable stream in an httpx ``files`` argument starts."""
+    if not files:
+        return []
+    entries = files.values() if isinstance(files, dict) else (value for _, value in files)
+    marks: list[tuple[Any, int]] = []
+    for entry in entries:
+        stream = entry[1] if isinstance(entry, tuple) else entry
+        with contextlib.suppress(AttributeError, OSError, ValueError):
+            marks.append((stream, stream.tell()))
+    return marks
+
+
+def _rewind(marks: list[tuple[Any, int]]) -> None:
+    for stream, position in marks:
+        with contextlib.suppress(AttributeError, OSError, ValueError):
+            stream.seek(position)
 
 
 def _guess_type(path: Path) -> str:

@@ -189,6 +189,19 @@
       ]);
     }
 
+    /* Why a sharded run is still running: it is waiting for shards that have
+     * not reported. Without this a run that is three-quarters in reads as a
+     * run that is stuck. */
+    function shardSummary(shards) {
+      var waiting = shards.waiting || [];
+      var line = util.formatNumber((shards.finished || []).length) + ' of ' +
+        util.formatNumber(shards.total) + ' finished';
+      if (!waiting.length) { return line; }
+      return line + ' \u00b7 waiting for ' + (waiting.length > 6
+        ? util.formatNumber(waiting.length) + ' shards'
+        : waiting.join(', '));
+    }
+
     function summaryRow(detail) {
       var run = detail.run;
       var counts = TestHub.provider.normalizeCounts(run.counts);
@@ -220,6 +233,7 @@
             ['Started', text(util.formatDateTime(run.started_at))],
             ['Finished', text(util.formatDateTime(run.finished_at))],
             ['Duration', text(util.formatDuration(run.duration_ms))],
+            run.shards ? ['Shards', text(shardSummary(run.shards))] : null,
             ['Adapter', text(run.source_adapter)]
           ])
         }),

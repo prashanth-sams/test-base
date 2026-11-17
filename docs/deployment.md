@@ -240,7 +240,7 @@ $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-hub test-hub db check
   database  postgresql+psycopg://test_hub@postgres:5432/test_hub
   server    PostgreSQL 17.11
-  schema    0003_postgresql_bigint (up to date)
+  schema    0004_run_shards (up to date)
   ready
 ```
 
@@ -321,7 +321,7 @@ $ test-hub init
   server    PostgreSQL 17.11
   schema    empty
   Create Test Hub's tables now? [Y/n]:
-  schema    empty → 0003_postgresql_bigint
+  schema    empty → 0004_run_shards
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you
 
@@ -785,7 +785,7 @@ Check what a database is stamped with — SQLite or PostgreSQL alike:
 $ test-hub db check
   database  sqlite+pysqlite:////var/lib/test-hub/test-hub.db
   server    SQLite 3.46.1
-  schema    0003_postgresql_bigint (up to date)
+  schema    0004_run_shards (up to date)
   ready
 ```
 

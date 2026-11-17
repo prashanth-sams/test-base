@@ -168,7 +168,16 @@ Twelve events ignored, no counts moved, same run.
 **The qualifier matters.** A report with no `run.id` gets a fresh random run id
 on every import, and therefore fresh event ids, and therefore becomes a second
 run. If you want repeatable imports, put a stable `id` in the run block or pass
-`--run-id`.
+`--run-id` or `--run-key`.
+
+**Imports give every upload its own source.** The import service sets each
+file's `source` to the caller's source plus `#` and the first 32 hex digits of
+the file's SHA-256 — `urn:test-hub:api-import#3fa94c…`. The adapters number
+every file's events from 1, so without it a second, *different* file imported
+into the same run would derive the same ids as the first and be discarded as
+duplicates. With it, two different files can never collide, and the *same*
+file imported again still derives exactly the same ids and applies nothing.
+Third-party adapters get this for free, whatever scheme they number by.
 
 ### Per batch: `X-Idempotency-Key`
 
@@ -241,6 +250,7 @@ branch, pipeline — while it is still empty.
 | `tags` | list of string | |
 | `metadata` | object | Free-form. |
 | `expected_tests` | int or null | Collected count, when the framework knows it up front. |
+| `shard` | `ShardRef` or null | `{"index": 2, "total": 4}`: this publisher is one slice of a sharded run. |
 
 ```json
 {
@@ -288,6 +298,7 @@ usable run.
 | `started_at` | timestamp | Required. |
 | `project_key` | string or null | |
 | `context` | `RunContext` or null | |
+| `shard` | `ShardRef` or null | The shard that started, when the run is sharded. |
 
 ```json
 {
@@ -562,6 +573,7 @@ you might expect one.
 | `status` | `RunStatus` or null | **Advisory.** Honoured only to mark a run `cancelled`; everything else is folded from the attempts. |
 | `duration_ms` | int or null | Also advisory — wall clock from `started_at` wins whenever it can be computed. |
 | `metadata` | object | |
+| `shard` | `ShardRef` or null | Closes this shard only. See below. |
 
 ```json
 {
@@ -584,6 +596,17 @@ you might expect one.
   }
 }
 ```
+
+**Shards.** A run can receive several `run.started` and `run.finished` — one per
+shard, one per file — in any order, so the fold derives the run's start and
+finish from all of them rather than from whichever arrived last. The run
+started when its earliest `run.started` says, and finished when its latest
+`run.finished` says. Once any run event has named a shard, the run expects that
+shard's `total` (the largest one named, if they disagree) and stays `running`
+until every index from 1 to `total` has a `run.finished` — however the shards
+interleave. A `run.finished` *without* a shard closes the run outright, which
+is how to give up on a shard that will never report. The run's `shards` field
+shows the progress: `{"total": 4, "finished": [1, 2, 4], "waiting": [3]}`.
 
 ## Batches
 

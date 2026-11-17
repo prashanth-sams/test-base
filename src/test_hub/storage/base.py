@@ -229,8 +229,20 @@ class EventRepository(Protocol):
     """
 
     def apply_events(
-        self, events: Sequence[DomainEvent], *, idempotency_key: str | None = None
+        self,
+        events: Sequence[DomainEvent],
+        *,
+        idempotency_key: str | None = None,
+        merge: bool = False,
+        rebase: bool = False,
+        refold: bool = True,
     ) -> WriteResult: ...
+
+    def replay(self, idempotency_key: str, batch_size: int) -> WriteResult | None: ...
+
+    def remember(self, idempotency_key: str, result: WriteResult) -> None: ...
+
+    def refold(self, run_id: uuid.UUID) -> None: ...
 
     def list_events(
         self, run_id: uuid.UUID, *, after_sequence: int = 0, limit: int = 1000

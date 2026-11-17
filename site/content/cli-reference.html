@@ -134,7 +134,7 @@ switch; nothing is copied between databases, and it names the one whose runs sta
   server    PostgreSQL 17.11
   schema    empty
   Create Test Hub's tables now? [Y/n]:
-  schema    empty → 0003_postgresql_bigint
+  schema    empty → 0004_run_shards
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you</code></pre>
 </div>
@@ -245,15 +245,16 @@ what you wanted. It is a development flag.</div>
 
 <h2 id="ingest">ingest</h2>
 
-<p>Parses a report file and writes it into the local store. No network, no server. Along with
+<p>Parses report files and writes them into the local store. No network, no server. Along with
 <code>publish</code> it forms a pair that deliberately takes the same options, so moving a script
 from a laptop into CI is a one-word change.</p>
 
 <div class="tablewrap"><table>
   <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>PATH</code> (argument)</td><td>required</td><td>The report file. Must exist and
-    be a readable file; a directory is rejected by the argument parser.</td></tr>
+    <tr><td><code>PATH…</code> (argument)</td><td>required</td><td>One or more report files. Each
+    must exist and be a readable file; a directory is rejected by the argument parser. Several
+    files land in one run, all or nothing.</td></tr>
     <tr><td><code>--project</code>, <code>-p</code></td><td><b>required</b></td><td>Project key,
     e.g. <code>payments-api</code>. Report files do not carry one, so nothing can infer it.</td></tr>
     <tr><td><code>--team</code></td><td>—</td><td>Owning team. A filter facet, and part of what
@@ -281,6 +282,13 @@ from a laptop into CI is a one-word change.</p>
     dropped.</td></tr>
     <tr><td><code>--run-id</code></td><td>new UUID</td><td>Import into an existing run instead of
     creating one. See the idempotency example below.</td></tr>
+    <tr><td><code>--run-key</code></td><td>—</td><td>Name the CI run instead —
+    <code>$GITHUB_RUN_ID</code>, <code>$BUILD_TAG</code>. Every import with the same key and
+    project lands in the same run, so parallel jobs need no shared id. Not with
+    <code>--run-id</code>.</td></tr>
+    <tr><td><code>--shard</code></td><td>—</td><td>This job's slice of a sharded run, as
+    <code>INDEX/TOTAL</code> — <code>2/4</code>. The run stays running until every shard is
+    in.</td></tr>
     <tr><td><code>--format</code>, <code>-f</code></td><td>auto-detect</td><td>Force an adapter by
     name. Names come from <code>test-hub formats</code>.</td></tr>
     <tr><td><code>--data-dir</code></td><td>platform default</td><td>Also
@@ -320,12 +328,40 @@ rather than trusting an attribute that the writer computed separately from the c
 printed ten at a time, then summarised as <code>… and N more</code>, so a pathological file cannot
 flood the terminal.</p>
 
+<h3 id="ingest-many">Several files, and shards</h3>
+
+<p>Gradle and Surefire write one file per test class; pass them all and they land in one run,
+or — if one cannot be parsed — not at all, with the bad file named:</p>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ test-hub ingest build/test-results/test/*.xml --project payments-api</code></pre>
+</div>
+
+<p>A CI matrix adds <code>--run-key</code> and <code>--shard</code>, and every shard finds the
+same run on its own; the summary says which shard it was:</p>
+
+<div class="codeblock" data-lang="output">
+<pre><code>$ test-hub publish shard3.xml shard3b.xml --project web --run-key ci-42 --shard 3/3
+
+  updated run 7d2d51be-96fe-5937-8e70-b053a07a5b31
+  adapter   junit-xml (detected, 90% confident)
+  project   web
+  files     2
+  shard     3/3
+  9 tests  7 passed  1 failed  1 skipped  87.5% pass</code></pre>
+</div>
+
+<p>A later file that reports a test an earlier one already recorded with a different result
+becomes that test's next attempt, so a re-run that turns a failure green shows as flaky rather
+than hiding the failure. See <a href="rest-api.html#shards">the REST reference</a> for the
+whole merge.</p>
+
 <h3 id="ingest-idempotent">Re-importing the same file</h3>
 
-<p>Pass <code>--run-id</code> and the second import applies nothing. Event ids for the canonical
-JSON adapter are a UUIDv5 over <code>(source, run_id, sequence, type)</code>, and
-<code>(source, event id)</code> is unique in the store, so the events are recognised as already
-applied:</p>
+<p>Pass <code>--run-id</code> and the second import applies nothing. Event ids are a UUIDv5
+over <code>(source, run_id, sequence, type)</code>, the source names the file's content
+digest, and <code>(source, event id)</code> is unique in the store — so the same file's events
+are recognised as already applied, while a <em>different</em> file never is:</p>
 
 <div class="codeblock" data-lang="output" data-caption="Second ingest of the same file into the same run">
 <pre><code>  updated run a7be9e5c-4e76-4341-890f-ba7538fc2b40

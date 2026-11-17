@@ -215,6 +215,10 @@ prevent.</p>
     <tr><td><code>max_report_bytes</code></td><td><code>TEST_HUB_MAX_REPORT_BYTES</code></td>
     <td>64 MiB</td><td>Largest report accepted, measured before decompression. Minimum 1024.
     Exceeding it is a <code>PayloadTooLargeError</code>: HTTP 413, exit 6.</td></tr>
+    <tr><td><code>max_import_files</code></td><td><code>TEST_HUB_MAX_IMPORT_FILES</code></td>
+    <td>1000</td><td>Most report files one import may carry. 1000 is also the multipart
+    parser's own ceiling. A multi-file import's files share the
+    <code>TEST_HUB_MAX_DECOMPRESSED_BYTES</code> budget.</td></tr>
     <tr><td><code>max_artifact_bytes</code></td><td><code>TEST_HUB_MAX_ARTIFACT_BYTES</code></td>
     <td>128 MiB</td><td>Largest single artifact — a screenshot, a video, a log — attached to a
     run. Minimum 1024.</td></tr>

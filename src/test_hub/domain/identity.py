@@ -36,6 +36,7 @@ __all__ = [
     "TEST_HUB_NAMESPACE",
     "identity_source",
     "normalize_params",
+    "run_id_for_key",
     "suite_id",
     "test_identity",
     "workspace_id",
@@ -180,6 +181,18 @@ def suite_id(*, project: str, suite_path: str) -> uuid.UUID:
     source = "\x1f".join(
         ("suite", _clean(project), _clean(suite_path).replace("\\", "/").lstrip("./"))
     )
+    return uuid.uuid5(TEST_HUB_NAMESPACE, source)
+
+
+def run_id_for_key(*, workspace: uuid.UUID, project: str, run_key: str) -> uuid.UUID:
+    """The run id every shard of one CI run arrives at on its own.
+
+    ``run_key`` is whatever names the CI run — ``$GITHUB_RUN_ID``,
+    ``$CI_PIPELINE_ID``, ``$BUILD_TAG`` — so parallel jobs agree on a run without
+    a job before them to generate and hand out a UUID. Scoped by workspace and
+    project: two projects tested in one pipeline stay two runs.
+    """
+    source = "\x1f".join(("run-key", str(workspace), _clean(project), _clean(run_key)))
     return uuid.uuid5(TEST_HUB_NAMESPACE, source)
 
 

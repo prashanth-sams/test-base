@@ -3,10 +3,13 @@
 The offline half of the pair. ``ingest`` writes straight to the local database;
 ``publish`` sends the same file to a remote server. They take the same options on
 purpose, so moving a script from a laptop to CI is a one-word change.
+
+Several files land in one run, all or nothing.
 """
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from pathlib import Path
 from typing import Annotated
@@ -22,9 +25,13 @@ from test_hub.cli.options import (
     EnvironmentOption,
     FormatOption,
     ProjectOption,
+    RunKeyOption,
+    ShardOption,
     TeamOption,
     TestTypeOption,
     TriggerOption,
+    exclusive_run,
+    parse_shard,
     settings_from_cli,
     storage_location,
 )
@@ -33,9 +40,14 @@ from test_hub.domain.models import RunContext, TestType, TriggerType
 
 
 def ingest(
-    path: Annotated[
-        Path,
-        typer.Argument(help="Report file to import.", exists=True, dir_okay=False, readable=True),
+    paths: Annotated[
+        list[Path],
+        typer.Argument(
+            help="Report files to import. Several land in one run, all or nothing.",
+            exists=True,
+            dir_okay=False,
+            readable=True,
+        ),
     ],
     project: ProjectOption,
     team: TeamOption = None,
@@ -55,15 +67,19 @@ def ingest(
         uuid.UUID | None,
         typer.Option("--run-id", help="Import into an existing run instead of a new one."),
     ] = None,
+    run_key: RunKeyOption = None,
+    shard: ShardOption = None,
     format: FormatOption = None,
     data_dir: DataDirOption = None,
     database_url: DatabaseUrlOption = None,
     json_output: Annotated[bool, typer.Option("--json", help="Print the result as JSON.")] = False,
 ) -> None:
-    """Import a report file into the local store."""
-    from test_hub.service.imports import ImportRequest, ImportService
+    """Import report files into the local store."""
+    from test_hub.service.imports import ImportRequest, ImportService, ImportUpload
     from test_hub.service.runtime import create_context
 
+    exclusive_run(run_id, run_key)
+    shard_ref = parse_shard(shard)
     settings = settings_from_cli(data_dir=data_dir, database_url=database_url)
     context = create_context(settings)
     try:
@@ -87,11 +103,16 @@ def ingest(
             ),
             tags=[tag.strip() for tag in (tags or "").split(",") if tag.strip()],
             explicit_format=format,
-            filename=path.name,
             source="urn:test-hub:cli-ingest",
+            run_key=run_key,
+            shard=shard_ref,
         )
-        with path.open("rb") as handle:
-            result = service.import_stream(handle, request)
+        with contextlib.ExitStack() as stack:
+            uploads = [
+                ImportUpload(stack.enter_context(path.open("rb")), filename=path.name)
+                for path in paths
+            ]
+            result = service.import_files(uploads, request)
     finally:
         context.close()
 
