@@ -12,7 +12,7 @@ that only ever creates one workspace.
 from __future__ import annotations
 
 import uuid
-from collections.abc import AsyncIterator, Collection, Iterable, Sequence
+from collections.abc import AsyncIterator, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import IO, Any, Protocol, runtime_checkable
@@ -20,6 +20,9 @@ from typing import IO, Any, Protocol, runtime_checkable
 from test_hub.domain.events import DomainEvent
 from test_hub.domain.models import (
     Artifact,
+    FailureGroupDetail,
+    FailureGroupList,
+    FailureGroupSummary,
     OverviewSnapshot,
     ParserWarning,
     Project,
@@ -304,11 +307,38 @@ class EventBus(Protocol):
 
 
 @runtime_checkable
+class FailureRepository(Protocol):
+    """Failure groups: read from their attempts, triaged by people."""
+
+    def list_groups(
+        self,
+        run_filter: RunFilter,
+        *,
+        triage: Sequence[str] = (),
+        search: str | None = None,
+        sort: str = "recent",
+    ) -> FailureGroupList: ...
+
+    def get_group(
+        self,
+        fingerprint: str,
+        run_filter: RunFilter,
+        *,
+        tests_limit: int = 50,
+        occurrences_limit: int = 30,
+    ) -> FailureGroupDetail | None: ...
+
+    def triage(
+        self, fingerprint: str, workspace_id: uuid.UUID, changes: Mapping[str, Any]
+    ) -> FailureGroupSummary | None: ...
+
+
 class UnitOfWork(Protocol):
     """Groups repositories into one transactional scope."""
 
     runs: RunRepository
     events: EventRepository
+    failures: FailureRepository
     artifacts: ArtifactStore
 
     def __enter__(self) -> UnitOfWork: ...

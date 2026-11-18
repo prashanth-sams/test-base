@@ -369,6 +369,10 @@ prevent.</p>
     <td><code>false</code></td><td>Close the read endpoints too. Reads are open by default even
     with auth on, because the common deployment is "anyone on the team may look, only CI may
     write". Set it when the dashboard itself is the thing you are protecting.</td></tr>
+    <tr><td><code>open_triage</code></td><td><code>TEST_HUB_OPEN_TRIAGE</code></td>
+    <td><code>false</code></td><td>Let anyone who can read record triage on a failure group —
+    status, owner, issue link, note — without a token. Triage never changes a result, and
+    every other write stays guarded.</td></tr>
     <tr><td><code>api_token_hashes</code></td><td><code>TEST_HUB_API_TOKEN_HASHES</code></td>
     <td>empty</td><td>The preferred form. A list of
     <code>pbkdf2_sha256$&lt;iterations&gt;$&lt;salt-hex&gt;$&lt;hash-hex&gt;</code> lines from

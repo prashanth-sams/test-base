@@ -326,7 +326,7 @@ def test_views_do_not_call_fetch_directly() -> None:
 def test_the_primary_nav_lives_in_the_left_rail() -> None:
     """The routes moved out of the header into a rail, so the header no longer
     has to fit brand, tabs and status in one row."""
-    rail = re.search(r'<aside class="sidebar">(.*?)</aside>', INDEX_MARKUP, re.S)
+    rail = re.search(r'<aside class="sidebar"[^>]*>(.*?)</aside>', INDEX_MARKUP, re.S)
     assert rail, "no sidebar in the shell"
     assert '<nav class="nav"' in rail.group(1), "the nav is not in the rail"
     assert 'class="brand"' in rail.group(1), "the brand is not in the rail"
@@ -389,6 +389,71 @@ def test_the_rail_is_dark_in_both_themes() -> None:
         assert token in light, f"{token} is not defined for the light theme"
         assert token in dark, f"{token} is not defined for the dark theme"
     assert "background: var(--rail-bg)" in css
+
+
+def test_the_rail_folds_to_icons_and_remembers() -> None:
+    """The rail collapses to a strip of icons, like VS Code's activity bar. The
+    choice is on <html> before the first paint, like the theme, or a folded rail
+    opens and snaps shut on every load; it applies only while the rail is a
+    column; and the words it hides stay in the page as the links' names."""
+    boot = JS_FILES[0].read_text(encoding="utf-8")
+    assert "if (storageGet(RAIL_KEY) === 'collapsed') { applyRail(true); }" in boot
+    assert "rail: rail," in boot
+
+    assert 'id="th-rail-head"' in INDEX_MARKUP, "the rail has nowhere to mount its toggle"
+    assert "railToggle: railToggle," in components_source()
+    app = (WEB / "assets/js/90-app.js").read_text(encoding="utf-8")
+    assert "ui.railToggle(" in app
+    assert "className: 'nav__text'" in app, "the link words cannot be hidden on their own"
+
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+    start = css.index("@media not all and (max-width: 860px)")
+    folded = css[start : css.index("\n}\n", start)]
+    assert "width: var(--rail-w-collapsed);" in folded
+    words = folded[folded.index(":root[data-rail=\"collapsed\"] .nav__text") :]
+    words = words[: words.index("}")]
+    assert "clip-path: inset(50%)" in words, "the folded rail drops its words instead of hiding them"
+    assert "display: none" not in words
+
+    phone = css[css.index("@media (max-width: 860px)") :]
+    phone = phone[: phone.index("@media (max-width: 640px)")]
+    assert ".railtoggle { display: none; }" in phone, "a bar shows a toggle with nothing to fold"
+
+
+def test_only_the_page_title_is_lifted_into_the_header() -> None:
+    """Each view still builds its whole heading; the shell lifts just the
+    `<h1>` into the header, behind the page's rail icon, so the title stays on
+    screen while the page scrolls. The description, breadcrumbs and actions
+    stay in the page, over the content they describe. An observer does the
+    lifting, because the detail views redraw their heading on every live update
+    and no view knows the header exists."""
+    header = re.search(r'<header class="topbar">(.*?)</header>', INDEX_MARKUP, re.S)
+    assert header and 'id="th-page-title"' in header.group(1), "the header has no title slot"
+
+    app = (WEB / "assets/js/90-app.js").read_text(encoding="utf-8")
+    assert "new window.MutationObserver(liftTitle)" in app
+    assert "viewHost.querySelector('.page-head h1')" in app
+    assert "viewHost.querySelector('.crumbs')" not in app, "the breadcrumbs left the page"
+    assert "resetTitle(name);" in app, "a route change would leave the old page's title up"
+    assert "ui.railIcon(icon, 20)" in app, "the title is not led by the page's icon"
+
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+    assert ".topbar__title .page-head__sub" not in css, "the description is styled for the header"
+    # Desktop: one line, so the header keeps one height on every page.
+    name = css[css.index(".topbar__title .page-head__name {") :]
+    assert "text-overflow: ellipsis" in name[: name.index("}")]
+
+    # A phone has no hover to show what an ellipsis cut, so the title wraps —
+    # and a header that can grow must not stick.
+    phone = css[css.index("@media (max-width: 860px)") :]
+    phone = phone[: phone.index("@media (max-width: 640px)")]
+    assert ".topbar { position: static; }" in phone
+    assert "white-space: normal; overflow-wrap: anywhere;" in phone
+
+    # The title prints; the header used to be hidden wholesale on paper.
+    printed = css[css.index("@media print") :]
+    printed = printed[: printed.index("\n}\n")]
+    assert ".topbar," not in printed, "the page title no longer prints"
 
 
 def test_wide_content_scrolls_inside_its_own_box() -> None:
@@ -1316,3 +1381,152 @@ def test_the_timeline_axis_fades_at_its_ends() -> None:
     css = CSS_FILES[0].read_text(encoding="utf-8")
     axis = re.search(r"(?m)^\.tl__xaxis \{([^}]*)\}", css)
     assert axis and "mask-image: linear-gradient(" in axis.group(1)
+
+
+# ------------------------------------------------------------ activity panel
+
+
+def activity_source() -> str:
+    return (WEB / "assets" / "js" / "85-activity.js").read_text(encoding="utf-8")
+
+
+def test_the_activity_panel_is_a_column_of_the_shell() -> None:
+    """What is running and what just ran, beside every page: a third column of
+    the shell after the page — so the page comes first in reading and tab
+    order — with its show / hide button in the header."""
+    shell = INDEX_MARKUP[INDEX_MARKUP.index('<div class="shell">') :]
+    body = shell.index('<div class="shell__body">')
+    aside = shell.index('<aside class="activity" id="th-activity" aria-label="Activity">')
+    assert aside > shell.index("</footer>") > body, "the panel is not the column after the page"
+
+    header = re.search(r'<header class="topbar">(.*?)</header>', INDEX_MARKUP, re.S)
+    assert header and 'id="th-activity-toggle"' in header.group(1), "the header has no toggle slot"
+
+    order = MANIFEST["js"]
+    assert order.index("assets/js/40-components.js") < order.index("assets/js/85-activity.js")
+    assert order.index("assets/js/85-activity.js") < order.index("assets/js/90-app.js")
+    assert "TestHub.activity = { create: create" in activity_source()
+    assert "TestHub.activity.create(ctx," in app_source()
+
+
+def test_the_activity_choice_is_on_the_page_before_first_paint() -> None:
+    """Like the rail's fold: a panel the reader hid must not open and snap shut
+    on every load. Only the hidden state is stored."""
+    boot = JS_FILES[0].read_text(encoding="utf-8")
+    assert "if (storageGet(ACTIVITY_KEY) === 'hidden') { applyActivity(true); }" in boot
+    assert "activity: activity," in boot
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+    assert ':root[data-activity="hidden"] .activity { display: none; }' in css
+
+
+def test_the_activity_panel_loads_only_while_it_is_shown() -> None:
+    """One 24-hour overview — the poll-friendly, server-coalesced endpoint —
+    and only while the panel is on screen, through the same one-at-a-time
+    reload as every other section."""
+    store = store_source()
+    assert re.search(r"var ACTIVITY_WINDOW = '24h';", store)
+    load = store[store.index("function loadActivity") : store.index("function setActivity")]
+    assert "provider.getOverview({ window: ACTIVITY_WINDOW })" in load
+    assert "touch()" not in load.replace("No `touch()`", ""), (
+        "the panel refreshing is not the page updating"
+    )
+
+    live = store[store.index("function onProviderMessage") :]
+    live = live[: live.index("var store = {")]
+    assert "if (activityOn) { refresh('activity'); }" in live
+    assert "loadActivity()" not in live, "a live change skips the single-flight guard"
+    assert "activity: function () { return loadActivity(); }" in store
+
+    sections = store[store.index("function liveSections") : store.index("function refresh(")]
+    assert "if (activityOn) { sections.push('activity'); }" in sections
+
+    start = store[store.index("start: function ()") :]
+    assert "if (activityOn) { refresh('activity'); }" in start[: start.index("\n      }\n")]
+    assert "store.setActivity(shown)" in activity_source()
+
+
+def test_no_view_hears_about_the_activity_section() -> None:
+    """Most views redraw on any section they do not recognise; told about the
+    panel's, every page would redraw on every live event for nothing."""
+    app = app_source()
+    handler = app[app.index("store.on(function (event)") :]
+    routed = handler.index("if (event.section === 'activity')")
+    assert routed < handler.index("current.view.update(state, event.section)")
+    block = handler[routed : handler.index("\n      }\n", routed)]
+    assert "activity.update(state);" in block and "return;" in block, (
+        "the panel's section falls through to the view"
+    )
+
+
+def test_activity_rows_are_patched_in_place() -> None:
+    """The panel redraws on every live event while anything runs. Rebuilt, its
+    bars would blink and the link under a keyboard user's focus would vanish."""
+    source = activity_source()
+    assert source.count("keyedList(") >= 3
+    block = source[source.index("function keyedList(") : source.index("function rowParts(")]
+    assert "list.insertBefore(node, next)" in block and "if (node === next)" in block
+    for list_name in ("runningList", "recentList"):
+        assert f"util.replace({list_name}" not in source, f"{list_name} is rebuilt on update"
+    # The progress bar stacks the overview's classes, in their order.
+    assert "ui.statusBarClasses" in source and "ui.statusBarTally(run.counts)" in source
+
+
+def test_every_activity_mark_has_a_colour() -> None:
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+    for key in status_bar_classes():
+        assert f'.arun__seg[data-status="{key}"]' in css, f"the {key} segment has no colour"
+    for status in ("passed", "failed", "error", "cancelled", "queued", "running"):
+        assert f'.arun__dot[data-status="{status}"]' in css, f"a {status} run has no dot colour"
+
+
+def test_the_activity_clock_stops_and_lets_go() -> None:
+    """Its relative times tick on an interval that pauses in a hidden tab; the
+    sheet's document listeners last only while it is open."""
+    source = activity_source()
+    assert "clearInterval" in source
+    visibility = source[source.index("function onVisibility") :]
+    assert "document.hidden" in visibility[: visibility.index("\n    }\n")]
+    sheet = source[source.index("function setSheet(") : source.index("function onOutside(")]
+    opening, closing = sheet.split("} else {", 1)
+    for event in ("mousedown", "keydown"):
+        assert f"document.addEventListener('{event}'" in opening
+        assert f"document.removeEventListener('{event}'" in closing
+    destroy = source[source.index("destroy: function ()") :]
+    for event in ("hashchange", "visibilitychange"):
+        assert f"removeEventListener('{event}'" in destroy
+
+
+def test_the_activity_panel_is_a_sheet_below_the_column_width() -> None:
+    """A third column only where the page keeps room beside it; below that a
+    sheet over the page, and the script and the stylesheet draw the line in the
+    same place."""
+    query = re.search(r"var COLUMN_QUERY = '\(min-width: (\d+)px\)';", activity_source())
+    assert query, "the column's width is not one named query"
+    width = query.group(1)
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+
+    column = css[css.index(f"@media (min-width: {width}px) {{") :]
+    column = column[: column.index("\n}\n")]
+    for declaration in ("position: sticky;", "height: 100vh;", "width: var(--activity-w);"):
+        assert declaration in column, f"the column is missing {declaration}"
+
+    sheet = css[css.index(f"@media not all and (min-width: {width}px) {{") :]
+    sheet = sheet[: sheet.index("\n}\n")]
+    assert '.activity[data-sheet="open"]' in sheet and "position: fixed;" in sheet
+
+    printed = css[css.index("@media print") :]
+    assert ".activity," in printed[: printed.index("\n}\n")], "the panel prints"
+
+
+def test_six_tiles_are_six_across_or_three_and_three() -> None:
+    """`auto-fit` made five and an orphan of six tiles whenever the page was a
+    little narrower than six — a 1440px laptop with the panel open among them."""
+    css = CSS_FILES[0].read_text(encoding="utf-8")
+    for rule, floor in ((".kpis--six", 150), (".stats--six", 170)):
+        block = re.search(rf"(?m)^{re.escape(rule)} \{{([^}}]*)\}}", css)
+        assert block, f"no rule for {rule}"
+        assert f"clamp({floor}px, (6 * {floor}px + 5 * var(--sp-3) - 100%) * 999" in block.group(1)
+        # The phone layouts still win: they come later at the same specificity.
+        assert css.index(rule + " {") < css.index("@media (max-width: 640px)")
+    assert overview_source().count("className: 'kpis kpis--six'") == 2
+    assert analytics_source().count("className: 'stats stats--six'") == 2

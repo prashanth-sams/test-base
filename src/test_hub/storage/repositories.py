@@ -55,6 +55,14 @@ from test_hub.domain.events import (
     TestFinishedData,
     TestStartedData,
 )
+from test_hub.domain.failures import (
+    FailureSignature,
+    TriageStatus,
+    case_location,
+    fingerprint_of,
+    signature_of,
+    title_of,
+)
 from test_hub.domain.identity import test_identity
 from test_hub.domain.identity import workspace_id as derive_workspace_id
 from test_hub.domain.metrics import (
@@ -68,6 +76,7 @@ from test_hub.domain.models import (
     Artifact,
     ArtifactKind,
     FailureDetail,
+    FailureTriage,
     OverviewSnapshot,
     ParserWarning,
     Project,
@@ -76,6 +85,7 @@ from test_hub.domain.models import (
     RunContext,
     RunCounts,
     RunDetail,
+    RunFailureGroup,
     RunSummary,
     ShardProgress,
     TestAttempt,
@@ -106,6 +116,7 @@ from test_hub.storage.models import (
     ArtifactRow,
     AttemptRow,
     EventRow,
+    FailureGroupRow,
     IdempotencyKeyRow,
     ProjectRow,
     RunRow,
@@ -336,6 +347,7 @@ def _attempt_to_model(row: AttemptRow, artifact_ids: Sequence[uuid.UUID]) -> Tes
         worker=row.worker,
         artifact_ids=list(artifact_ids),
         metadata=dict(row.meta or {}),
+        failure_group=row.failure_group,
     )
 
 
@@ -422,6 +434,117 @@ def _insert_if_absent(session: Session, table: Any, values: dict[str, Any]) -> N
         from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 
         session.execute(sqlite_insert(table).values(**values).on_conflict_do_nothing())
+
+
+def triage_of(group: FailureGroupRow) -> FailureTriage:
+    """A failure group's stored triage, as the API shows it."""
+    try:
+        status = TriageStatus(group.status)
+    except ValueError:
+        status = TriageStatus.UNTRIAGED
+    return FailureTriage(
+        status=status,
+        owner=group.owner,
+        issue_url=group.issue_url,
+        note=group.note,
+        triaged_at=group.triaged_at,
+        resolved_at=group.resolved_at,
+    )
+
+
+def is_regression(group: FailureGroupRow, seen_at: datetime | None) -> bool:
+    """Marked fixed, and failing in a run that started after it was."""
+    return (
+        group.status == TriageStatus.FIXED.value
+        and group.resolved_at is not None
+        and seen_at is not None
+        and seen_at > group.resolved_at
+    )
+
+
+def run_started_at() -> Any:
+    """When a run happened: its start, or its creation for a run that never started."""
+    return sa.func.coalesce(RunRow.started_at, RunRow.created_at)
+
+
+def _started_at_or_after(moment: datetime) -> Any:
+    """A run happened at or after ``moment``, falling back to when it was created."""
+    return sa.or_(
+        sa.and_(RunRow.started_at.is_not(None), RunRow.started_at >= moment),
+        sa.and_(RunRow.started_at.is_(None), RunRow.created_at >= moment),
+    )
+
+
+def _started_at_or_before(moment: datetime) -> Any:
+    return sa.or_(
+        sa.and_(RunRow.started_at.is_not(None), RunRow.started_at <= moment),
+        sa.and_(RunRow.started_at.is_(None), RunRow.created_at <= moment),
+    )
+
+
+def run_conditions(run_filter: RunFilter) -> list[Any]:
+    """The ``WHERE`` clauses a :class:`RunFilter` stands for, on ``runs``.
+
+    Shared by every query that narrows to "the runs the dashboard is looking
+    at" — the run list, and the failure groups read from those runs' attempts —
+    so a filter means the same thing on every page.
+    """
+    conditions: list[Any] = []
+    if run_filter.workspace_id is not None:
+        conditions.append(RunRow.workspace_id == run_filter.workspace_id)
+    if run_filter.project_keys:
+        conditions.append(RunRow.project_key.in_(list(run_filter.project_keys)))
+    if run_filter.teams:
+        conditions.append(RunRow.team.in_(list(run_filter.teams)))
+    if run_filter.components:
+        conditions.append(RunRow.component.in_(list(run_filter.components)))
+    if run_filter.test_types:
+        conditions.append(RunRow.test_type.in_([str(t) for t in run_filter.test_types]))
+    if run_filter.environments:
+        conditions.append(RunRow.environment.in_(list(run_filter.environments)))
+    if run_filter.branches:
+        conditions.append(RunRow.branch.in_(list(run_filter.branches)))
+    if run_filter.statuses:
+        conditions.append(RunRow.status.in_([str(s) for s in run_filter.statuses]))
+    if run_filter.live_only:
+        conditions.append(RunRow.status.in_(_LIVE_STATUSES))
+    if run_filter.tags:
+        # `tags` is a JSON array of slugs. Slugs cannot contain a quote, so
+        # matching the quoted token cannot straddle two elements: `"ui"`
+        # does not occur inside `["uikit"]`. Escaped, because `_` is a legal
+        # slug character and an unescaped one is a LIKE wildcard.
+        #
+        # ILIKE, here and in the search below, because SQLite's LIKE ignores
+        # ASCII case and PostgreSQL's does not; ILIKE is what keeps one
+        # query meaning the same thing on both. (SQLAlchemy renders it as
+        # `lower(x) LIKE lower(y)` on SQLite, which is the same comparison.)
+        conditions.append(
+            sa.or_(
+                *[
+                    sa.cast(RunRow.tags, sa.Text).ilike(
+                        f'%"{_escape_like(tag)}"%', escape=_LIKE_ESCAPE
+                    )
+                    for tag in run_filter.tags
+                ]
+            )
+        )
+    if run_filter.search:
+        term = _like(run_filter.search)
+        conditions.append(
+            sa.or_(
+                RunRow.name.ilike(term, escape=_LIKE_ESCAPE),
+                RunRow.project_key.ilike(term, escape=_LIKE_ESCAPE),
+                RunRow.branch.ilike(term, escape=_LIKE_ESCAPE),
+                RunRow.commit_sha.ilike(term, escape=_LIKE_ESCAPE),
+                RunRow.commit_message.ilike(term, escape=_LIKE_ESCAPE),
+                RunRow.pipeline_id.ilike(term, escape=_LIKE_ESCAPE),
+            )
+        )
+    if run_filter.since is not None:
+        conditions.append(_started_at_or_after(run_filter.since))
+    if run_filter.until is not None:
+        conditions.append(_started_at_or_before(run_filter.until))
+    return conditions
 
 
 # ------------------------------------------------------------- repository
@@ -646,67 +769,58 @@ class SqlRunRepository:
             tests=tests,
             artifacts=[artifact_to_model(row) for row in artifact_rows],
             comparison=self.compare_run(run_id) if comparison else None,
+            failure_groups=self._run_failure_groups(run_row, attempt_rows),
         )
+
+    def _run_failure_groups(
+        self, run_row: RunRow, attempt_rows: Sequence[AttemptRow]
+    ) -> list[RunFailureGroup]:
+        """This run's failures, one entry per distinct failure, widest first.
+
+        "New" is whether this run is the first the group was ever seen in —
+        the question a reader of a red run asks first: did we just break this,
+        or was it already broken?
+        """
+        by_group: dict[str, list[AttemptRow]] = defaultdict(list)
+        for attempt in attempt_rows:
+            if attempt.failure_group:
+                by_group[attempt.failure_group].append(attempt)
+        if not by_group:
+            return []
+        groups = {
+            row.fingerprint: row
+            for row in self._session.execute(
+                select(FailureGroupRow).where(FailureGroupRow.fingerprint.in_(list(by_group)))
+            ).scalars()
+        }
+        seen_at = run_row.started_at or run_row.created_at
+        out: list[RunFailureGroup] = []
+        for fingerprint, attempts in by_group.items():
+            group = groups.get(fingerprint)
+            if group is None:
+                continue
+            out.append(
+                RunFailureGroup(
+                    fingerprint=fingerprint,
+                    title=group.title,
+                    exception_type=group.exception_type,
+                    location=group.location,
+                    triage=triage_of(group),
+                    first_seen_at=group.first_seen_at,
+                    new=group.first_seen_run_id == run_row.id,
+                    regressed=is_regression(group, seen_at),
+                    occurrences=len(attempts),
+                    test_ids=list(dict.fromkeys(attempt.test_id for attempt in attempts)),
+                )
+            )
+        out.sort(key=lambda entry: (-len(entry.test_ids), -entry.occurrences, entry.title))
+        return out
 
     # ----------------------------------------------------------- listing
 
     def _filtered(self, run_filter: RunFilter) -> Any:
         stmt = select(RunRow)
-        conditions: list[Any] = []
-        if run_filter.workspace_id is not None:
-            conditions.append(RunRow.workspace_id == run_filter.workspace_id)
-        if run_filter.project_keys:
-            conditions.append(RunRow.project_key.in_(list(run_filter.project_keys)))
-        if run_filter.teams:
-            conditions.append(RunRow.team.in_(list(run_filter.teams)))
-        if run_filter.components:
-            conditions.append(RunRow.component.in_(list(run_filter.components)))
-        if run_filter.test_types:
-            conditions.append(RunRow.test_type.in_([str(t) for t in run_filter.test_types]))
-        if run_filter.environments:
-            conditions.append(RunRow.environment.in_(list(run_filter.environments)))
-        if run_filter.branches:
-            conditions.append(RunRow.branch.in_(list(run_filter.branches)))
-        if run_filter.statuses:
-            conditions.append(RunRow.status.in_([str(s) for s in run_filter.statuses]))
-        if run_filter.live_only:
-            conditions.append(RunRow.status.in_(_LIVE_STATUSES))
-        if run_filter.tags:
-            # `tags` is a JSON array of slugs. Slugs cannot contain a quote, so
-            # matching the quoted token cannot straddle two elements: `"ui"`
-            # does not occur inside `["uikit"]`. Escaped, because `_` is a legal
-            # slug character and an unescaped one is a LIKE wildcard.
-            #
-            # ILIKE, here and in the search below, because SQLite's LIKE ignores
-            # ASCII case and PostgreSQL's does not; ILIKE is what keeps one
-            # query meaning the same thing on both. (SQLAlchemy renders it as
-            # `lower(x) LIKE lower(y)` on SQLite, which is the same comparison.)
-            conditions.append(
-                sa.or_(
-                    *[
-                        sa.cast(RunRow.tags, sa.Text).ilike(
-                            f'%"{_escape_like(tag)}"%', escape=_LIKE_ESCAPE
-                        )
-                        for tag in run_filter.tags
-                    ]
-                )
-            )
-        if run_filter.search:
-            term = _like(run_filter.search)
-            conditions.append(
-                sa.or_(
-                    RunRow.name.ilike(term, escape=_LIKE_ESCAPE),
-                    RunRow.project_key.ilike(term, escape=_LIKE_ESCAPE),
-                    RunRow.branch.ilike(term, escape=_LIKE_ESCAPE),
-                    RunRow.commit_sha.ilike(term, escape=_LIKE_ESCAPE),
-                    RunRow.commit_message.ilike(term, escape=_LIKE_ESCAPE),
-                    RunRow.pipeline_id.ilike(term, escape=_LIKE_ESCAPE),
-                )
-            )
-        if run_filter.since is not None:
-            conditions.append(self._at_or_after(run_filter.since))
-        if run_filter.until is not None:
-            conditions.append(self._at_or_before(run_filter.until))
+        conditions = run_conditions(run_filter)
         if conditions:
             stmt = stmt.where(sa.and_(*conditions))
         return stmt
@@ -714,17 +828,11 @@ class SqlRunRepository:
     @staticmethod
     def _at_or_after(moment: datetime) -> Any:
         """A run happened at or after ``moment``, falling back to when it was created."""
-        return sa.or_(
-            sa.and_(RunRow.started_at.is_not(None), RunRow.started_at >= moment),
-            sa.and_(RunRow.started_at.is_(None), RunRow.created_at >= moment),
-        )
+        return _started_at_or_after(moment)
 
     @staticmethod
     def _at_or_before(moment: datetime) -> Any:
-        return sa.or_(
-            sa.and_(RunRow.started_at.is_not(None), RunRow.started_at <= moment),
-            sa.and_(RunRow.started_at.is_(None), RunRow.created_at <= moment),
-        )
+        return _started_at_or_before(moment)
 
     def list_runs(self, run_filter: RunFilter) -> list[RunSummary]:
         stmt = (
@@ -2005,7 +2113,7 @@ class SqlEventRepository:
         data = TestFinishedData.model_validate(event.data)
         run = self._ensure_run(event, state)
         test_id = self._derive_test_id(run, data)
-        self._upsert_case(run, state, test_id=test_id, data=data)
+        case = self._upsert_case(run, state, test_id=test_id, data=data)
 
         limit = self._settings.max_text_field_bytes
         redactor = get_redactor()
@@ -2054,12 +2162,81 @@ class SqlEventRepository:
                 0, round((row.finished_at - row.started_at).total_seconds() * 1000)
             )
         row.failure = failure
+        # The test as stored, not as sent: the migration that backfilled the
+        # older attempts could only read it from the row, and the two must
+        # compute the same fingerprint.
+        row.failure_group = self._failure_group(
+            run, state, data.status, failure, test=case_location(case.suite_path, case.name)
+        )
         row.stdout = stdout
         row.stderr = stderr
         row.logs = logs
         row.skip_reason = short_text(redactor.redact(data.skip_reason))
         row.worker = short_text(data.worker)
         row.meta = meta
+
+    def _failure_group(
+        self,
+        run: RunRow,
+        state: _BatchState,
+        status: TestStatus,
+        failure: dict[str, Any] | None,
+        *,
+        test: str | None,
+    ) -> str | None:
+        """The failure group a failed attempt belongs to, creating the group the first time.
+
+        Read from the failure as stored — redacted, then truncated — so a
+        group's title and signature can never carry a secret the attempt
+        itself does not.
+        """
+        if status not in (TestStatus.FAILED, TestStatus.ERROR) or not failure:
+            return None
+        signature = signature_of(
+            failure.get("type"), failure.get("message"), failure.get("stack_trace"), test=test
+        )
+        if signature is None:
+            return None
+        fingerprint = fingerprint_of(
+            workspace=run.workspace_id, project=run.project_key, signature=signature.text
+        )
+        if fingerprint not in state.failure_groups:
+            state.failure_groups.add(fingerprint)
+            self._ensure_failure_group(run, fingerprint, signature, failure)
+        return fingerprint
+
+    def _ensure_failure_group(
+        self, run: RunRow, fingerprint: str, signature: FailureSignature, failure: dict[str, Any]
+    ) -> None:
+        seen_at = run.started_at or run.created_at or utcnow()
+        group = self._session.get(FailureGroupRow, fingerprint)
+        if group is None:
+            now = utcnow()
+            # Race-safely: two runs failing the same new way can both get here
+            # at once on PostgreSQL, where locks are per run.
+            _insert_if_absent(
+                self._session,
+                FailureGroupRow.__table__,
+                {
+                    "fingerprint": fingerprint,
+                    "workspace_id": run.workspace_id,
+                    "project_key": run.project_key,
+                    "exception_type": short_text(failure.get("type")),
+                    "title": title_of(failure.get("type"), failure.get("message")),
+                    "signature": signature.text,
+                    "location": signature.location,
+                    "first_seen_at": seen_at,
+                    "first_seen_run_id": run.id,
+                    "status": TriageStatus.UNTRIAGED.value,
+                    "created_at": now,
+                    "updated_at": now,
+                },
+            )
+            return
+        # An older run imported late moves "first seen" back to where it belongs.
+        if group.first_seen_at is None or seen_at < group.first_seen_at:
+            group.first_seen_at = seen_at
+            group.first_seen_run_id = run.id
 
     @staticmethod
     def _failure_json(
@@ -2265,6 +2442,7 @@ class _BatchState:
         "cases",
         "created_run",
         "emitted",
+        "failure_groups",
         "ignored",
         "max_attempt",
         "merge",
@@ -2288,6 +2466,8 @@ class _BatchState:
         #: Tests whose results from this upload are being appended as retries.
         self.appending: set[uuid.UUID] = set()
         self.max_attempt: dict[uuid.UUID, int] = {}
+        #: Failure groups this batch has already made sure exist.
+        self.failure_groups: set[str] = set()
         self.run: RunRow | None = None
         self.created_run = False
         self.applied = 0

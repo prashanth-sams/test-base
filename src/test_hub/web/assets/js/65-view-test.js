@@ -281,6 +281,12 @@
           failureNodes.push(el('p', { className: 'subtle',
             text: 'This failure text was truncated when it was stored.' }));
         }
+        if (attempt.failure_group) {
+          failureNodes.push(el('p', { className: 'subtle' }, [
+            ui.link(util.buildHash(['failures', attempt.failure_group]),
+              'Every test that failed this way, and its triage')
+          ]));
+        }
         nodes.push(el('div', { className: 'stack--sm' }, failureNodes));
       }
 

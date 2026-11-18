@@ -281,7 +281,7 @@
 
       if (!overview) {
         showOnly(el('div', { className: 'stack' }, [
-          el('div', { className: 'kpis' }, [0, 1, 2, 3, 4, 5].map(function () {
+          el('div', { className: 'kpis kpis--six' }, [0, 1, 2, 3, 4, 5].map(function () {
             return el('div', { className: 'kpi' }, ui.skeleton('card', 1));
           })),
           ui.card({ title: 'Pass rate trend', body: ui.loadingBlock('Loading the overview', 'chart', 1) })
@@ -328,7 +328,8 @@
 
     function kpiRow(counts, overview) {
       var total = counts.total || 0;
-      return el('div', { className: 'kpis' }, [
+      // Always six: `kpis--six` keeps them six across or three and three.
+      return el('div', { className: 'kpis kpis--six' }, [
         ui.kpi({
           label: 'Tests', status: 'total', value: util.formatNumber(total),
           meta: [util.formatNumber(overview.total_runs) + ' ' + util.pluralize(overview.total_runs, 'run')]

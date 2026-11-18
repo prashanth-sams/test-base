@@ -72,7 +72,10 @@
 
   function create(provider) {
     var bus = util.emitter();
-    var tokens = { overview: 0, runs: 0, run: 0, test: 0, analytics: 0, facets: 0, timeline: 0 };
+    var tokens = {
+      overview: 0, runs: 0, run: 0, test: 0, analytics: 0, facets: 0, timeline: 0,
+      failures: 0, failure: 0, activity: 0
+    };
 
     var state = {
       providerKind: provider.kind,
@@ -89,11 +92,20 @@
       test: null,
       analytics: null,
       timeline: null,
+      failures: null,
+      failure: null,
+      // The activity panel's last day (see loadActivity). Not a page's data:
+      // it is beside every page, and no view reads it.
+      activity: null,
       lastUpdated: null,
       loading: {
-        overview: false, runs: false, run: false, test: false, analytics: false, timeline: false
+        overview: false, runs: false, run: false, test: false, analytics: false, timeline: false,
+        failures: false, failure: false, activity: false
       },
-      errors: { overview: null, runs: null, run: null, test: null, analytics: null, timeline: null }
+      errors: {
+        overview: null, runs: null, run: null, test: null, analytics: null, timeline: null,
+        failures: null, failure: null, activity: null
+      }
     };
 
     function emit(section) {
@@ -135,6 +147,12 @@
       if (head === 'tests') {
         return { name: 'runs', params: {}, query: parsed.query };
       }
+      if (head === 'failures' && segments[1]) {
+        return { name: 'failure', params: { fingerprint: segments[1] }, query: parsed.query };
+      }
+      if (head === 'failures') {
+        return { name: 'failures', params: {}, query: parsed.query };
+      }
       if (DETAIL_ROUTES[head]) {
         return { name: head, params: {}, query: parsed.query };
       }
@@ -156,7 +174,8 @@
 
       var sameView = previous.name === route.name &&
         previous.params.runId === route.params.runId &&
-        previous.params.testId === route.params.testId;
+        previous.params.testId === route.params.testId &&
+        previous.params.fingerprint === route.params.fingerprint;
 
       if (route.name === 'overview') {
         loadOverview();
@@ -169,6 +188,10 @@
         loadRun(route.params.runId, { keepPrevious: sameView });
       } else if (route.name === 'test') {
         loadTest(route.params.testId, { keepPrevious: sameView });
+      } else if (route.name === 'failures') {
+        loadFailures();
+      } else if (route.name === 'failure') {
+        loadFailure(route.params.fingerprint, { keepPrevious: sameView });
       }
       return route;
     }
@@ -207,6 +230,10 @@
         segments = ['tests', route.params.testId];
       } else if (route.name === 'runs') {
         segments = ['runs'];
+      } else if (route.name === 'failure') {
+        segments = ['failures', route.params.fingerprint];
+      } else if (route.name === 'failures') {
+        segments = ['failures'];
       } else if (DETAIL_ROUTES[route.name]) {
         segments = [route.name];
       } else {
@@ -363,6 +390,85 @@
       });
     }
 
+    /* ----------------------------------------------------------- failures */
+
+    //: Failure groups per page. Enough to see a week's distinct failures at
+    //: once; a list longer than this is a backlog, and it pages.
+    var FAILURE_PAGE_SIZE = 50;
+
+    /**
+     * The portfolio filters as the failures API takes them: the facets as they
+     * are, and the window as the instants it stands for — the same bounds the
+     * detail pages read their runs with, so a group's counts and the rest of
+     * the dashboard describe the same runs.
+     */
+    function windowedFilters() {
+      var filters = {};
+      var keys = Object.keys(state.filters);
+      for (var i = 0; i < keys.length; i++) { filters[keys[i]] = state.filters[keys[i]]; }
+      var span = windows.bounds(windows.parse(state.filters.window));
+      delete filters.window;
+      filters.since = new Date(span.start).toISOString();
+      if (span.fixedEnd) { filters.until = new Date(span.end).toISOString(); }
+      return filters;
+    }
+
+    function loadFailures() {
+      var token = begin('failures');
+      var query = state.route.query || {};
+      var page = Math.max(1, Number(query.page) || 1);
+      var options = {
+        triage: query.triage || null,
+        q: query.search || null,
+        sort: query.sort === 'occurrences' ? 'occurrences' : 'recent',
+        limit: FAILURE_PAGE_SIZE,
+        offset: (page - 1) * FAILURE_PAGE_SIZE
+      };
+      return provider.listFailures(windowedFilters(), options).then(function (result) {
+        if (token !== tokens.failures) { return; }
+        state.failures = {
+          groups: result.groups || [],
+          total: result.total || 0,
+          page: page,
+          limit: FAILURE_PAGE_SIZE,
+          triage: options.triage,
+          sort: options.sort,
+          search: options.q
+        };
+        settle('failures', token, null);
+      }, function (error) {
+        settle('failures', token, error);
+      });
+    }
+
+    function loadFailure(fingerprint, options) {
+      if (!fingerprint) { return Promise.resolve(); }
+      var token = begin('failure');
+      if (!options || !options.keepPrevious) { state.failure = null; }
+      return provider.getFailure(fingerprint, windowedFilters()).then(function (detail) {
+        if (token !== tokens.failure) { return; }
+        state.failure = detail;
+        settle('failure', token, null);
+      }, function (error) {
+        if (token === tokens.failure) { state.failure = null; }
+        settle('failure', token, error);
+      });
+    }
+
+    /**
+     * Record a verdict, then read the group back rather than patching it in
+     * place: whether it now counts as regressed depends on the window, and
+     * only the server knows both.
+     */
+    function triageFailure(fingerprint, changes) {
+      return provider.triageFailure(fingerprint, changes).then(function (group) {
+        if (state.route.name === 'failure' && state.route.params.fingerprint === fingerprint) {
+          loadFailure(fingerprint, { keepPrevious: true });
+        }
+        return group;
+      });
+    }
+
     //: How many finished runs the detail pages read in full. Five is the
     //: number at which "what keeps breaking" stops being one run's luck, and
     //: it is also the point past which a live server is being asked for real
@@ -481,6 +587,52 @@
       });
     }
 
+    /* ----------------------------------------------------------- activity */
+
+    /* The activity panel — what is running, what just ran, how the last day
+     * has gone — sits beside every page, so it reads its own data rather than
+     * borrowing a page's: a page's window and filters are the reader's
+     * question about that page, and the panel answering it too would make the
+     * panel change every time a filter did.
+     *
+     * It is one overview of the last 24 hours. That endpoint already carries
+     * the live runs, the newest runs and an hourly trend, it is built to be
+     * asked for on every live change, and the server computes it once per
+     * change however many dashboards ask (test_hub.service.coalesce). And it
+     * is asked for only while the panel is on screen: a reader who hid it
+     * costs the server nothing for it. */
+    var ACTIVITY_WINDOW = '24h';
+    var activityOn = false;
+    var started = false;
+
+    function loadActivity() {
+      var token = ++tokens.activity;
+      state.loading.activity = true;
+      return provider.getOverview({ window: ACTIVITY_WINDOW }).then(function (overview) {
+        if (token !== tokens.activity) { return; }
+        state.activity = overview;
+        state.loading.activity = false;
+        state.errors.activity = null;
+        // No `touch()`: "Updated" in the header is about the page, and the
+        // panel refreshing beside a page that did not is not the page updating.
+        emit('activity');
+      }, function (error) {
+        if (token !== tokens.activity) { return; }
+        state.loading.activity = false;
+        state.errors.activity = error;
+        emit('activity');
+      });
+    }
+
+    /** The panel says whether it is on screen; while it is not, nothing loads. */
+    function setActivity(on) {
+      var next = !!on;
+      if (next === activityOn) { return; }
+      activityOn = next;
+      // Shown again after a while out of sight: what it last drew is stale.
+      if (activityOn && started) { refresh('activity'); }
+    }
+
     function reloadCurrent() {
       var route = state.route;
       if (route.name === 'overview') { return Promise.all([loadOverview(), loadTimeline()]); }
@@ -488,6 +640,10 @@
       if (route.name === 'runs') { return loadRuns(); }
       if (route.name === 'run') { return loadRun(route.params.runId, { keepPrevious: true }); }
       if (route.name === 'test') { return loadTest(route.params.testId, { keepPrevious: true }); }
+      if (route.name === 'failures') { return loadFailures(); }
+      if (route.name === 'failure') {
+        return loadFailure(route.params.fingerprint, { keepPrevious: true });
+      }
       return Promise.resolve();
     }
 
@@ -509,17 +665,28 @@
       analytics: function () { return loadRunDetails(); },
       runs: function () { return loadRuns(); },
       run: function () { return loadRun(state.route.params.runId, { keepPrevious: true }); },
-      test: function () { return loadTest(state.route.params.testId, { keepPrevious: true }); }
+      test: function () { return loadTest(state.route.params.testId, { keepPrevious: true }); },
+      failures: function () { return loadFailures(); },
+      failure: function () {
+        return loadFailure(state.route.params.fingerprint, { keepPrevious: true });
+      },
+      activity: function () { return loadActivity(); }
     };
 
     /** The sections a live change reloads on this route. */
     function liveSections(route) {
-      if (route.name === 'overview') { return ['overview', 'timeline']; }
-      if (DETAIL_ROUTES[route.name]) { return ['analytics']; }
-      if (route.name === 'runs' || route.name === 'run' || route.name === 'test') {
-        return [route.name];
+      var sections = [];
+      if (route.name === 'overview') {
+        sections = ['overview', 'timeline'];
+      } else if (DETAIL_ROUTES[route.name]) {
+        sections = ['analytics'];
+      } else if (route.name === 'runs' || route.name === 'run' || route.name === 'test' ||
+          route.name === 'failures' || route.name === 'failure') {
+        sections = [route.name];
       }
-      return [];
+      // Beside every route, for as long as it is on screen.
+      if (activityOn) { sections.push('activity'); }
+      return sections;
     }
 
     function refresh(section) {
@@ -573,7 +740,13 @@
         if (touched || resync) { refresh('run'); }
       } else if (route.name === 'test') {
         refresh('test');
+      } else if (route.name === 'failures' || route.name === 'failure') {
+        // A new result may be a new occurrence — or a new group.
+        refresh(route.name);
       }
+      // Whatever the page: a run that starts, moves or finishes is exactly
+      // what the activity panel is there to show.
+      if (activityOn) { refresh('activity'); }
       if (resync) { loadFacets(); }
     }
 
@@ -584,12 +757,16 @@
       DEFAULT_PAGE_SIZE: DEFAULT_PAGE_SIZE,
       TIMELINE_SPANS: TIMELINE_SPANS,
       DEFAULT_TIMELINE_SPAN: DEFAULT_TIMELINE_SPAN,
+      ACTIVITY_WINDOW: ACTIVITY_WINDOW,
       timelineSpan: timelineSpan,
       on: function (fn) { return bus.on('update', fn); },
       applyRoute: applyRoute,
       parseRoute: parseRoute,
       hashWith: hashWith,
       loadFacets: loadFacets,
+      triageFailure: triageFailure,
+      setActivity: setActivity,
+      retryActivity: function () { refresh('activity'); },
       reload: reloadCurrent,
       retry: reloadCurrent,
       provider: provider,
@@ -597,8 +774,10 @@
         provider.subscribe(onProviderMessage);
         if (provider.start) { provider.start(); }
         state.status = provider.status;
+        started = true;
         loadFacets();
         applyRoute();
+        if (activityOn) { refresh('activity'); }
       }
     };
 

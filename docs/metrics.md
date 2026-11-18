@@ -455,3 +455,108 @@ most severe one and is used by the JUnit adapter to give a single verdict to a
 `<testcase>` carrying several outcome elements. It orders
 `unknown < skipped < xfailed < passed < xpassed < queued < running < cancelled <
 failed < error`, and an empty iterable is `unknown`.
+
+## Failure groups
+
+A run with forty red tests may have failed for one reason or for forty. Failure
+groups say which. Every failed or errored attempt is reduced to a **signature**,
+and attempts in one project that share a signature are one **group** — across
+tests, across runs, and for good. The rules live in
+[`test_hub/domain/failures.py`](../src/test_hub/domain/failures.py);
+`tests/test_failure_grouping.py` is their executable version.
+
+### The signature
+
+The exception type and the first non-blank line of the message, normalised:
+
+| Scrubbed (it changes every run) | Kept (it is the point) |
+|---|---|
+| timestamps, dates, clock times | whole numbers of one to three digits |
+| UUIDs, `0x…` literals, long hex ids (SHAs, object ids) | everything else in the line |
+| temporary paths (`/tmp/…`, `/var/folders/…`, `…\Temp\…`) | |
+| decimals, and whole numbers of four digits or more | |
+
+So `issuer did not respond within 3000ms` and `… within 3412ms` are one group,
+`TimeoutError: issuer did not respond within <n>ms`, while `expected status 200
+but got 502` and `… got 404` stay two: merging them would hide the second one. A
+message that repeats its own type (`AssertionError: boom`) says it once.
+
+### When the message names nothing
+
+`expected: <true> but was: <false>`, `False is not true`, `assert 0 == 1`,
+`expect(received).toBe(expected)`, `locator.click: Timeout 30000ms exceeded.` —
+these say *that* a check failed, not *what* was checked, and they read the same
+in every test that makes that kind of check. Grouped by message, every
+`assertTrue` in a project would be one failure, and one triage would quietly
+cover all of them. So a message made only of assertion and browser-driver
+boilerplate, numbers and punctuation is told apart by **where** it failed
+instead, and that place — the group's `location` — becomes part of the
+signature:
+
+1. the innermost stack frame that belongs to the code rather than to the test
+   framework or the runtime (`org.junit.*`, `java.*`, `node_modules`,
+   `site-packages`, … are skipped), without its line number and with an absolute
+   path cut to its file name;
+2. the test itself, `suite_path::name`, when there is no trace or nothing in it
+   but library frames;
+3. any frame, as a last resort.
+
+```text
+org.opentest4j.AssertionFailedError: expected: <true> but was: <false> at com.example.checkout.CartTest.totals(CartTest.java)
+AssertionError: assert False in tests/test_cart.py::test_totals
+```
+
+A message that names anything — a service, a status, a field, a key — groups
+across tests, because the same words failing in twenty tests are usually one
+problem: `expected status 200 but got 502` from twenty tests is one outage. A
+failure with no message is located the same way as one whose message names
+nothing; one with no type, no message and no trace gets no group.
+
+### The fingerprint
+
+`sha256("failure", workspace, project, signature)`, cut to 16 hex digits. Per
+project, because triage belongs to whoever owns the failure: *known, PAY-1234* on
+a checkout failure must not quietly explain the same words failing in another
+service. Every attempt stores the fingerprint it was given when it was written,
+so **changing these rules re-groups history**: they change only together with a
+migration that recomputes `attempts.failure_group`, as `0005_failure_groups`
+computed it for the history recorded before groups existed.
+
+### The numbers
+
+A group's counts are never stored. They are read from `attempts`, joined to the
+runs the request's filters select — the same filters, and the same window, as
+the run list — so a group can never claim more failures than the results hold,
+and narrowing to one branch narrows its counts.
+
+| Field | Meaning |
+|---|---|
+| `occurrences` | failing attempts inside the filters; a retry that failed twice counts twice |
+| `tests` | distinct tests among them |
+| `runs` | distinct runs among them |
+| `last_seen_at` | the start of the newest of those runs |
+| `first_seen_at` | ever, not just inside the window — and moved back if an older run is imported late |
+
+What *is* stored is what no query can derive: the title (from the first failure
+seen), when it was first seen, and the triage. The row outlives the runs
+retention deletes, so a failure marked fixed in March that comes back in June is
+still a regression, though March is long gone.
+
+### Triage, and what "regressed" means
+
+A group carries a person's verdict: `untriaged`, `investigating`, `known`,
+`fixed` or `ignored`, an owner, an issue link and a note.
+
+**Regressed** is not a stored status. A group is regressed when it is marked
+`fixed` and has failed in a run that *started* after the fix was recorded
+(`resolved_at`). Marking a group fixed starts that clock — when it was not fixed
+before, or when it was and has regressed since; saving a fixed group's note or
+owner leaves the clock alone, so editing the ticket link can never hide a
+regression. Any other status clears `resolved_at`.
+
+On a run's page, a group is **new** when that run is the first one it was ever
+seen in.
+
+**Triage never changes a result.** An `ignored` failure still fails its test, its
+run, and every pass rate on this page. Triage is a note on the failure, and the
+counts above do not read it.

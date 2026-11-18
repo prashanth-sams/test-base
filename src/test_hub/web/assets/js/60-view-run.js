@@ -130,6 +130,8 @@
       // an answer; an absent panel is the reader wondering whether the feature
       // is broken, and the first run of any new branch would silently lose it.
       var nodes = [backLink(), header(run), summaryRow(detail), comparisonCard(detail)];
+      var grouped = failuresCard(detail);
+      if (grouped) { nodes.push(grouped); }
       if ((run.warnings || []).length) { nodes.push(warningsCard(run.warnings)); }
       nodes.push(suitesCard(detail));
       nodes.push(testsSection);
@@ -403,6 +405,49 @@
     }
 
     /* ---------------------------------------------------------- warnings */
+
+    /* What broke, once per distinct failure rather than once per red test,
+     * with the question a red run raises first answered on each row: is this
+     * new, or already known — and to whom? */
+    function failuresCard(detail) {
+      var groups = detail.failure_groups || [];
+      if (!groups.length) { return null; }
+      var names = {};
+      (detail.tests || []).forEach(function (test) { names[String(test.id)] = test.name; });
+      var fresh = groups.filter(function (group) { return group.new; }).length;
+      var rows = groups.map(function (group) {
+        var triage = group.triage || {};
+        var chips = group.test_ids.slice(0, 6).map(function (id) {
+          return ui.chip(names[String(id)] || util.shortId(id), util.buildHash(['tests', id]));
+        });
+        if (group.test_ids.length > 6) {
+          chips.push(el('span', { className: 'subtle',
+            text: 'and ' + util.formatNumber(group.test_ids.length - 6) + ' more' }));
+        }
+        return el('div', { className: 'taxonomy__row' }, [
+          el('div', { className: 'taxonomy__head' }, [
+            ui.triagePill(group),
+            ui.link(util.buildHash(['failures', group.fingerprint]), group.title),
+            el('span', { className: 'subtle', text: util.formatNumber(group.test_ids.length) + ' ' +
+              util.pluralize(group.test_ids.length, 'test') }),
+            group.new ? ui.verdictBadge('new', 'First seen in this run') : null,
+            triage.owner ? el('span', { className: 'subtle', text: triage.owner }) : null,
+            triage.issue_url ? ui.externalLink(triage.issue_url, 'Issue') : null
+          ]),
+          // Where it failed, when that is what tells it from its look-alikes.
+          group.location ? el('div', { className: 'taxonomy__where mono subtle truncate',
+            text: group.location }) : null,
+          el('div', { className: 'chips' }, chips)
+        ]);
+      });
+      return ui.card({
+        title: 'Failures in this run',
+        icon: 'bug',
+        hint: util.formatNumber(groups.length) + ' distinct ' + util.pluralize(groups.length, 'failure') +
+          (fresh ? ' · ' + util.formatNumber(fresh) + ' new' : ''),
+        body: el('div', { className: 'taxonomy' }, rows)
+      });
+    }
 
     function warningsCard(warnings) {
       return ui.card({

@@ -16,9 +16,10 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
 from test_hub.domain.events import DomainEvent
+from test_hub.domain.failures import TriageStatus
 from test_hub.domain.models import (
     Artifact,
     ArtifactKind,
@@ -347,3 +348,43 @@ class PruneResponse(_Response):
     by_project: dict[str, int]
     oldest: AwareDatetime | None = None
     newest: AwareDatetime | None = None
+
+
+# ------------------------------------------------------------------ triage
+
+
+class TriageRequest(_Request):
+    """``PATCH /api/v1/failures/{fingerprint}``.
+
+    Only the fields present change. ``null`` or an empty string clears
+    ``owner``, ``issue_url`` and ``note``; ``status`` cannot be cleared, only
+    set — ``untriaged`` is how to take a verdict back.
+    """
+
+    status: TriageStatus | None = None
+    owner: Annotated[str, Field(max_length=120)] | None = None
+    issue_url: Annotated[str, Field(max_length=2048)] | None = None
+    note: Annotated[str, Field(max_length=4000)] | None = None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _settable(cls, value: object) -> object:
+        # Sent as null, it would be a verdict that changes nothing yet still
+        # stamps the group as triaged just now.
+        if value is None:
+            raise ValueError("status cannot be cleared; set it to untriaged instead")
+        return value
+
+    @field_validator("owner", "issue_url", "note", mode="before")
+    @classmethod
+    def _strip(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("issue_url")
+    @classmethod
+    def _web_link(cls, value: str | None) -> str | None:
+        # A link the dashboard renders as an <a href>: only http(s), so a
+        # `javascript:` URL can never become one.
+        if value and not value.lower().startswith(("http://", "https://")):
+            raise ValueError("issue_url must be an http:// or https:// link")
+        return value or None

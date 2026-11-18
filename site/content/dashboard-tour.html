@@ -194,6 +194,10 @@ was passing in the previous run is marked <b>new</b>. Failures the framework did
 classify are filed as <em>Unclassified</em>, never under the test's own name, which would
 give every failure its own bucket and turn the taxonomy into a list.</p>
 
+<p>The card reads five runs and forgets them. The <a href="#failures">Failures</a> page,
+linked from it, groups every failure in the window and keeps what the team decided about
+each one.</p>
+
 <h3 id="analytics-where">Suites, owners and time</h3>
 
 <p><b>Suite hotspots</b> stacks failing results against everything else for the busiest
@@ -226,6 +230,38 @@ the API cannot express forced it to fetch a page and refine it. The table says w
 <p>Each row carries the run's status, project, team and component, its environment and
 branch, the framework and language if the publisher said, the counts, the duration, and a
 live badge while it is still going.</p>
+
+<h2 id="failures">Failures — every distinct failure, and what was decided about it</h2>
+
+<p>A run with forty red tests may have failed for one reason or for forty. This page says
+which. Every failed or errored attempt is reduced to its exception type and the first line
+of its message, with the values that change every run — durations, timestamps, ids, ports —
+scrubbed out, and failures in one project that read the same are one <b>group</b>, across
+tests and runs. A message that only says <em>that</em> a check failed — <code>expected:
+&lt;true&gt; but was: &lt;false&gt;</code> — is told apart by where it failed instead, and
+the row says where. The rules are in <a href="metrics.html#failure-groups">Metrics</a>.</p>
+
+<h3 id="failures-list">The list</h3>
+
+<p>Every group that failed inside the window and filters, with its triage, how many
+failures, tests and runs, and when it was last and first seen — first seen being ever, not
+just in the window. Filter by triage (<b>Regressed</b> is a filter of its own), order by
+most recent or most failures, and search titles, owners and issue links. Like every list
+here, all of it lives in the URL.</p>
+
+<h3 id="failures-group">A group's page</h3>
+
+<p>The triage form — status, owner, issue link, note — beside the window's numbers and the
+signature; then the newest failure in full, with its stack trace, the tests that failed
+this way, and the latest occurrences, each linking to its run. A verdict is kept with the
+group for good, even after retention deletes the runs it was made on, so the next run that
+fails the same way arrives already explained. A group marked <b>fixed</b> that fails in a
+run that started afterwards shows as <b>Regressed</b> wherever it appears.</p>
+
+<div class="note"><span class="note__title">Triage is a note, never a result</span>An
+<em>ignored</em> failure still fails its test, its run and every pass rate. Saving triage is
+a write: on a server with tokens the form says why it cannot save, unless the operator set
+<code>TEST_HUB_OPEN_TRIAGE=true</code>.</div>
 
 <h2 id="run-detail">Run detail — everything about one run</h2>
 
@@ -263,6 +299,13 @@ There is a link to open the baseline.</p>
 alarming</span>A renamed test is a removed identity and an added one, because identity is
 derived from the name. That is the correct answer — it genuinely is a different test now —
 but it means a refactor produces a long "Removed" list. Read it alongside "Added".</div>
+
+<h3 id="run-failures">Failures in this run</h3>
+
+<p>The run's failures once per distinct failure rather than once per red test, widest
+first, each with its triage, its owner and issue, the tests it hit, and a <b>new</b> badge
+when this run is the first one it was ever seen in — the question a red run raises first:
+did we just break this, or was it already broken?</p>
 
 <h3 id="run-warnings">Parser warnings</h3>
 
@@ -313,6 +356,9 @@ trace, and any stdout, stderr or captured logs.</p>
 <p>A retry is a separate execution with its own output, not a correction of the one before
 it — so the failure that a rerun later "fixed" is still on the page. That is the argument for
 the event model, made visible.</p>
+
+<p>A failing attempt links to its failure group: every other test that failed the same way,
+and whatever the team has decided about it.</p>
 
 <div class="note"><span class="note__title">The bytes are the bytes</span>Stack traces, logs
 and stdout arrive as text nodes inside a <code>&lt;pre&gt;</code>. There is no formatting

@@ -26,6 +26,16 @@
     sun: ['M12 17.5a5.5 5.5 0 1 0 0-11 5.5 5.5 0 0 0 0 11Z', 'M12 1.8v2.4M12 19.8v2.4M4.2 12H1.8M22.2 12h-2.4M6.5 6.5 4.8 4.8M19.2 19.2l-1.7-1.7M17.5 6.5l1.7-1.7M4.8 19.2l1.7-1.7'],
     moon: ['M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1Z'],
     chevron: ['m9 6 6 6-6 6'],
+    // The rail's toggle: a window with its left pane ruled off, as VS Code
+    // draws "Toggle Primary Side Bar", and a chevron saying which way it goes.
+    collapse: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M9 4.5v15', 'm16 9-3 3 3 3'],
+    expand: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M9 4.5v15', 'm13 9 3 3-3 3'],
+    // The activity panel's toggle: the same window with its right pane ruled
+    // off instead, VS Code's "Toggle Secondary Side Bar", the chevron again
+    // saying which way the divider will move.
+    panelhide: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M15 4.5v15', 'm8 9 3 3-3 3'],
+    panelshow: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M15 4.5v15', 'm11 9-3 3 3 3'],
+    close: ['M6.5 6.5l11 11M17.5 6.5l-11 11'],
     alert: ['M12 9v4.5M12 17h.01', 'M10.3 3.9 2.6 17.4A2 2 0 0 0 4.3 20.4h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z'],
     inbox: ['M3.5 13.5h4l1.5 3h6l1.5-3h4', 'M5.6 4.8h12.8l2.1 8.7v4a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2v-4Z'],
     refresh: ['M20.5 12a8.5 8.5 0 1 1-2.6-6.1', 'M20.8 4.2v4.6h-4.6'],
@@ -83,6 +93,9 @@
     'camera': { box: '128 -64 1792 1792', d: 'M1024 672q119 0 203.5 84.5t84.5 203.5-84.5 203.5-203.5 84.5-203.5-84.5-84.5-203.5 84.5-203.5 203.5-84.5zm704-416q106 0 181 75t75 181v896q0 106-75 181t-181 75h-1408q-106 0-181-75t-75-181v-896q0-106 75-181t181-75h224l51-136q19-49 69.5-84.5t103.5-35.5h512q53 0 103.5 35.5t69.5 84.5l51 136h224zm-704 1152q185 0 316.5-131.5t131.5-316.5-131.5-316.5-316.5-131.5-316.5 131.5-131.5 316.5 131.5 316.5 316.5 131.5z' },
     'exchange': { box: '0 64 1792 1792', d: 'M1792 1184v192q0 13-9.5 22.5t-22.5 9.5h-1376v192q0 13-9.5 22.5t-22.5 9.5q-12 0-24-10l-319-320q-9-9-9-22 0-14 9-23l320-320q9-9 23-9 13 0 22.5 9.5t9.5 22.5v192h1376q13 0 22.5 9.5t9.5 22.5zm0-544q0 14-9 23l-320 320q-9 9-23 9-13 0-22.5-9.5t-9.5-22.5v-192h-1376q-13 0-22.5-9.5t-9.5-22.5v-192q0-13 9.5-22.5t22.5-9.5h1376v-192q0-14 9-23t23-9q12 0 24 10l319 319q9 9 9 23z' },
     'shield': { box: '0 0 1792 1792', d: 'M1344 960v-640h-448v1137q119-63 213-137 235-184 235-360zm192-768v768q0 86-33.5 170.5t-83 150-118 127.5-126.5 103-121 77.5-89.5 49.5-42.5 20q-12 6-26 6t-26-6q-16-7-42.5-20t-89.5-49.5-121-77.5-126.5-103-118-127.5-83-150-33.5-170.5v-768q0-26 19-45t45-19h1152q26 0 45 19t19 45z' },
+    // Drawn for Test Hub rather than taken from Font Awesome: a solid beetle on
+    // the same 1792-unit square, for Failures.
+    'bug': { box: '0 0 1792 1792', d: 'M864 656A336 440 0 0 0 864 1536ZM928 656A336 440 0 0 1 928 1536ZM736 500A160 160 0 1 0 1056 500A160 160 0 1 0 736 500ZM641 841L341 681L299 759L599 919ZM1193 919L1493 759L1451 681L1151 841ZM560 1052L240 1052L240 1140L560 1140ZM1232 1140L1552 1140L1552 1052L1232 1052ZM598 1292L298 1462L342 1538L642 1368ZM1150 1368L1450 1538L1494 1462L1194 1292ZM845 360L705 188L655 228L795 400ZM997 400L1137 228L1087 188L947 360Z' },
     'question-circle': { box: '-128 0 1792 1792', d: 'M1024 1376v-192q0-14-9-23t-23-9h-192q-14 0-23 9t-9 23v192q0 14 9 23t23 9h192q14 0 23-9t9-23zm256-672q0-88-55.5-163t-138.5-116-170-41q-243 0-371 213-15 24 8 42l132 100q7 6 19 6 16 0 25-12 53-68 86-92 34-24 86-24 48 0 85.5 26t37.5 59q0 38-20 61t-68 45q-63 28-115.5 86.5t-52.5 125.5v36q0 14 9 23t23 9h192q14 0 23-9t9-23q0-19 21.5-49.5t54.5-49.5q32-18 49-28.5t46-35 44.5-48 28-60.5 12.5-81zm384 192q0 209-103 385.5t-279.5 279.5-385.5 103-385.5-103-279.5-279.5-103-385.5 103-385.5 279.5-279.5 385.5-103 385.5 103 279.5 279.5 103 385.5z' }
   };
 
@@ -143,6 +156,27 @@
       text: opts.label || util.statusLabel(value),
       attrs: opts.title ? { title: opts.title } : null
     });
+  }
+
+  /* How a failure group's triage reads, in the status colours the rest of the
+   * dashboard already uses: green for fixed, red for a regression, amber for a
+   * known issue. A regression outranks the stored status — "fixed" over a
+   * failure that is happening again would be the one wrong thing to show. */
+  var TRIAGE_PILLS = {
+    untriaged: { status: 'queued', label: 'Untriaged' },
+    investigating: { status: 'running', label: 'Investigating' },
+    known: { status: 'skipped', label: 'Known issue' },
+    fixed: { status: 'passed', label: 'Fixed' },
+    ignored: { status: 'cancelled', label: 'Ignored' }
+  };
+
+  function triagePill(group) {
+    if (group && group.regressed) {
+      return statusPill('failed', { label: 'Regressed', title: 'Marked fixed, and failing again since' });
+    }
+    var triage = (group && group.triage) || {};
+    var spec = TRIAGE_PILLS[triage.status] || TRIAGE_PILLS.untriaged;
+    return statusPill(spec.status, { label: spec.label });
   }
 
   function liveBadge(text) {
@@ -1648,6 +1682,48 @@
     };
   }
 
+  /* The rail's fold, VS Code's "Toggle Primary Side Bar": one button that
+   * takes the rail down to its icons and brings the labels back. Its name is
+   * what it will do — "Collapse sidebar", "Expand sidebar" — and its chevron
+   * points that way. Like the theme switch, it listens to the preference rather
+   * than to its own click, so the keyboard shortcut moves it as well.
+   *
+   * `data-tip` is the name the rail's tooltip shows; `data-tip-always` because
+   * this is the one control in the rail with no visible words even when it is
+   * open. */
+  function railToggle(options) {
+    var opts = options || {};
+    var node = el('button', {
+      className: 'railtoggle',
+      attrs: {
+        type: 'button',
+        'aria-controls': opts.controls || null,
+        'data-tip-always': 'true'
+      },
+      on: {
+        click: function () { util.rail.toggle(); }
+      }
+    });
+
+    function sync() {
+      var collapsed = util.rail.collapsed();
+      var label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+      node.setAttribute('aria-expanded', String(!collapsed));
+      node.setAttribute('aria-label', label);
+      node.setAttribute('data-tip', opts.shortcut ? label + ' (' + opts.shortcut + ')' : label);
+      if (opts.shortcut) { node.setAttribute('aria-keyshortcuts', opts.keys || opts.shortcut); }
+      util.replace(node, icon(collapsed ? 'expand' : 'collapse', 18));
+    }
+
+    var stopListening = util.rail.onChange(sync);
+    sync();
+
+    return {
+      el: node,
+      destroy: function () { if (stopListening) { stopListening(); } }
+    };
+  }
+
   function menuSection(title, children) {
     return el('div', { className: 'menu__section' }, [
       title ? el('div', { className: 'menu__label', text: title }) : null,
@@ -2015,7 +2091,9 @@
     popover: popover,
     menuSection: menuSection,
     themeSwitch: themeSwitch,
+    railToggle: railToggle,
     statusPill: statusPill,
+    triagePill: triagePill,
     liveBadge: liveBadge,
     tag: tag,
     tagList: tagList,
@@ -2049,10 +2127,15 @@
     segmented: segmented,
     windowPicker: windowPicker,
     statusBars: statusBars,
-    // The live timeline (42-timeline.js) stacks the same classes in the same
-    // order, so the two charts never disagree about what a colour means.
+    // The live timeline (42-timeline.js) and the activity panel's progress
+    // bars (85-activity.js) stack the same classes in the same order, so no
+    // two charts disagree about what a colour means.
     statusBarClasses: STATUS_BAR_CLASSES,
     statusBarTally: statusBarTally,
-    statusBarSentence: statusBarSentence
+    statusBarSentence: statusBarSentence,
+    // For anything else patched in place on live updates: a write that
+    // changes nothing is skipped, so nothing is announced again for nothing.
+    setText: setText,
+    setAttr: setAttr
   };
 })(window, document);

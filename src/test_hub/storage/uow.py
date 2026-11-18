@@ -28,6 +28,7 @@ from typing import Any, Protocol
 from test_hub.config import Settings
 from test_hub.storage.artifacts import FilesystemArtifactStore
 from test_hub.storage.db import Database
+from test_hub.storage.failures import SqlFailureRepository
 from test_hub.storage.locks import WriteLocks
 from test_hub.storage.repositories import SqlEventRepository, SqlRunRepository
 
@@ -55,6 +56,7 @@ class SqlUnitOfWork:
 
         self.runs = SqlRunRepository(self._session, settings)
         self.events = SqlEventRepository(self._session, settings, self.runs, locks=self._locks)
+        self.failures = SqlFailureRepository(self._session)
         self.artifacts = FilesystemArtifactStore(
             settings.resolved_artifacts_dir, self._session, settings
         )

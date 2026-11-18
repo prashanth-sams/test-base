@@ -28,6 +28,8 @@
     coverage: function () { return TestHub.views.coverage; },
     runs: function () { return TestHub.views.runs; },
     run: function () { return TestHub.views.run; },
+    failures: function () { return TestHub.views.failures; },
+    failure: function () { return TestHub.views.failure; },
     test: function () { return TestHub.views.test; },
     settings: function () { return TestHub.views.settings; },
     help: function () { return TestHub.views.help; }
@@ -75,17 +77,23 @@
     var brandMarkHost = document.getElementById('th-brand-mark');
     var brandSub = document.getElementById('th-brand-sub');
     var footerMeta = document.getElementById('th-footer-meta');
+    var activityHost = document.getElementById('th-activity');
+    var activityToggleHost = document.getElementById('th-activity-toggle');
     var navLinks = document.querySelectorAll('[data-route]');
 
     /* The rail's icons, and the brand's mark above them, come from the
      * component kit rather than from inline SVG in index.html, so there is a
-     * single copy of each path to fix. */
+     * single copy of each path to fix. Each link's words go into a span of
+     * their own beside the icon: the collapsed rail hides that span visually
+     * and leaves it in place as the link's accessible name, and the same words
+     * are the tooltip the icon shows instead. */
     if (brandMarkHost) { util.replace(brandMarkHost, ui.brandMark()); }
     for (var n = 0; n < navLinks.length; n++) {
-      var iconName = navLinks[n].getAttribute('data-icon');
-      if (iconName) {
-        navLinks[n].insertBefore(ui.railIcon(iconName, 16), navLinks[n].firstChild);
-      }
+      var navLink = navLinks[n];
+      var iconName = navLink.getAttribute('data-icon');
+      var words = el('span', { className: 'nav__text', text: navLink.textContent.trim() });
+      navLink.setAttribute('data-tip', words.textContent);
+      util.replace(navLink, [iconName ? ui.railIcon(iconName, 16) : null, words]);
     }
 
     var current = { name: null, view: null };
@@ -101,8 +109,23 @@
     // The theme is already resolved by the bootstrap in 00-util.js; this only
     // mounts the control that changes it.
     if (appearanceHost) {
-      util.replace(appearanceHost, ui.themeSwitch().el);
+      var themeSwitch = ui.themeSwitch().el;
+      themeSwitch.setAttribute('data-tip', 'Dark mode');
+      util.replace(appearanceHost, themeSwitch);
     }
+
+    /* ------------------------------------------------------------- rail */
+
+    railChrome();
+
+    /* --------------------------------------------------------- activity */
+
+    /* The panel on the right: what is running and what just ran, beside every
+     * page. Mounted before the store starts, so the store already knows
+     * whether the panel is on screen when it makes its first loads. */
+    var activity = activityHost
+      ? TestHub.activity.create(ctx, { panel: activityHost, toggle: activityToggleHost })
+      : null;
 
     /* -------------------------------------------------------------- head */
 
@@ -227,10 +250,14 @@
 
     var navScroller = document.querySelector('.nav');
 
+    /** The rail link a route lives under: a run or a test under Runs, one
+     *  failure under Failures, everything else under its own name. */
+    function railRouteOf(name) {
+      return name === 'run' || name === 'test' ? 'runs' : name === 'failure' ? 'failures' : name;
+    }
+
     function syncNav(state) {
-      var name = state.route.name === 'run' || state.route.name === 'test'
-        ? 'runs'
-        : state.route.name;
+      var name = railRouteOf(state.route.name);
       var active = null;
       for (var i = 0; i < navLinks.length; i++) {
         var link = navLinks[i];
@@ -275,6 +302,106 @@
       }
     }
 
+    /* -------------------------------------------------------- page title */
+
+    /* The header carries the page's title, led by the icon the page has in
+     * the rail. Each view still builds its whole heading at the top of itself
+     * — title, description, breadcrumbs, actions — and only the `<h1>` is
+     * lifted out of it; the rest stays in the page, over the content it
+     * describes. An observer rather than a hook in each view: the detail views
+     * redraw their heading on every live update, and the observer sees each
+     * redraw without any view knowing the header exists. Its callback is a
+     * microtask, so it runs before the browser paints and a title is never
+     * seen in the page first. */
+    var titleSlot = document.getElementById('th-page-title');
+    var lifting = !!(titleSlot && window.MutationObserver);
+    var lifted = { icon: null, title: null };
+
+    //: What the header says while a detail page is still loading, or failed
+    //: to: the kind of page it is. Every other route takes its rail label.
+    var FALLBACK_TITLES = { run: 'Run', test: 'Test', failure: 'Failure', settings: 'Settings' };
+
+    //: Settings is the one page with no link in the rail; it takes the gear
+    //: its own entry point in the header menu wears.
+    var FALLBACK_ICONS = { settings: 'gear' };
+
+    function railLinkOf(name) {
+      return document.querySelector('.nav__link[data-route="' + railRouteOf(name) + '"]');
+    }
+
+    function titleIcon(name) {
+      var link = railLinkOf(name);
+      var icon = (link && link.getAttribute('data-icon')) || FALLBACK_ICONS[name];
+      if (!icon) { return null; }
+      return el('span', { className: 'topbar__icon', attrs: { 'aria-hidden': 'true' } },
+        ui.railIcon(icon, 20));
+    }
+
+    function fallbackTitle(name) {
+      var label = FALLBACK_TITLES[name];
+      if (!label) {
+        var link = railLinkOf(name);
+        var words = link && link.querySelector('.nav__text');
+        label = words ? words.textContent : '';
+      }
+      return label ? el('h1', {}, el('span', { className: 'page-head__name', text: label })) : null;
+    }
+
+    /* The title's words go into a span of their own, so a long run or test
+     * name can be cut short with an ellipsis while the status pill beside it
+     * stays whole — a text node in a flex row cannot be truncated. */
+    function prepareTitle(h1) {
+      for (var node = h1.firstChild; node; node = node.nextSibling) {
+        if (node.nodeType === 3 && node.nodeValue.trim()) {
+          var name = el('span', { className: 'page-head__name', text: node.nodeValue });
+          h1.replaceChild(name, node);
+          node = name;
+        }
+      }
+      return h1;
+    }
+
+    function drawTitle() {
+      var wanted = [];
+      if (lifted.icon) { wanted.push(lifted.icon); }
+      if (lifted.title) { wanted.push(lifted.title); }
+      var same = titleSlot.childNodes.length === wanted.length;
+      for (var i = 0; same && i < wanted.length; i++) {
+        same = titleSlot.childNodes[i] === wanted[i];
+      }
+      if (!same) { util.replace(titleSlot, wanted); }
+    }
+
+    function resetTitle(name) {
+      if (!lifting) { return; }
+      lifted.icon = titleIcon(name);
+      lifted.title = fallbackTitle(name);
+      drawTitle();
+    }
+
+    function liftTitle() {
+      var h1 = viewHost.querySelector('.page-head h1');
+      if (!h1) { return; }
+      lifted.title = prepareTitle(h1);
+      drawTitle();
+    }
+
+    if (lifting) {
+      new window.MutationObserver(liftTitle).observe(viewHost, { childList: true, subtree: true });
+
+      // A title cut short shows the whole of it on hover. Asked at hover time
+      // rather than stamped on once: a detail page's title changes under it.
+      titleSlot.addEventListener('mouseover', function (event) {
+        var node = event.target;
+        if (!node.classList || !node.classList.contains('page-head__name')) { return; }
+        if (node.scrollWidth > node.clientWidth) {
+          node.setAttribute('title', node.textContent.trim());
+        } else {
+          node.removeAttribute('title');
+        }
+      });
+    }
+
     /* ------------------------------------------------------------ router */
 
     function mount(state) {
@@ -284,14 +411,24 @@
       var factory = VIEWS[name] || VIEWS.overview;
       var module = factory();
       current = { name: name, view: module.create(ctx) };
+      // The old view's heading goes with it, before the new one can be lifted.
+      resetTitle(name);
       util.replace(viewHost, current.view.el);
     }
 
     store.on(function (event) {
       var state = event.state;
+      // The panel's own section goes to the panel and nowhere else. A view
+      // told about it would redraw on every live event for data it does not
+      // show — and most views redraw on any section they do not recognise.
+      if (event.section === 'activity') {
+        if (activity) { activity.update(state); }
+        return;
+      }
       if (event.section === 'route') {
         mount(state);
         syncNav(state);
+        if (activity) { activity.syncRoute(state.route); }
       }
       if (!current.view) { mount(state); }
       if (event.section === 'status') { syncStatus(state); }
@@ -319,7 +456,116 @@
     }
     mount(store.state);
     syncNav(store.state);
+    if (activity) { activity.syncRoute(store.state.route); }
     if (current.view) { current.view.update(store.state, 'route'); }
+  }
+
+  /* The rail's fold: the toggle in its head, Ctrl+B — Cmd+B on a Mac — as in
+   * VS Code, and the tooltips that name each icon while the rail is collapsed.
+   * None of it applies under 860px, where the rail is a bar across the top and
+   * there is nothing to fold: CSS hides the toggle there, and the shortcut and
+   * the tips check the same breakpoint. */
+  var BAR_QUERY = '(max-width: 860px)';
+
+  function railChrome() {
+    var rail = document.getElementById('th-rail');
+    var head = document.getElementById('th-rail-head');
+    if (!rail || !head) { return; }
+
+    var nav = window.navigator || {};
+    var mac = /Mac|iPhone|iPad|iPod/.test(nav.platform || nav.userAgent || '');
+    head.appendChild(ui.railToggle({
+      controls: rail.id,
+      shortcut: mac ? '⌘B' : 'Ctrl+B',
+      keys: mac ? 'Meta+B' : 'Control+B'
+    }).el);
+
+    var barQuery = null;
+    try {
+      barQuery = window.matchMedia ? window.matchMedia(BAR_QUERY) : null;
+    } catch (err) {
+      barQuery = null;
+    }
+    function isBar() { return !!(barQuery && barQuery.matches); }
+
+    // Not while typing: a filter box is the one place a reader might mean the
+    // letter, and a rail that folds under the cursor mid-word is a bug report.
+    document.addEventListener('keydown', function (event) {
+      if (event.defaultPrevented || event.altKey || event.shiftKey) { return; }
+      var held = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+      if (!held || String(event.key).toLowerCase() !== 'b') { return; }
+      if (isTyping(event.target) || isBar()) { return; }
+      event.preventDefault();
+      util.rail.toggle();
+    });
+
+    /* One tooltip for the whole rail, out to the right of the icon the way the
+     * activity bar names its icons. It is mounted on <body> and positioned
+     * `fixed` because the rail scrolls on a short screen, and anything inside
+     * a scroller is clipped at its edge — here, 48px from the left. It is
+     * aria-hidden: every name it shows is already the accessible name of the
+     * control under it, so announcing it as well would say everything twice. */
+    var tip = el('div', { className: 'railtip', attrs: { 'aria-hidden': 'true' } });
+    tip.hidden = true;
+    document.body.appendChild(tip);
+    var anchor = null;
+
+    function tipTarget(node) {
+      while (node && node !== rail) {
+        if (node.nodeType === 1 && node.hasAttribute('data-tip')) { return node; }
+        node = node.parentNode;
+      }
+      return null;
+    }
+
+    function tipText(node) {
+      var text = node.getAttribute('data-tip');
+      if (node.getAttribute('role') === 'switch') {
+        text += node.getAttribute('aria-checked') === 'true' ? ' · On' : ' · Off';
+      }
+      return text;
+    }
+
+    function hideTip() {
+      anchor = null;
+      tip.hidden = true;
+    }
+
+    function showTip(node) {
+      var wanted = node && !isBar() &&
+        (util.rail.collapsed() || node.getAttribute('data-tip-always') === 'true');
+      if (!wanted) {
+        hideTip();
+        return;
+      }
+      anchor = node;
+      tip.textContent = tipText(node);
+      var box = node.getBoundingClientRect();
+      tip.style.top = Math.round(box.top + box.height / 2) + 'px';
+      tip.style.left = Math.round(box.right + 8) + 'px';
+      tip.hidden = false;
+    }
+
+    rail.addEventListener('mouseover', function (event) {
+      var node = tipTarget(event.target);
+      if (node !== anchor) { showTip(node); }
+    });
+    rail.addEventListener('mouseleave', hideTip);
+    rail.addEventListener('focusin', function (event) { showTip(tipTarget(event.target)); });
+    rail.addEventListener('focusout', hideTip);
+    rail.addEventListener('scroll', hideTip);
+    window.addEventListener('resize', hideTip);
+    // The toggle moves when the rail folds, so a tip left up would point at
+    // where it used to be. The dark-mode tip re-reads its On / Off instead.
+    util.rail.onChange(hideTip);
+    util.theme.onChange(function () { if (anchor) { showTip(anchor); } });
+  }
+
+  function isTyping(node) {
+    if (!node || node.nodeType !== 1) { return false; }
+    if (node.isContentEditable) { return true; }
+    var tag = node.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
   }
 
   function ready(fn) {

@@ -21,6 +21,44 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Added
 
+- **The activity panel: what is running and what just ran, beside every page.**
+  A column on the right of the dashboard shows every run still in flight, with
+  a bar that fills as its results arrive; the newest finished runs, each one
+  click from its page, with the run on screen marked; and the last 24 hours —
+  pass rate, runs and failed tests by the hour — on the overview's terms: pass
+  rate against 0–100 with the day's rate dashed across it, and an hour with no
+  runs a gap rather than a zero. It updates live and is patched in place, so
+  bars grow rather than blink and keyboard focus stays where it was. The button
+  at the end of the header hides it, and the choice is remembered — applied
+  before first paint, like the rail's fold. Below 1360px, where a third column
+  would squeeze the page, the same button opens it as a sheet over the page
+  instead, closed by Escape, a click outside it, or following a link in it. It
+  reads one 24-hour `GET /api/v1/overview` — the poll-friendly answer the
+  server computes once per change however many dashboards ask — and only while
+  it is on screen.
+- **Failure groups and triage: what broke, once per distinct failure.** Every
+  failed or errored attempt is reduced to a signature — its exception type and
+  the first line of its message, with timestamps, ids, durations and other
+  values that change every run scrubbed out — and failures in one project with
+  the same signature are one group, across tests and runs. A message that says
+  only *that* a check failed (`expected: <true> but was: <false>`,
+  `expect(received).toBe(expected)`) is told apart by where it failed instead,
+  so every `assertTrue` in a project is not one failure. A new **Failures** page
+  lists the groups in the window with how often, in how many tests and runs,
+  first and last seen, filters by triage and searches by message, owner or
+  issue; a group's page shows its newest failure in full, the tests it hit and
+  where it struck. Triage — *untriaged*, *investigating*, *known*, *fixed*,
+  *ignored*, an owner, an issue link, a note — is kept with the group for good,
+  even after retention deletes its runs, so the next run that fails the same way
+  arrives already explained, and one marked *fixed* that fails again is flagged
+  **Regressed**. The run page gains **Failures in this run**, marking what is
+  new in it; a test's failing attempts link to their group; Analytics links
+  "Why runs fail" to the page. Triage never changes a result. API:
+  [`GET /api/v1/failures`](docs/api.md#get-apiv1failures), `GET` and `PATCH
+  /api/v1/failures/{fingerprint}`; SDK: `list_failures`, `get_failure`,
+  `triage_failure`. Triage is a write unless `TEST_HUB_OPEN_TRIAGE=true` opens
+  it to every reader. Migration `0005_failure_groups` groups the failures
+  already stored. The rules are in [metrics](docs/metrics.md#failure-groups).
 - **Several report files into one run, all or nothing.** `test-hub publish` and
   `test-hub ingest` take any number of files — `build/test-results/test/*.xml`
   — and `POST /api/v1/imports` takes `file` more than once. Every file is
@@ -239,6 +277,12 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Fixed
 
+- **Six tiles no longer leave one orphaned on a row of its own.** The
+  overview's six KPI tiles and the six on Analytics were laid out by
+  `auto-fit`, which made five and one of them on any page a little narrower
+  than six tiles — a 1440px laptop with the activity panel open among them.
+  They now sit six across or three and three, whatever the rail and the panel
+  leave the page, and two by two on a phone as before.
 - **A second report file imported into a run was silently dropped.** The
   adapters derive event ids from `(source, run, sequence, type)` and every file
   numbers its events from 1, so the second file's events matched the first

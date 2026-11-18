@@ -40,11 +40,13 @@
 <script src="assets/js/54-view-metrics.js"></script>
 <script src="assets/js/55-view-runs.js"></script>
 <script src="assets/js/56-view-evidence.js"></script>
+<script src="assets/js/57-view-failures.js"></script>
 <script src="assets/js/60-view-run.js"></script>
 <script src="assets/js/65-view-test.js"></script>
 <script src="assets/js/70-view-settings.js"></script>
 <script src="assets/js/75-view-help.js"></script>
 <script src="assets/js/80-settings.js"></script>
+<script src="assets/js/85-activity.js"></script>
 <script src="assets/js/90-app.js"></script>
 </head>
 <body>
@@ -61,14 +63,22 @@
 
        The icons are attached in 90-app.js from `data-icon`, not written out
        here: the path data lives once, in the icon set in 40-components.js. -->
-  <aside class="sidebar">
-    <a class="brand" href="#/overview">
-      <!-- The mark is drawn into this box at boot, like the icons below. The
-           box is sized in app.css, so drawing it moves nothing. -->
-      <span class="brand__mark" id="th-brand-mark" aria-hidden="true"></span>
-      <span>Test Hub</span>
-      <span class="brand__sub" id="th-brand-sub"></span>
-    </a>
+  <aside class="sidebar" id="th-rail">
+    <!-- The brand shares its row with the rail's collapse toggle, which 90-app.js
+         builds into this head (`ui.railToggle`). Collapsed, the rail is a strip of
+         icons like VS Code's activity bar: the head stacks the mark over the
+         toggle, every word goes visually hidden but stays in the accessibility
+         tree, and each icon names itself in a tooltip. The state is on <html> as
+         `data-rail`, set before first paint by the bootstrap in 00-util.js. -->
+    <div class="sidebar__head" id="th-rail-head">
+      <a class="brand" href="#/overview" data-tip="Test Hub">
+        <!-- The mark is drawn into this box at boot, like the icons below. The
+             box is sized in app.css, so drawing it moves nothing. -->
+        <span class="brand__mark" id="th-brand-mark" aria-hidden="true"></span>
+        <span class="brand__name">Test Hub</span>
+        <span class="brand__sub" id="th-brand-sub"></span>
+      </a>
+    </div>
 
     <!-- Nine routes, in three groups. The grouping is the point: "where things
          stand", "what ran", and "what the run left behind" are three different
@@ -88,6 +98,7 @@
       <div class="nav__group" role="group" aria-labelledby="th-nav-results">
         <div class="nav__label" id="th-nav-results">Results</div>
         <a class="nav__link" data-route="runs" data-icon="history" href="#/runs">Runs</a>
+        <a class="nav__link" data-route="failures" data-icon="bug" href="#/failures">Failures</a>
         <a class="nav__link" data-route="suites" data-icon="briefcase" href="#/suites">Test Suites</a>
         <a class="nav__link" data-route="metrics" data-icon="server" href="#/metrics">Test Metrics</a>
         <a class="nav__link" data-route="steps" data-icon="list-ol" href="#/steps">Test Steps</a>
@@ -118,6 +129,13 @@
   <div class="shell__body">
     <header class="topbar">
       <div class="container topbar__inner">
+        <!-- The page's heading: its title, the line under it, its actions, and
+             the breadcrumbs on a detail page. Each view still builds these at
+             the top of itself and keeps updating them; 90-app.js lifts them
+             into this slot the moment they appear, so the title stays in view
+             while the page scrolls and the page opens on its content. -->
+        <div class="topbar__title" id="th-page-title"></div>
+
         <div class="topbar__meta">
           <!-- The connection status: a pill in a slot as wide as its longest
                label, so a dropped stream changes the pill and nothing else.
@@ -141,6 +159,11 @@
                kind that drifts. The theme itself is already resolved before this
                point by the bootstrap in assets/js/00-util.js. -->
           <div id="th-settings"></div>
+
+          <!-- The activity panel's show / hide button, at the end of the row
+               nearest the panel it controls. Built in 85-activity.js: what it
+               does depends on the width — a column, or a sheet over the page. -->
+          <div id="th-activity-toggle"></div>
         </div>
       </div>
     </header>
@@ -174,6 +197,14 @@
       </div>
     </footer>
   </div>
+
+  <!-- The activity panel: what is running, what just ran and the last 24
+       hours, beside every page. A column of the shell like the rail — after
+       the page in the source, so the page comes first in reading and tab
+       order — and a sheet over the page below the width a third column fits
+       (see app.css). 85-activity.js fills it; the box is here so the column's
+       width is in the first paint. -->
+  <aside class="activity" id="th-activity" aria-label="Activity"></aside>
 </div>
 </body>
 </html>

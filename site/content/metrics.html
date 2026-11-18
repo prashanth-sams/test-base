@@ -523,6 +523,76 @@ outcome elements. It orders <code>unknown &lt; skipped &lt; xfailed &lt; passed 
 &lt; queued &lt; running &lt; cancelled &lt; failed &lt; error</code>, and an empty iterable is
 <code>unknown</code>.</p>
 
+<h2 id="failure-groups">Failure groups</h2>
+
+<p>A run with forty red tests may have failed for one reason or for forty. Failure groups say
+which. Every failed or errored attempt is reduced to a <b>signature</b>, and attempts in one
+project that share it are one group — across tests, across runs, and for good. The rules live
+in <code>test_hub/domain/failures.py</code>; <code>tests/test_failure_grouping.py</code> is
+their executable version.</p>
+
+<h3 id="failure-signature">The signature</h3>
+
+<p>The exception type and the first non-blank line of the message, normalised:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Scrubbed — it changes every run</th><th>Kept — it is the point</th></tr></thead>
+  <tbody>
+    <tr><td>timestamps, dates, clock times</td><td>whole numbers of one to three digits</td></tr>
+    <tr><td>UUIDs, <code>0x…</code> literals, long hex ids (SHAs, object ids)</td><td>everything else in the line</td></tr>
+    <tr><td>temporary paths (<code>/tmp/…</code>, <code>/var/folders/…</code>, <code>…\Temp\…</code>)</td><td></td></tr>
+    <tr><td>decimals, and whole numbers of four digits or more</td><td></td></tr>
+  </tbody>
+</table></div>
+
+<p>So <code>issuer did not respond within 3000ms</code> and <code>… within 3412ms</code> are one
+group, while <code>expected status 200 but got 502</code> and <code>… got 404</code> stay two:
+merging them would hide the second one.</p>
+
+<h3 id="failure-location">When the message names nothing</h3>
+
+<p><code>expected: &lt;true&gt; but was: &lt;false&gt;</code>, <code>False is not true</code>,
+<code>assert 0 == 1</code>, <code>expect(received).toBe(expected)</code> — these say
+<em>that</em> a check failed, not <em>what</em> was checked, and read the same in every test
+that makes that kind of check. Grouped by message, every <code>assertTrue</code> in a project
+would be one failure, and one triage would quietly cover all of them. So a message made only of
+assertion and browser-driver boilerplate, numbers and punctuation is told apart by
+<b>where</b> it failed, and that <code>location</code> becomes part of the signature: the
+innermost stack frame that belongs to the code rather than to the test framework or the runtime
+(without its line number, an absolute path cut to its file name); failing that, the test itself,
+<code>suite_path::name</code>; failing that, any frame.</p>
+
+<div class="codeblock" data-lang="text">
+<pre><code>org.opentest4j.AssertionFailedError: expected: &lt;true&gt; but was: &lt;false&gt; at com.example.checkout.CartTest.totals(CartTest.java)
+AssertionError: assert False in tests/test_cart.py::test_totals</code></pre>
+</div>
+
+<p>A message that names anything — a service, a status, a field — groups across tests:
+<code>expected status 200 but got 502</code> from twenty tests is one outage.</p>
+
+<h3 id="failure-numbers">The numbers, and what "regressed" means</h3>
+
+<p>The fingerprint is <code>sha256("failure", workspace, project, signature)</code> cut to 16 hex
+digits — per project, because triage belongs to whoever owns the failure. A group's counts are
+never stored: <code>occurrences</code> (failing attempts), <code>tests</code>,
+<code>runs</code> and <code>last_seen_at</code> are read from the runs the request's filters
+select, the same filters and window as the run list; <code>first_seen_at</code> is ever. What
+is stored is what no query can derive — the title, when it was first seen, and the triage — and
+that row outlives the runs retention deletes.</p>
+
+<p>A group is <b>regressed</b> when it is marked <code>fixed</code> and has failed in a run that
+<em>started</em> after the fix was recorded. Marking it fixed starts that clock — when it was not
+fixed before, or when it was and has regressed since; saving a note or an owner leaves it alone,
+so editing the ticket link can never hide a regression. On a run's page a group is <b>new</b>
+when that run is the first it was ever seen in. Triage never changes a result: an
+<em>ignored</em> failure still fails its test, its run and every pass rate on this page.</p>
+
+<div class="note note--warn"><span class="note__title">Changing the rules re-groups
+history</span>Every attempt stores the fingerprint it was given when it was written, and triage
+hangs off fingerprints. The rules change only together with a migration that recomputes them, as
+<code>0005_failure_groups</code> computed them for the history recorded before groups
+existed.</div>
+
 <div class="cards">
   <div>
     <h3>Where the numbers come from</h3>

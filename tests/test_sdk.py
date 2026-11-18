@@ -209,3 +209,46 @@ def test_the_overview_takes_a_range_with_any_offset(sdk: TestHubClient) -> None:
     assert sdk.overview(window_hours=6)["trend_bucket_seconds"] == 900
     with pytest.raises(ValueError, match="timezone"):
         sdk.overview(since=datetime(2026, 11, 1))  # naive, on purpose
+
+
+def test_failures_can_be_listed_read_and_triaged(sdk: TestHubClient) -> None:
+    """The fixture fails twice: a rounding assertion that names nothing — told
+    apart by the frame it failed in — and a refused connection that names the
+    service, and would be one group however many tests hit it."""
+    from datetime import UTC, datetime
+
+    from test_hub.domain.failures import TriageStatus
+
+    sdk.publish_report(junit("simple.xml"), project_key="payments-api")
+    page = sdk.list_failures(project="payments-api", since=datetime(2026, 1, 1, tzinfo=UTC))
+    assert page["total"] == 2
+    found = {group["exception_type"]: group for group in page["groups"]}
+    rounding = found["org.opentest4j.AssertionFailedError"]
+    assert rounding["location"] == (
+        "at com.example.checkout.CartTotalsTest.roundsHalfUpToTwoDecimals(CartTotalsTest.java)"
+    )
+    refused = found["java.net.ConnectException"]
+    assert refused["location"] is None
+    assert refused["signature"] == "java.net.ConnectException: Connection refused: rate-service:<n>"
+    fingerprint = refused["fingerprint"]
+
+    detail = sdk.get_failure(fingerprint)
+    assert [test["name"] for test in detail["tests"]] == ["convertsCurrencyViaRateService"]
+
+    triaged = sdk.triage_failure(
+        fingerprint,
+        status=TriageStatus.KNOWN,
+        owner="checkout",
+        issue_url="https://tracker.example/browse/CHK-7",
+    )
+    assert triaged.triage.status is TriageStatus.KNOWN
+    assert sdk.triage_failure(fingerprint, owner=None).triage.status is TriageStatus.KNOWN
+    known = sdk.list_failures(triage=["known"])
+    assert [group["fingerprint"] for group in known["groups"]] == [fingerprint]
+    assert known["groups"][0]["triage"]["owner"] is None
+
+    with pytest.raises(TypeError, match="priority"):
+        sdk.triage_failure(fingerprint, priority="high")
+    with pytest.raises(TestHubClientError) as error:
+        sdk.triage_failure(fingerprint, issue_url="javascript:alert(1)")
+    assert error.value.status_code == 422
