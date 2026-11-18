@@ -416,9 +416,11 @@ def test_the_rail_folds_to_icons_and_remembers() -> None:
     start = css.index("@media not all and (max-width: 860px)")
     folded = css[start : css.index("\n}\n", start)]
     assert "width: var(--rail-w-collapsed);" in folded
-    words = folded[folded.index(":root[data-rail=\"collapsed\"] .nav__text") :]
+    words = folded[folded.index(':root[data-rail="collapsed"] .nav__text') :]
     words = words[: words.index("}")]
-    assert "clip-path: inset(50%)" in words, "the folded rail drops its words instead of hiding them"
+    assert "clip-path: inset(50%)" in words, (
+        "the folded rail drops its words instead of hiding them"
+    )
     assert "display: none" not in words
 
     phone = css[css.index("@media (max-width: 860px)") :]

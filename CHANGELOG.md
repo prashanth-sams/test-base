@@ -34,6 +34,21 @@ Write for the person reading `pip list --outdated` and deciding whether to
 upgrade, not for the person who wrote the patch. Link the issue or pull request.
 -->
 
+### Fixed
+
+- **PostgreSQL could not be used at all.** Every command that opens the
+  database — `serve`, `init`, `db upgrade` and the rest — stopped on a
+  PostgreSQL database at migration `0005_failure_groups` with `syntax error at
+  or near "UPDATE"`, so 0.1.1's PostgreSQL support never got as far as creating
+  its tables. The migration streams its read of past failures through a
+  server-side cursor, and the option that asks for one was set on the
+  migration's connection instead of on that one query, so every statement after
+  it — the backfill's writes, Alembic's version stamp — went through a
+  server-side cursor too, and PostgreSQL accepts only queries there. The option
+  is now on the query alone. Nothing needs repairing: migrations run in a single
+  transaction, so the failed attempt left the database as it found it. SQLite
+  was never affected.
+
 ## [0.1.1] — 2026-11-18
 
 ### Added
