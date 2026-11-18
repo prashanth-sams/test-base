@@ -30,6 +30,12 @@
     // draws "Toggle Primary Side Bar", and a chevron saying which way it goes.
     collapse: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M9 4.5v15', 'm16 9-3 3 3 3'],
     expand: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M9 4.5v15', 'm13 9 3 3-3 3'],
+    // The activity panel's toggle: the same window with its right pane ruled
+    // off instead, VS Code's "Toggle Secondary Side Bar", the chevron again
+    // saying which way the divider will move.
+    panelhide: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M15 4.5v15', 'm8 9 3 3-3 3'],
+    panelshow: ['M4.5 4.5h15A1.5 1.5 0 0 1 21 6v12a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V6a1.5 1.5 0 0 1 1.5-1.5Z', 'M15 4.5v15', 'm11 9-3 3 3 3'],
+    close: ['M6.5 6.5l11 11M17.5 6.5l-11 11'],
     alert: ['M12 9v4.5M12 17h.01', 'M10.3 3.9 2.6 17.4A2 2 0 0 0 4.3 20.4h15.4a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z'],
     inbox: ['M3.5 13.5h4l1.5 3h6l1.5-3h4', 'M5.6 4.8h12.8l2.1 8.7v4a2 2 0 0 1-2 2H5.5a2 2 0 0 1-2-2v-4Z'],
     refresh: ['M20.5 12a8.5 8.5 0 1 1-2.6-6.1', 'M20.8 4.2v4.6h-4.6'],
@@ -2121,10 +2127,15 @@
     segmented: segmented,
     windowPicker: windowPicker,
     statusBars: statusBars,
-    // The live timeline (42-timeline.js) stacks the same classes in the same
-    // order, so the two charts never disagree about what a colour means.
+    // The live timeline (42-timeline.js) and the activity panel's progress
+    // bars (85-activity.js) stack the same classes in the same order, so no
+    // two charts disagree about what a colour means.
     statusBarClasses: STATUS_BAR_CLASSES,
     statusBarTally: statusBarTally,
-    statusBarSentence: statusBarSentence
+    statusBarSentence: statusBarSentence,
+    // For anything else patched in place on live updates: a write that
+    // changes nothing is skipped, so nothing is announced again for nothing.
+    setText: setText,
+    setAttr: setAttr
   };
 })(window, document);

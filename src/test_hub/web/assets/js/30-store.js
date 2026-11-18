@@ -74,7 +74,7 @@
     var bus = util.emitter();
     var tokens = {
       overview: 0, runs: 0, run: 0, test: 0, analytics: 0, facets: 0, timeline: 0,
-      failures: 0, failure: 0
+      failures: 0, failure: 0, activity: 0
     };
 
     var state = {
@@ -94,14 +94,17 @@
       timeline: null,
       failures: null,
       failure: null,
+      // The activity panel's last day (see loadActivity). Not a page's data:
+      // it is beside every page, and no view reads it.
+      activity: null,
       lastUpdated: null,
       loading: {
         overview: false, runs: false, run: false, test: false, analytics: false, timeline: false,
-        failures: false, failure: false
+        failures: false, failure: false, activity: false
       },
       errors: {
         overview: null, runs: null, run: null, test: null, analytics: null, timeline: null,
-        failures: null, failure: null
+        failures: null, failure: null, activity: null
       }
     };
 
@@ -584,6 +587,52 @@
       });
     }
 
+    /* ----------------------------------------------------------- activity */
+
+    /* The activity panel — what is running, what just ran, how the last day
+     * has gone — sits beside every page, so it reads its own data rather than
+     * borrowing a page's: a page's window and filters are the reader's
+     * question about that page, and the panel answering it too would make the
+     * panel change every time a filter did.
+     *
+     * It is one overview of the last 24 hours. That endpoint already carries
+     * the live runs, the newest runs and an hourly trend, it is built to be
+     * asked for on every live change, and the server computes it once per
+     * change however many dashboards ask (test_hub.service.coalesce). And it
+     * is asked for only while the panel is on screen: a reader who hid it
+     * costs the server nothing for it. */
+    var ACTIVITY_WINDOW = '24h';
+    var activityOn = false;
+    var started = false;
+
+    function loadActivity() {
+      var token = ++tokens.activity;
+      state.loading.activity = true;
+      return provider.getOverview({ window: ACTIVITY_WINDOW }).then(function (overview) {
+        if (token !== tokens.activity) { return; }
+        state.activity = overview;
+        state.loading.activity = false;
+        state.errors.activity = null;
+        // No `touch()`: "Updated" in the header is about the page, and the
+        // panel refreshing beside a page that did not is not the page updating.
+        emit('activity');
+      }, function (error) {
+        if (token !== tokens.activity) { return; }
+        state.loading.activity = false;
+        state.errors.activity = error;
+        emit('activity');
+      });
+    }
+
+    /** The panel says whether it is on screen; while it is not, nothing loads. */
+    function setActivity(on) {
+      var next = !!on;
+      if (next === activityOn) { return; }
+      activityOn = next;
+      // Shown again after a while out of sight: what it last drew is stale.
+      if (activityOn && started) { refresh('activity'); }
+    }
+
     function reloadCurrent() {
       var route = state.route;
       if (route.name === 'overview') { return Promise.all([loadOverview(), loadTimeline()]); }
@@ -620,18 +669,24 @@
       failures: function () { return loadFailures(); },
       failure: function () {
         return loadFailure(state.route.params.fingerprint, { keepPrevious: true });
-      }
+      },
+      activity: function () { return loadActivity(); }
     };
 
     /** The sections a live change reloads on this route. */
     function liveSections(route) {
-      if (route.name === 'overview') { return ['overview', 'timeline']; }
-      if (DETAIL_ROUTES[route.name]) { return ['analytics']; }
-      if (route.name === 'runs' || route.name === 'run' || route.name === 'test' ||
+      var sections = [];
+      if (route.name === 'overview') {
+        sections = ['overview', 'timeline'];
+      } else if (DETAIL_ROUTES[route.name]) {
+        sections = ['analytics'];
+      } else if (route.name === 'runs' || route.name === 'run' || route.name === 'test' ||
           route.name === 'failures' || route.name === 'failure') {
-        return [route.name];
+        sections = [route.name];
       }
-      return [];
+      // Beside every route, for as long as it is on screen.
+      if (activityOn) { sections.push('activity'); }
+      return sections;
     }
 
     function refresh(section) {
@@ -689,6 +744,9 @@
         // A new result may be a new occurrence — or a new group.
         refresh(route.name);
       }
+      // Whatever the page: a run that starts, moves or finishes is exactly
+      // what the activity panel is there to show.
+      if (activityOn) { refresh('activity'); }
       if (resync) { loadFacets(); }
     }
 
@@ -699,6 +757,7 @@
       DEFAULT_PAGE_SIZE: DEFAULT_PAGE_SIZE,
       TIMELINE_SPANS: TIMELINE_SPANS,
       DEFAULT_TIMELINE_SPAN: DEFAULT_TIMELINE_SPAN,
+      ACTIVITY_WINDOW: ACTIVITY_WINDOW,
       timelineSpan: timelineSpan,
       on: function (fn) { return bus.on('update', fn); },
       applyRoute: applyRoute,
@@ -706,6 +765,8 @@
       hashWith: hashWith,
       loadFacets: loadFacets,
       triageFailure: triageFailure,
+      setActivity: setActivity,
+      retryActivity: function () { refresh('activity'); },
       reload: reloadCurrent,
       retry: reloadCurrent,
       provider: provider,
@@ -713,8 +774,10 @@
         provider.subscribe(onProviderMessage);
         if (provider.start) { provider.start(); }
         state.status = provider.status;
+        started = true;
         loadFacets();
         applyRoute();
+        if (activityOn) { refresh('activity'); }
       }
     };
 

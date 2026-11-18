@@ -231,6 +231,66 @@
     }
   };
 
+  /* ------------------------------------------------------------- activity */
+
+  /* Whether the activity panel — what is running and what just ran, on the
+   * right of every page (85-activity.js) — is shown as a column beside the
+   * page. Decided here for the rail's reason: `data-activity` has to be on
+   * <html> before the first paint, or a reader who hid the panel watches it
+   * open and snap shut again on every load. Only the hidden state is stored;
+   * no key is the panel shown, so clearing site data brings it back. Below the
+   * width a third column fits, the panel is a sheet opened on demand instead,
+   * and this preference waits for a wider screen. */
+  var ACTIVITY_KEY = 'testHubActivity';
+  var activityListeners = [];
+
+  function activityHidden() {
+    return document.documentElement.getAttribute('data-activity') === 'hidden';
+  }
+
+  function applyActivity(hidden) {
+    if (hidden) {
+      document.documentElement.setAttribute('data-activity', 'hidden');
+    } else {
+      document.documentElement.removeAttribute('data-activity');
+    }
+  }
+
+  // Runs during head parsing, before first paint, like the two above.
+  if (storageGet(ACTIVITY_KEY) === 'hidden') { applyActivity(true); }
+
+  function setActivity(hidden) {
+    var next = !!hidden;
+    applyActivity(next);
+    if (next) {
+      storageSet(ACTIVITY_KEY, 'hidden');
+    } else {
+      storageRemove(ACTIVITY_KEY);
+    }
+    for (var i = 0; i < activityListeners.length; i++) {
+      try {
+        activityListeners[i](next);
+      } catch (err) {
+        reportError('activity listener failed', err);
+      }
+    }
+    return next;
+  }
+
+  var activity = {
+    KEY: ACTIVITY_KEY,
+    hidden: activityHidden,
+    set: setActivity,
+    toggle: function () { return setActivity(!activityHidden()); },
+    onChange: function (fn) {
+      activityListeners.push(fn);
+      return function () {
+        var index = activityListeners.indexOf(fn);
+        if (index >= 0) { activityListeners.splice(index, 1); }
+      };
+    }
+  };
+
   /* --------------------------------------------------------------- errors */
 
   function reportError(message, err) {
@@ -722,6 +782,7 @@
     STATUS_ORDER: STATUS_ORDER,
     theme: theme,
     rail: rail,
+    activity: activity,
     storage: { get: storageGet, set: storageSet, remove: storageRemove },
     escapeHtml: escapeHtml,
     el: el,

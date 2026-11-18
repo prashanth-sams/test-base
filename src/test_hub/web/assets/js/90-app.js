@@ -77,6 +77,8 @@
     var brandMarkHost = document.getElementById('th-brand-mark');
     var brandSub = document.getElementById('th-brand-sub');
     var footerMeta = document.getElementById('th-footer-meta');
+    var activityHost = document.getElementById('th-activity');
+    var activityToggleHost = document.getElementById('th-activity-toggle');
     var navLinks = document.querySelectorAll('[data-route]');
 
     /* The rail's icons, and the brand's mark above them, come from the
@@ -115,6 +117,15 @@
     /* ------------------------------------------------------------- rail */
 
     railChrome();
+
+    /* --------------------------------------------------------- activity */
+
+    /* The panel on the right: what is running and what just ran, beside every
+     * page. Mounted before the store starts, so the store already knows
+     * whether the panel is on screen when it makes its first loads. */
+    var activity = activityHost
+      ? TestHub.activity.create(ctx, { panel: activityHost, toggle: activityToggleHost })
+      : null;
 
     /* -------------------------------------------------------------- head */
 
@@ -407,9 +418,17 @@
 
     store.on(function (event) {
       var state = event.state;
+      // The panel's own section goes to the panel and nowhere else. A view
+      // told about it would redraw on every live event for data it does not
+      // show — and most views redraw on any section they do not recognise.
+      if (event.section === 'activity') {
+        if (activity) { activity.update(state); }
+        return;
+      }
       if (event.section === 'route') {
         mount(state);
         syncNav(state);
+        if (activity) { activity.syncRoute(state.route); }
       }
       if (!current.view) { mount(state); }
       if (event.section === 'status') { syncStatus(state); }
@@ -437,6 +456,7 @@
     }
     mount(store.state);
     syncNav(store.state);
+    if (activity) { activity.syncRoute(store.state.route); }
     if (current.view) { current.view.update(store.state, 'route'); }
   }
 

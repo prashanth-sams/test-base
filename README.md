@@ -40,7 +40,7 @@ checks it answers, creates the tables and remembers the choice for every command
 ## Why Test Hub
 
 - **Any framework, any CI.** JUnit/xUnit XML and Test Hub JSON out of the box; new formats are plugins.
-- **Live.** Results stream in over Server-Sent Events, and a run lands on the timeline the moment it starts.
+- **Live.** Results stream in over Server-Sent Events, a run lands on the timeline the moment it starts, and an activity panel beside every page shows what is running, what just ran and the last 24 hours.
 - **One time window, every page.** 1 hour to 90 days, or any range on a calendar — kept in the URL, so a link shares it.
 - **Flakiness you can see.** A retry is a new attempt, never an overwrite; flaky tests are caught within a run and across runs.
 - **Every run compared.** Against the previous comparable run: newly failing, newly passing, still failing.

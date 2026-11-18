@@ -21,6 +21,21 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Added
 
+- **The activity panel: what is running and what just ran, beside every page.**
+  A column on the right of the dashboard shows every run still in flight, with
+  a bar that fills as its results arrive; the newest finished runs, each one
+  click from its page, with the run on screen marked; and the last 24 hours —
+  pass rate, runs and failed tests by the hour — on the overview's terms: pass
+  rate against 0–100 with the day's rate dashed across it, and an hour with no
+  runs a gap rather than a zero. It updates live and is patched in place, so
+  bars grow rather than blink and keyboard focus stays where it was. The button
+  at the end of the header hides it, and the choice is remembered — applied
+  before first paint, like the rail's fold. Below 1360px, where a third column
+  would squeeze the page, the same button opens it as a sheet over the page
+  instead, closed by Escape, a click outside it, or following a link in it. It
+  reads one 24-hour `GET /api/v1/overview` — the poll-friendly answer the
+  server computes once per change however many dashboards ask — and only while
+  it is on screen.
 - **Failure groups and triage: what broke, once per distinct failure.** Every
   failed or errored attempt is reduced to a signature — its exception type and
   the first line of its message, with timestamps, ids, durations and other
@@ -262,6 +277,12 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ### Fixed
 
+- **Six tiles no longer leave one orphaned on a row of its own.** The
+  overview's six KPI tiles and the six on Analytics were laid out by
+  `auto-fit`, which made five and one of them on any page a little narrower
+  than six tiles — a 1440px laptop with the activity panel open among them.
+  They now sit six across or three and three, whatever the rail and the panel
+  leave the page, and two by two on a phone as before.
 - **A second report file imported into a run was silently dropped.** The
   adapters derive event ids from `(source, run, sequence, type)` and every file
   numbers its events from 1, so the second file's events matched the first

@@ -189,7 +189,7 @@
       if (!state.analytics || !state.overview) {
         subtitle.textContent = 'Reading the most recent finished runs…';
         util.replace(content, el('div', { className: 'stack' }, [
-          el('div', { className: 'stats' }, [0, 1, 2, 3, 4, 5].map(function () {
+          el('div', { className: 'stats stats--six' }, [0, 1, 2, 3, 4, 5].map(function () {
             return el('div', { className: 'stat' }, ui.skeleton('card', 1));
           })),
           ui.card({ title: 'Why runs fail', body: ui.loadingBlock('Loading analytics', 'row', 4) })
@@ -279,7 +279,8 @@
       var failingNow = (runCounts.failed || 0) + (runCounts.error || 0);
       var latestTests = (latest && latest.tests) || [];
 
-      return el('div', { className: 'stats' }, [
+      // Always six: `stats--six` keeps them six across or three and three.
+      return el('div', { className: 'stats stats--six' }, [
         ui.statTile({
           value: score === null ? util.DASH : String(Math.round(score)),
           label: 'Stability score',

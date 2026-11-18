@@ -46,6 +46,7 @@
 <script src="assets/js/70-view-settings.js"></script>
 <script src="assets/js/75-view-help.js"></script>
 <script src="assets/js/80-settings.js"></script>
+<script src="assets/js/85-activity.js"></script>
 <script src="assets/js/90-app.js"></script>
 </head>
 <body>
@@ -158,6 +159,11 @@
                kind that drifts. The theme itself is already resolved before this
                point by the bootstrap in assets/js/00-util.js. -->
           <div id="th-settings"></div>
+
+          <!-- The activity panel's show / hide button, at the end of the row
+               nearest the panel it controls. Built in 85-activity.js: what it
+               does depends on the width — a column, or a sheet over the page. -->
+          <div id="th-activity-toggle"></div>
         </div>
       </div>
     </header>
@@ -191,6 +197,14 @@
       </div>
     </footer>
   </div>
+
+  <!-- The activity panel: what is running, what just ran and the last 24
+       hours, beside every page. A column of the shell like the rail — after
+       the page in the source, so the page comes first in reading and tab
+       order — and a sheet over the page below the width a third column fits
+       (see app.css). 85-activity.js fills it; the box is here so the column's
+       width is in the first paint. -->
+  <aside class="activity" id="th-activity" aria-label="Activity"></aside>
 </div>
 </body>
 </html>

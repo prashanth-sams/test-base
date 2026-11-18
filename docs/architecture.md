@@ -172,6 +172,21 @@ The across-run questions — flakiest tests, most failing tests, the per-test
 verdicts — are *not* recomputed here. They come from the overview, which the
 server computes over the whole window.
 
+### What the activity panel costs
+
+The column on the right of every page — what is running, what just ran, the
+last 24 hours (`web/assets/js/85-activity.js`) — reads its own data rather than
+a page's, because a page's window and filters are the reader's question about
+that page, and the panel answering it too would change every time a filter did.
+It is one `GET /overview?window_hours=24`: that answer already carries the live
+runs, the newest runs and an hourly trend, and the server computes it once per
+change however many dashboards ask (`test_hub.service.coalesce`). The store's
+`activity` section loads it only while the panel is on screen, and reloads it
+on a live change through the same one-at-a-time guard as every other section,
+so a burst of results costs a handful of requests, not one per result. The
+section is routed to the panel alone: no view is told about it, so no page
+redraws for data it does not show.
+
 ### The pages with nothing behind them
 
 Three routes in the rail name things the schema does not model, and they say so

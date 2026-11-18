@@ -33,6 +33,7 @@
     "assets/js/70-view-settings.js",
     "assets/js/75-view-help.js",
     "assets/js/80-settings.js",
+    "assets/js/85-activity.js",
     "assets/js/90-app.js"
   ],
   "files": [
@@ -58,6 +59,7 @@
     "assets/js/70-view-settings.js",
     "assets/js/75-view-help.js",
     "assets/js/80-settings.js",
+    "assets/js/85-activity.js",
     "assets/js/90-app.js"
   ],
   "api_base_global": "TEST_HUB_API_BASE",
