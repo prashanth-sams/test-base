@@ -64,7 +64,10 @@ def run_js(tmp_path: Path, body: str, *, tz: str = "UTC") -> Any:
         [str(NODE), str(harness), json.dumps([str(path) for path in SCRIPTS])],
         input=body,
         capture_output=True,
-        text=True,
+        # Node speaks UTF-8. Plain text=True means the locale's encoding, which
+        # on Windows is cp1252, and turns every en dash Node prints into three
+        # characters of mojibake.
+        encoding="utf-8",
         env=env,
         timeout=60,
         check=False,

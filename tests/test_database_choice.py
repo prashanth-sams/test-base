@@ -98,6 +98,20 @@ def test_passwords_are_masked_wherever_the_url_is_shown() -> None:
     assert shown == "postgresql+psycopg://base:***@db:5432/base"
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        r"C:\Users\ana\AppData\Local\test-base\test-base.db",
+        "/home/ana/.local/share/test-base/test-base.db",
+        "/srv/results at 100%/test-base.db",
+    ],
+)
+def test_a_sqlite_url_names_its_file_as_a_path(path: str) -> None:
+    """SQLAlchemy renders a Windows path percent-encoded, so `db check` and the
+    serve banner once read `sqlite+pysqlite:///C%3A%5CUsers…` on Windows."""
+    assert describe_database_url(f"sqlite+pysqlite:///{path}") == f"sqlite+pysqlite:///{path}"
+
+
 def test_every_address_tried_is_named_with_its_reason() -> None:
     """For localhost libpq tries ::1 then 127.0.0.1, and psycopg leads with the
     last failure. The first line alone named one address of two, and lost

@@ -357,10 +357,16 @@ def test_a_server_that_does_not_answer_can_be_retyped_or_given_up(
     ]
     result = invoke(runner, "init", input="\n".join(answers) + "\n")
     assert "a port is a number from 1 to 65535" in result.output
-    assert "Is the server running on that host" in result.output, "libpq's own hint survives"
+    assert isinstance(result.exception, ConfigurationError)
+    # The driver's reason reaches the person in its own words, whatever they are.
+    # They differ by platform: libpq says "Connection refused" on Linux and "could
+    # not receive data from server: Connection refused" (libpq 18) on macOS, and on
+    # Windows psycopg gives up with "connection timeout expired". Keeping libpq's
+    # hint when it gives one is pinned by test_every_address_tried_is_named_with_its_reason.
+    assert "cannot reach the PostgreSQL database" in result.exception.message
+    assert result.exception.message in result.output, "the driver's own reason is shown"
     assert "hint      nothing is accepting connections on 127.0.0.1:1" in result.output
     assert "Try different details?" in result.output
-    assert isinstance(result.exception, ConfigurationError)
     assert not config(home).exists()
 
 

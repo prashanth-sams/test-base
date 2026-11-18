@@ -124,7 +124,7 @@ def store_reads(tmp_path: Path, hash_: str, *, derived: bool = False) -> Any:
             json.dumps({"hash": hash_, "derived": derived}),
         ],
         capture_output=True,
-        text=True,
+        encoding="utf-8",  # Node's, not the locale's: see test_dashboard_windows.run_js
         env={**os.environ, "TZ": "UTC"},
         timeout=60,
         check=False,

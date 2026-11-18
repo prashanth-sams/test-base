@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,24 @@ def cli_env(tmp_path: Path) -> dict[str, str]:
 
 def run(runner: CliRunner, env: dict[str, str], *args: str) -> Any:
     return runner.invoke(cli_app, list(args), env=env, catch_exceptions=False)
+
+
+#: A terminal control sequence (ECMA-48 CSI). Rich's styling is made of these.
+_CONTROL_SEQUENCE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+
+def unstyled(text: str) -> str:
+    """``text`` as a person reads it, without the terminal styling.
+
+    Typer renders help and errors through Rich, and styles them whenever
+    GITHUB_ACTIONS, FORCE_COLOR or PY_COLORS is set. It decides that once, when
+    Typer is imported, so no ``env=`` a test passes undoes it. Styled, an option
+    comes out in pieces: ``--token-env`` is ``-``, ``-token`` and ``-env``, each
+    in an escape of its own, and the name a person reads is nowhere in the raw
+    output. That is how these assertions passed on every laptop and failed on
+    every CI runner.
+    """
+    return _CONTROL_SEQUENCE.sub("", text)
 
 
 def test_version(runner: CliRunner, cli_env: dict[str, str]) -> None:
@@ -163,7 +182,7 @@ def test_token_hash_reads_the_environment_never_an_argument(
     digest = result.stdout.strip()
     assert verify_token_hash("a-secret-token", digest)
 
-    help_text = run(runner, cli_env, "token", "hash", "--help").stdout
+    help_text = unstyled(run(runner, cli_env, "token", "hash", "--help").stdout)
     assert "--token-env" in help_text
     assert "--token " not in help_text
 
@@ -179,7 +198,7 @@ def test_token_hash_without_the_variable_set_fails_clearly(
 def test_publish_help_offers_only_safe_token_options(
     runner: CliRunner, cli_env: dict[str, str]
 ) -> None:
-    help_text = run(runner, cli_env, "publish", "--help").stdout
+    help_text = unstyled(run(runner, cli_env, "publish", "--help").stdout)
     assert "--token-env" in help_text
     assert "--token-file" in help_text
     assert "--token " not in help_text
@@ -200,7 +219,7 @@ def seed_old_run(runner: CliRunner, env: dict[str, str], project: str = "p") -> 
 
 
 def everything_said(result: Any) -> str:
-    """All the ways a Typer run can report a failure, in one string.
+    """All the ways a Typer run can report a failure, in one string, unstyled.
 
     A `TestBaseError` reaches the console script through `main()`, which the
     runner does not call, so it arrives here as `result.exception`; a usage
@@ -211,7 +230,7 @@ def everything_said(result: Any) -> str:
         parts.append(result.stderr or "")
     if result.exception is not None:
         parts.append(str(result.exception))
-    return "\n".join(parts)
+    return unstyled("\n".join(parts))
 
 
 def test_prune_dry_run_deletes_nothing(runner: CliRunner, cli_env: dict[str, str]) -> None:

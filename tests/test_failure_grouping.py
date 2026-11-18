@@ -692,18 +692,24 @@ def test_an_operator_can_open_triage_to_every_reader(guarded: Any) -> None:
 # ================================================================ the migration
 
 
-def test_the_upgrade_groups_the_failures_already_recorded(tmp_path: Path) -> None:
+def test_the_upgrade_groups_the_failures_already_recorded(
+    tmp_path: Path, database_url: str | None
+) -> None:
     """Downgrade a populated database past 0005 and upgrade it again: the backfill
     must reach the very fingerprints the fold computed, or the next failure after
-    an upgrade would open a second group beside its own history."""
+    an upgrade would open a second group beside its own history. On PostgreSQL too,
+    where the backfill reads through a server-side cursor: the option that asks for
+    one once leaked onto the migration's connection, and every statement after it
+    — the backfill's own writes, alembic's version stamp — failed."""
     from alembic import command
-    from alembic.config import Config
 
     from test_base.service.runtime import create_context
-    from test_base.storage import create_database, migrations_path
+    from test_base.storage import create_database
     from test_base.storage.models import AttemptRow, FailureGroupRow
 
-    settings = Settings(data_dir=tmp_path / "data", store_raw_reports=False)
+    settings = Settings(
+        data_dir=tmp_path / "data", database_url=database_url, store_raw_reports=False
+    )
     context = create_context(settings, configure_logs=False)
     generic = FailureDetail(type="AssertionError", message="assert False")
     junit = FailureDetail(
@@ -745,9 +751,7 @@ def test_the_upgrade_groups_the_failures_already_recorded(tmp_path: Path) -> Non
         context.close()
 
     database = create_database(settings)
-    config = Config()
-    config.set_main_option("script_location", str(migrations_path()))
-    config.set_main_option("sqlalchemy.url", database.engine.url.render_as_string(False))
+    config = database.alembic_config()
     command.downgrade(config, "0004_run_shards")
     with database.engine.connect() as connection:
         assert "failure_groups" not in sa.inspect(connection).get_table_names()
@@ -825,7 +829,7 @@ def store_run(tmp_path: Path, steps: list[dict[str, Any]]) -> Any:
     result = subprocess.run(
         [str(NODE), str(harness), json.dumps([str(p) for p in STORE_SCRIPTS]), json.dumps(steps)],
         capture_output=True,
-        text=True,
+        encoding="utf-8",  # Node's, not the locale's: see test_dashboard_windows.run_js
         env={**os.environ, "TZ": "UTC"},
         timeout=60,
         check=False,

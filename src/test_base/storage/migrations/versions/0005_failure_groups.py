@@ -121,7 +121,12 @@ def _backfill() -> None:
     bind = op.get_bind()
     # Streamed, not loaded: a long history holds a great many failures, each
     # with its stack trace, and only the small results below need to be kept.
-    rows = bind.execution_options(stream_results=True, max_row_buffer=_BATCH).execute(
+    # The option goes on this one statement, never on `bind`: a Connection's
+    # execution_options() changes that connection in place, and on PostgreSQL
+    # every later statement of the migration — these UPDATEs and INSERTs, and
+    # alembic's own UPDATE of alembic_version — would then be sent through a
+    # server-side cursor, which accepts only queries, and fail.
+    rows = bind.execute(
         sa.select(
             attempts.c.id,
             attempts.c.failure,
@@ -139,7 +144,8 @@ def _backfill() -> None:
                 sa.and_(cases.c.run_id == attempts.c.run_id, cases.c.test_id == attempts.c.test_id),
             )
         )
-        .where(attempts.c.status.in_(("failed", "error")))
+        .where(attempts.c.status.in_(("failed", "error"))),
+        execution_options={"stream_results": True, "max_row_buffer": _BATCH},
     )
 
     now = datetime.now(UTC).strftime(_ISO_UTC)
