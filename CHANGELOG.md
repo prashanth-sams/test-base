@@ -19,6 +19,23 @@ one of those is listed under **Changed** or **Removed** with the migration.
 
 ## [Unreleased]
 
+<!--
+Add entries here as you merge, under these headings, in this order. Delete the
+ones you do not use.
+
+### Added        — new capability
+### Changed      — behaviour that was already there and now differs
+### Deprecated   — still works, will not in a future release
+### Removed      — gone
+### Fixed        — bug fixes
+### Security     — anything with a security consequence
+
+Write for the person reading `pip list --outdated` and deciding whether to
+upgrade, not for the person who wrote the patch. Link the issue or pull request.
+-->
+
+## [0.1.1] — 2026-11-18
+
 ### Added
 
 - **The activity panel: what is running and what just ran, beside every page.**
@@ -486,21 +503,6 @@ one of those is listed under **Changed** or **Removed** with the migration.
   entirely; the reasoning underneath it was never "no endpoint" but "not on the
   publisher's credential", and that is what the admin scope implements.
 
-<!--
-Add entries here as you merge, under these headings, in this order. Delete the
-ones you do not use.
-
-### Added        — new capability
-### Changed      — behaviour that was already there and now differs
-### Deprecated   — still works, will not in a future release
-### Removed      — gone
-### Fixed        — bug fixes
-### Security     — anything with a security consequence
-
-Write for the person reading `pip list --outdated` and deciding whether to
-upgrade, not for the person who wrote the patch. Link the issue or pull request.
--->
-
 ## [0.1.0] — 2026-09-09
 
 First release. A complete vertical slice rather than scaffolding: ingest a real
@@ -628,5 +630,6 @@ place — see [ADR-0001](docs/adr/0001-architecture.md) and `docs/scaling.md`.
 - One workspace. Every row carries `workspace_id` from the first migration, but
   the open-source edition creates only `default` and offers no UI to change it.
 
-[Unreleased]: https://github.com/prashanth-sams/test-hub/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/prashanth-sams/test-hub/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/prashanth-sams/test-hub/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/prashanth-sams/test-hub/releases/tag/v0.1.0

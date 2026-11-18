@@ -24,7 +24,7 @@ It moves independently of the package version and only on a breaking change.
 
 ```console
 $ test-hub --version
-test-hub 0.1.0 (canonical schema v1)
+test-hub 0.1.1 (canonical schema v1)
 ```
 
 `GET /healthz` reports it too, which is the cheapest way for a consumer to find
@@ -32,7 +32,7 @@ out what a server speaks before sending anything:
 
 ```console
 $ curl -s http://127.0.0.1:8000/healthz
-{"status":"ok","version":"0.1.0","schema_version":1,"database":"ok",
+{"status":"ok","version":"0.1.1","schema_version":1,"database":"ok",
  "workspace_id":"b037a4b3-53f8-5326-a5d5-f5fad3c31052","live_subscribers":0,
  "time":"2026-09-08T21:30:36.256254Z"}
 ```

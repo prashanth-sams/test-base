@@ -6,7 +6,7 @@ the CLI at run time.
 
 from __future__ import annotations
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 #: The version of the public wire contract — the shape of everything in
 #: :mod:`test_hub.domain.models` and :mod:`test_hub.domain.events`. It moves

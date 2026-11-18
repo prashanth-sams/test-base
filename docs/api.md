@@ -286,7 +286,7 @@ HTTP.
 
 ```shell
 $ curl -s http://127.0.0.1:8123/healthz
-{"status":"ok","version":"0.1.0","schema_version":1,"database":"ok","workspace_id":"b037a4b3-53f8-5326-a5d5-f5fad3c31052","live_subscribers":0,"time":"2026-09-08T21:09:39.655537Z"}
+{"status":"ok","version":"0.1.1","schema_version":1,"database":"ok","workspace_id":"b037a4b3-53f8-5326-a5d5-f5fad3c31052","live_subscribers":0,"time":"2026-09-08T21:09:39.655537Z"}
 ```
 
 `status` is `ok` or `degraded`; it is `degraded` (with `database: "error"`) when
@@ -1248,7 +1248,7 @@ $ curl -s "$HUB/api/v1/server" | jq
 {
   "admin": true,
   "auth_enabled": false,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "database": {
     "backend": "sqlite",
     "label": "SQLite",
@@ -1270,7 +1270,7 @@ infrastructure. On a server with tokens, the dashboard sees:
 
 ```shell
 $ curl -s https://test-hub.internal/api/v1/server | jq -c
-{"admin":false,"auth_enabled":true,"version":"0.1.0","database":{"backend":"postgresql","label":"PostgreSQL","server":null,"location":null},"artifacts_dir":null,"settings_file":null}
+{"admin":false,"auth_enabled":true,"version":"0.1.1","database":{"backend":"postgresql","label":"PostgreSQL","server":null,"location":null},"artifacts_dir":null,"settings_file":null}
 ```
 
 `location` is the SQLite file, or the PostgreSQL URL with neither driver nor
