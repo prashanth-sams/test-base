@@ -112,7 +112,13 @@ def test_the_readme_logo_wears_the_same_mark() -> None:
         assert f'd="{path}"' in logo, f"the README logo's {name} is not the rail's"
     assert 'fill="#f7f4e7"' not in logo, "cream lettering vanishes on GitHub's day theme"
     readme = (WEB.parents[2] / "README.md").read_text(encoding="utf-8")
-    assert '<img alt="Test Hub" src="docs/images/logo.svg" width="400">' in readme
+    # Absolute, because PyPI renders the README on its own domain, where a path
+    # relative to the repository resolves to nothing.
+    assert (
+        '<img alt="Test Hub" '
+        'src="https://raw.githubusercontent.com/prashanth-sams/test-hub/main/docs/images/logo.svg" '
+        'width="400">'
+    ) in readme
     assert "logo-dark" not in readme and "logo-light" not in readme
 
 
