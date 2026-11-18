@@ -22,7 +22,7 @@ If it can send an HTTP request, it can publish — `curl` included.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/prashanth-sams/test-hub/main/docs/images/overview-dark.png">
-  <img alt="The overview: a one-line filter bar, KPI tiles, the live test execution timeline and the newest run of every project" src="https://raw.githubusercontent.com/prashanth-sams/test-hub/main/docs/images/overview-light.png" width="100%">
+  <img alt="The overview: the filter bar, KPI tiles and the live test execution timeline, with the activity panel beside them" src="https://raw.githubusercontent.com/prashanth-sams/test-hub/main/docs/images/overview-light.png" width="100%">
 </picture>
 
 ## Quick start
