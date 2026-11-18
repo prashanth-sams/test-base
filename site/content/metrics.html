@@ -1,8 +1,8 @@
 <!--META {"title": "Metrics", "eyebrow": "Contracts", "description": "Every formula behind every number on the dashboard: pass rate, failure rate, durations, flakiness within a run and across runs, and percentiles.", "lede": "A dashboard that will not tell you how it computed a number is a dashboard you cannot argue with. Here is every formula, the denominator each one uses, and the reason it excludes what it excludes."} -->
 
-<p>Every number Test Hub shows is defined here and implemented once — in
-<code>src/test_hub/domain/metrics.py</code> and the computed fields of <code>RunCounts</code>
-in <code>src/test_hub/domain/models.py</code>. Nothing else in the Python codebase computes a
+<p>Every number Test Base shows is defined here and implemented once — in
+<code>src/test_base/domain/metrics.py</code> and the computed fields of <code>RunCounts</code>
+in <code>src/test_base/domain/models.py</code>. Nothing else in the Python codebase computes a
 pass rate, a flake rate or a percentile. A view that needs one calls in there, so the number in
 one part of the product and the number in another cannot disagree.</p>
 
@@ -15,7 +15,7 @@ right.</div>
 <h2 id="one-implementation">One implementation, and the one deliberate exception</h2>
 
 <p>There is exactly one second implementation of any of this, and it is on purpose:
-<code>src/test_hub/web/assets/js/10-provider.js</code> transcribes
+<code>src/test_base/web/assets/js/10-provider.js</code> transcribes
 <code>RunCounts</code>'s computed fields as <code>finalizeCounts()</code>, and
 <code>percentile()</code> line for line, into JavaScript. It has to, because some filters
 cannot be expressed to the API: the dashboard fetches the matching runs and recomputes a pass
@@ -37,7 +37,7 @@ half-cent tie, but it is there.</div>
 <p><b>One test contributes exactly one outcome to a run's counts, through its effective
 attempt.</b> The effective attempt is the <em>last</em> one — not the best, not the worst:</p>
 
-<div class="codeblock" data-lang="python" data-caption="test_hub.domain.metrics">
+<div class="codeblock" data-lang="python" data-caption="test_base.domain.metrics">
 <pre><code>def effective_status(attempt_statuses):
     if not attempt_statuses:
         return TestStatus.UNKNOWN
@@ -121,7 +121,7 @@ has. So <code>xfailed</code> counts toward the pass rate.</p>
 <p><code>xpassed</code> counts as a failure instead, because an expectation that no longer holds
 is a signal: either the bug is fixed and the marker should go, or something else changed and
 nobody noticed. It is the one status where "the test passed" and "this is fine" come apart, and
-the code says so out loud in <code>test_hub.domain.status.is_successful</code> and
+the code says so out loud in <code>test_base.domain.status.is_successful</code> and
 <code>is_failureish</code>.</p>
 
 <div class="codeblock" data-lang="python" data-caption="One of each: the two rates land on 50/50">
@@ -152,7 +152,7 @@ UI.</p>
 <p><code>unknown</code> sits in <code>executed</code> but in neither numerator. That is
 deliberate. An unmapped status word is not evidence of a pass and not evidence of a failure,
 and quietly assigning it to either would change the number the dashboard shows on the basis of
-a word Test Hub failed to recognize. Every <code>unknown</code> also raises an
+a word Test Base failed to recognize. Every <code>unknown</code> also raises an
 <code>unknown_status</code> parser warning attached to the run, so the gap is visible rather
 than mysterious.</p>
 
@@ -160,7 +160,7 @@ than mysterious.</p>
 test whose status is the word <code>bananas</code>:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub ingest tests/fixtures/canonical/report.json --project checkout-service --json</code></pre>
+<pre><code>$ test-base ingest tests/fixtures/canonical/report.json --project checkout-service --json</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output">
@@ -169,7 +169,7 @@ test whose status is the word <code>bananas</code>:</p>
              "pass_rate": 60.0, "failure_rate": 20.0}
   "warnings": [
     {"code": "unknown_status",
-     "message": "status 'bananas' is not a word Test Hub knows; recorded as unknown",
+     "message": "status 'bananas' is not a word Test Base knows; recorded as unknown",
      "severity": "warning", "location": "tests[6]"}
   ]</code></pre>
 </div>
@@ -209,7 +209,7 @@ portfolio number.</p>
 
 <p>Both statistics are defensible and they answer different questions. Test-weighted asks "what
 fraction of our tests are green"; the unweighted mean of run pass rates asks "what fraction of
-our pipelines are healthy", and gives a tiny smoke suite the same vote as the nightly. Test Hub
+our pipelines are healthy", and gives a tiny smoke suite the same vote as the nightly. Test Base
 computes the first and does not compute the second — if you want it, the per-run rates are all
 in the API response.</p>
 
@@ -217,7 +217,7 @@ in the API response.</p>
 
 <h3 id="run-duration">A run</h3>
 
-<div class="codeblock" data-lang="python" data-caption="test_hub.domain.metrics.run_duration_ms">
+<div class="codeblock" data-lang="python" data-caption="test_base.domain.metrics.run_duration_ms">
 <pre><code>def run_duration_ms(started_at, finished_at, attempt_durations_ms=None):
     if started_at is not None and finished_at is not None:
         return max(0, round((finished_at - started_at).total_seconds() * 1000))
@@ -243,7 +243,7 @@ attempts reported 4100 ms and 3900 ms, published over HTTP by a script, stored
 <code>duration_ms: 37</code>. Thirty-seven milliseconds of wall clock, because the "run" was
 three <code>curl</code> calls and no test actually executed — the attempt durations came from
 the report, the wall clock came from the reporting. Neither number is wrong; they measure
-different things, and Test Hub stores the one that answers "how long was this run open".</p>
+different things, and Test Base stores the one that answers "how long was this run open".</p>
 
 <p>The fallback, and its floor:</p>
 
@@ -285,12 +285,12 @@ does not lose the third.</p>
 
 <h2 id="flaky">Flakiness</h2>
 
-<p>Test Hub has two flakiness definitions, at two altitudes. They answer different questions and
+<p>Test Base has two flakiness definitions, at two altitudes. They answer different questions and
 neither is a substitute for the other.</p>
 
 <h3 id="flaky-within-run">Within a run</h3>
 
-<div class="codeblock" data-lang="python" data-caption="test_hub.domain.metrics.is_flaky_within_run">
+<div class="codeblock" data-lang="python" data-caption="test_base.domain.metrics.is_flaky_within_run">
 <pre><code>def is_flaky_within_run(attempt_statuses):
     if len(attempt_statuses) &lt; 2:
         return False
@@ -334,7 +334,7 @@ test misbehaved. The window is <code>Settings.flaky_window_runs</code> (default 
 overview's flakiest-tests list, 30 by default on
 <code>GET /api/v1/tests/{id}?history=…</code> (1–200).</p>
 
-<div class="codeblock" data-lang="python" data-caption="test_hub.domain.metrics.flake_rate">
+<div class="codeblock" data-lang="python" data-caption="test_base.domain.metrics.flake_rate">
 <pre><code>def flake_rate(per_run):
     considered = [
         (status, within) for status, within in per_run
@@ -444,7 +444,7 @@ intended reading.</p>
 <p>The trend chart's <code>duration_ms_p50</code> and <code>duration_ms_p95</code> come from a
 percentile written out by hand:</p>
 
-<div class="codeblock" data-lang="python" data-caption="test_hub.domain.metrics.percentile">
+<div class="codeblock" data-lang="python" data-caption="test_base.domain.metrics.percentile">
 <pre><code>def percentile(values, fraction):
     if not values:
         return None
@@ -528,7 +528,7 @@ outcome elements. It orders <code>unknown &lt; skipped &lt; xfailed &lt; passed 
 <p>A run with forty red tests may have failed for one reason or for forty. Failure groups say
 which. Every failed or errored attempt is reduced to a <b>signature</b>, and attempts in one
 project that share it are one group — across tests, across runs, and for good. The rules live
-in <code>test_hub/domain/failures.py</code>; <code>tests/test_failure_grouping.py</code> is
+in <code>test_base/domain/failures.py</code>; <code>tests/test_failure_grouping.py</code> is
 their executable version.</p>
 
 <h3 id="failure-signature">The signature</h3>
@@ -602,7 +602,7 @@ existed.</div>
   <div>
     <h3>What a status means</h3>
     <p><a href="canonical-schema.html#statuses">Canonical schema</a> — the ten statuses, the
-    alias table, and what happens to a word Test Hub does not know.</p>
+    alias table, and what happens to a word Test Base does not know.</p>
   </div>
   <div>
     <h3>Where the numbers are shown</h3>

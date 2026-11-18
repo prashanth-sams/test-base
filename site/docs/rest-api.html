@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>REST API · Test Hub</title>
+<title>REST API · Test Base</title>
 <meta name="description" content="Every endpoint under /api/v1, with curl examples and real responses.">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
-<meta property="og:title" content="REST API · Test Hub">
+<meta name="generator" content="test-base site/tools/build.py">
+<meta property="og:title" content="REST API · Test Base">
 <meta property="og:description" content="Every endpoint under /api/v1, with curl examples and real responses.">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Test Hub">
+<meta property="og:site_name" content="Test Base">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script>
@@ -19,7 +19,7 @@
    localStorage throws outright in a browser configured to block site data. */
 (function () {
   var theme = null;
-  try { theme = localStorage.getItem('testHubDocsTheme'); } catch (e) { theme = null; }
+  try { theme = localStorage.getItem('testBaseDocsTheme'); } catch (e) { theme = null; }
   if (theme !== 'light' && theme !== 'dark') {
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,13 +40,13 @@
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="../index.html">
-      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span>
+      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections"><a href="../docs/getting-started.html">Docs</a><a href="../docs/dashboard-tour.html">Dashboard</a><a href="../docs/rest-api.html" aria-current="page">API</a><a href="../docs/cli-reference.html">CLI</a><a href="../docs/deployment.html">Deploy</a></nav>
     <div class="topbar__spacer"></div>
     <button class="searchbtn" type="button" data-search-root="../" aria-label="Search the documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="searchbtn__label">Search</span><kbd class="searchbtn__kbd"><span class="searchbtn__mod">Ctrl</span>K</kbd></button>
-    <a class="iconbtn" href="https://github.com/prashanth-sams/test-hub" rel="noopener" title="Source on GitHub"
+    <a class="iconbtn" href="https://github.com/prashanth-sams/test-base" rel="noopener" title="Source on GitHub"
        aria-label="Source on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></a>
     <button class="iconbtn themetoggle" type="button" aria-label="Switch theme"
             aria-pressed="false" title="Switch theme">
@@ -122,8 +122,8 @@ and <code>/api/redoc</code>.</p>
 token is configured. Then every <em>write</em> needs one:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>curl -H "Authorization: Bearer $TEST_HUB_TOKEN" …
-curl -H "X-API-Key: $TEST_HUB_TOKEN" …          # same token, same check</code></pre>
+<pre><code>curl -H "Authorization: Bearer $TEST_BASE_TOKEN" …
+curl -H "X-API-Key: $TEST_BASE_TOKEN" …          # same token, same check</code></pre>
 </div>
 
 <p><code>X-API-Key</code> is accepted because a surprising number of CI systems make it
@@ -131,11 +131,11 @@ awkward to set an <code>Authorization</code> header on a generic HTTP step.</p>
 
 <p>Reads stay open even with authentication on — the common deployment is "anyone in the
 team may look, only CI may write". Set
-<code>TEST_HUB_REQUIRE_AUTH_FOR_READS=true</code> to close them too.</p>
+<code>TEST_BASE_REQUIRE_AUTH_FOR_READS=true</code> to close them too.</p>
 
 <p>Triage — <code>PATCH /api/v1/failures/{fingerprint}</code> — is a write too. It never
 changes a result, so a team whose dashboard readers do the triaging may set
-<code>TEST_HUB_OPEN_TRIAGE=true</code>, which opens that one endpoint to everyone who can
+<code>TEST_BASE_OPEN_TRIAGE=true</code>, which opens that one endpoint to everyone who can
 read, and nothing else.</p>
 
 <h2 id="errors">Errors</h2>
@@ -178,7 +178,7 @@ network timeout after the server already committed is a normal Tuesday.</p>
 <h2 id="healthz">GET /healthz</h2>
 
 <p>Cheap enough for a container healthcheck every ten seconds, and it touches the database
-— a Test Hub that cannot read its own store is not healthy, however well it serves HTTP.
+— a Test Base that cannot read its own store is not healthy, however well it serves HTTP.
 Unauthenticated, and contains no secrets, so it is safe to paste into an issue.</p>
 
 <div class="codeblock" data-lang="shell" data-caption="Real response"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Real response</span></div>
@@ -205,7 +205,7 @@ and because it lets the file stream instead of being base64'd into a string.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
 <pre><code>curl -X POST http://localhost:8000/api/v1/imports \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -F "file=@results.xml" \
   -F "project=payments-api" \
   -F "team=payments" \
@@ -266,7 +266,7 @@ entry per file — <code>filename</code>, <code>adapter</code>,
 <code>run_key</code> and its own <code>shard</code>:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>curl -X POST "$HUB/api/v1/imports" -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+<pre><code>curl -X POST "$BASE/api/v1/imports" -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -F "file=@unit.xml" -F "file=@integration.xml" \
   -F "project=payments-api" -F "run_key=$GITHUB_RUN_ID" -F "shard=2/4"</code></pre>
 </div>
@@ -375,7 +375,7 @@ the same bytes from fifty shards stores one copy.</p>
 <p><code>GET /api/v1/runs/{run_id}/artifacts</code> lists them;
 <code>GET /api/v1/artifacts/{artifact_id}</code> downloads one — always as an attachment,
 with the stored content type and <code>nosniff</code>, because an artifact is
-attacker-supplied content on Test Hub's own origin.</p>
+attacker-supplied content on Test Base's own origin.</p>
 
 <h2 id="overview">GET /api/v1/overview</h2>
 
@@ -506,7 +506,7 @@ owners, issue links) and <code>sort</code> (<code>recent</code> or
 <code>occurrences</code>).</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ curl -s "$HUB/api/v1/failures?project=payments-api&amp;sort=occurrences&amp;limit=1"
+<pre><code>$ curl -s "$BASE/api/v1/failures?project=payments-api&amp;sort=occurrences&amp;limit=1"
 {
   "groups": [
     {
@@ -552,8 +552,8 @@ the clock after which a failure is a regression. <code>issue_url</code> must be
 <code>http://</code> or <code>https://</code>.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ curl -s -X PATCH "$HUB/api/v1/failures/4e532a97a798b53c" \
-    -H "Authorization: Bearer $TEST_HUB_TOKEN" -H 'Content-Type: application/json' \
+<pre><code>$ curl -s -X PATCH "$BASE/api/v1/failures/4e532a97a798b53c" \
+    -H "Authorization: Bearer $TEST_BASE_TOKEN" -H 'Content-Type: application/json' \
     -d '{"status": "known", "owner": "payments", "issue_url": "https://tracker.example/browse/PAY-412"}'</code></pre>
 </div>
 
@@ -577,7 +577,7 @@ event: hello
 id: 42
 data: {"workspace_id":"b037a4b3-…","replaying":false}
 
-event: test-hub
+event: test-base
 id: 43
 data: {"event":{"specversion":"1.0","type":"test.finished", … },"received_at":"…"}
 
@@ -589,7 +589,7 @@ data: {"event":{"specversion":"1.0","type":"test.finished", … },"received_at":
   <thead><tr><th>Frame</th><th>Meaning</th></tr></thead>
   <tbody>
     <tr><td><code>hello</code></td><td>Sent on connect. <code>replaying</code> says whether a <code>Last-Event-ID</code> was honoured.</td></tr>
-    <tr><td><code>test-hub</code></td><td>An applied event, as a full CloudEvent.</td></tr>
+    <tr><td><code>test-base</code></td><td>An applied event, as a full CloudEvent.</td></tr>
     <tr><td><code>resync</code></td><td>You have been away longer than the replay buffer, or you were too slow to drain. Refetch over REST.</td></tr>
     <tr><td><code>: heartbeat</code></td><td>A comment frame. It carries no <code>id:</code>, so it cannot advance your cursor past an event you have not seen.</td></tr>
   </tbody>
@@ -602,7 +602,7 @@ Browsers send <code>Last-Event-ID</code> automatically on reconnect; a hand-writ
 should send the last <code>id:</code> it saw.</p>
 
 <div class="note note--warn"><span class="note__title">If the stream never delivers</span>
-The most common cause is a reverse proxy buffering the response. Test Hub sends
+The most common cause is a reverse proxy buffering the response. Test Base sends
 <code>X-Accel-Buffering: no</code>, but nginx needs <code>proxy_buffering off;</code> said
 explicitly — see <a href="deployment.html#proxy">Deployment</a>.</div>
 <nav class="pagenav" aria-label="Pagination">
@@ -639,12 +639,12 @@ explicitly — see <a href="deployment.html#proxy">Deployment</a>.</div>
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span></a>
       <p>One live dashboard for every test run — any team, any framework, any CI.</p>
       <p class="footer__links">
-        <a href="https://github.com/prashanth-sams/test-hub" rel="noopener">GitHub</a> ·
-        <a href="https://pypi.org/project/test-hub/" rel="noopener">PyPI</a> ·
-        <a href="https://github.com/prashanth-sams/test-hub/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/prashanth-sams/test-base" rel="noopener">GitHub</a> ·
+        <a href="https://pypi.org/project/test-base/" rel="noopener">PyPI</a> ·
+        <a href="https://github.com/prashanth-sams/test-base/issues" rel="noopener">Issues</a>
       </p>
     </div>
     <div><h2>Start here</h2><ul><li><a href="../docs/getting-started.html">Getting started</a></li><li><a href="../docs/features.html">Features</a></li><li><a href="../docs/dashboard-tour.html">Dashboard tour</a></li></ul></div><div><h2>Reference</h2><ul><li><a href="../docs/cli-reference.html">CLI reference</a></li><li><a href="../docs/configuration.html">Configuration</a></li><li><a href="../docs/rest-api.html">REST API</a></li><li><a href="../docs/python-sdk.html">Python SDK</a></li></ul></div><div><h2>Contracts</h2><ul><li><a href="../docs/adapters.html">Adapters</a></li><li><a href="../docs/canonical-schema.html">Canonical schema</a></li><li><a href="../docs/events.html">Event contract</a></li><li><a href="../docs/metrics.html">Metrics</a></li></ul></div><div><h2>Operating it</h2><ul><li><a href="../docs/security.html">Security</a></li><li><a href="../docs/deployment.html">Deployment</a></li><li><a href="../docs/ci-integrations.html">CI integrations</a></li></ul></div><div><h2>Project</h2><ul><li><a href="../docs/faq.html">FAQ</a></li><li><a href="../docs/contributing.html">Contributing</a></li></ul></div>

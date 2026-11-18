@@ -1,0 +1,17 @@
+"""Single source of truth for the package version.
+
+Read by Hatchling at build time (``[tool.hatch.version]``) and by the API and
+the CLI at run time.
+"""
+
+from __future__ import annotations
+
+__version__ = "0.1.1"
+
+#: The version of the public wire contract — the shape of everything in
+#: :mod:`test_base.domain.models` and :mod:`test_base.domain.events`. It moves
+#: independently of ``__version__`` and only ever on a breaking change.
+SCHEMA_VERSION = 1
+
+#: The CloudEvents ``specversion`` we emit and accept.
+CLOUDEVENTS_SPEC_VERSION = "1.0"

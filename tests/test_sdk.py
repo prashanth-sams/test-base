@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-from test_hub.domain.models import FailureDetail, RunContext, TestType
-from test_hub.domain.status import RunStatus, TestStatus
-from test_hub.sdk import TestHubClient, TestHubClientError
+from test_base.domain.models import FailureDetail, RunContext, TestType
+from test_base.domain.status import RunStatus, TestStatus
+from test_base.sdk import TestBaseClient, TestBaseClientError
 from tests.paths import junit
 
 pytestmark = pytest.mark.slow
@@ -24,17 +24,17 @@ pytestmark = pytest.mark.slow
 
 @pytest.fixture
 def sdk(live_server: Any) -> Any:
-    with TestHubClient(live_server.url, retries=0) as client:
+    with TestBaseClient(live_server.url, retries=0) as client:
         yield client
 
 
-def test_health_reports_the_workspace(sdk: TestHubClient) -> None:
+def test_health_reports_the_workspace(sdk: TestBaseClient) -> None:
     body = sdk.health()
     assert body["status"] == "ok"
     assert uuid.UUID(body["workspace_id"])
 
 
-def test_publish_report_uploads_a_file(sdk: TestHubClient) -> None:
+def test_publish_report_uploads_a_file(sdk: TestBaseClient) -> None:
     result = sdk.publish_report(
         junit("simple.xml"),
         project_key="payments-api",
@@ -53,13 +53,13 @@ def test_publish_report_uploads_a_file(sdk: TestHubClient) -> None:
     assert "nightly" in detail["run"]["tags"]
 
 
-def test_publish_report_accepts_a_string_test_type(sdk: TestHubClient) -> None:
+def test_publish_report_accepts_a_string_test_type(sdk: TestBaseClient) -> None:
     """Callers should not have to import an enum to publish a result."""
     result = sdk.publish_report(junit("simple.xml"), project_key="p", test_type="e2e")
     assert sdk.get_run(result.run_id)["run"]["test_type"] == "e2e"
 
 
-def test_publish_report_is_idempotent_on_a_run_id(sdk: TestHubClient) -> None:
+def test_publish_report_is_idempotent_on_a_run_id(sdk: TestBaseClient) -> None:
     run_id = uuid.uuid4()
     first = sdk.publish_report(junit("simple.xml"), project_key="p", run_id=run_id)
     second = sdk.publish_report(junit("simple.xml"), project_key="p", run_id=run_id)
@@ -68,7 +68,7 @@ def test_publish_report_is_idempotent_on_a_run_id(sdk: TestHubClient) -> None:
     assert second.counts.total == first.counts.total
 
 
-def test_the_live_publishing_lifecycle(sdk: TestHubClient) -> None:
+def test_the_live_publishing_lifecycle(sdk: TestBaseClient) -> None:
     run = sdk.open_run(
         project_key="storefront-web",
         team="growth",
@@ -104,7 +104,7 @@ def test_the_live_publishing_lifecycle(sdk: TestHubClient) -> None:
     assert finished.is_live is False
 
 
-def test_a_retry_is_reported_as_a_second_attempt(sdk: TestHubClient) -> None:
+def test_a_retry_is_reported_as_a_second_attempt(sdk: TestBaseClient) -> None:
     """The SDK's shape must make the right thing the easy thing."""
     run = sdk.open_run(project_key="flaky-project", test_type="integration")
     for attempt, status in ((1, "failed"), (2, "passed")):
@@ -127,21 +127,21 @@ def test_a_retry_is_reported_as_a_second_attempt(sdk: TestHubClient) -> None:
     assert detail["run"]["counts"]["flaky"] == 1
 
 
-def test_an_unknown_status_word_is_normalised_not_rejected(sdk: TestHubClient) -> None:
+def test_an_unknown_status_word_is_normalised_not_rejected(sdk: TestBaseClient) -> None:
     run = sdk.open_run(project_key="p")
     sdk.finish_test(run.id, suite="s", name="t", status="Success", duration_ms=1, project_key="p")
     sdk.close_run(run.id)
     assert sdk.get_run(run.id)["tests"][0]["status"] == "passed"
 
 
-def test_the_client_learns_the_workspace_id_and_caches_it(sdk: TestHubClient) -> None:
+def test_the_client_learns_the_workspace_id_and_caches_it(sdk: TestBaseClient) -> None:
     """A publisher cannot invent this value, so it asks — once."""
     first = sdk.workspace_id()
     assert isinstance(first, uuid.UUID)
     assert sdk.workspace_id() is first
 
 
-def test_artifacts_can_be_uploaded(sdk: TestHubClient, tmp_path: Path) -> None:
+def test_artifacts_can_be_uploaded(sdk: TestBaseClient, tmp_path: Path) -> None:
     run = sdk.open_run(project_key="p")
     shot = tmp_path / "failure.png"
     shot.write_bytes(b"\x89PNG\r\n\x1a\nnot-really-a-png")
@@ -152,20 +152,20 @@ def test_artifacts_can_be_uploaded(sdk: TestHubClient, tmp_path: Path) -> None:
     assert len(artifact.sha256) == 64
 
 
-def test_errors_carry_the_servers_structured_code(sdk: TestHubClient, tmp_path: Path) -> None:
+def test_errors_carry_the_servers_structured_code(sdk: TestBaseClient, tmp_path: Path) -> None:
     """A caller should be able to branch on `error.code`, not parse a message."""
     junk = tmp_path / "notes.txt"
     junk.write_text("not a test report", encoding="utf-8")
 
-    with pytest.raises(TestHubClientError) as error:
+    with pytest.raises(TestBaseClientError) as error:
         sdk.publish_report(junk, project_key="p")
     assert error.value.status_code == 415
     assert error.value.code == "unknown_format"
     assert error.value.detail["installed_adapters"]
 
 
-def test_a_missing_run_is_a_clean_error(sdk: TestHubClient) -> None:
-    with pytest.raises(TestHubClientError) as error:
+def test_a_missing_run_is_a_clean_error(sdk: TestBaseClient) -> None:
+    with pytest.raises(TestBaseClientError) as error:
         sdk.get_run(uuid.uuid4())
     assert error.value.status_code == 404
     assert error.value.code == "not_found"
@@ -173,32 +173,32 @@ def test_a_missing_run_is_a_clean_error(sdk: TestHubClient) -> None:
 
 def test_an_unreachable_server_says_so_rather_than_hanging(tmp_path: Path) -> None:
     with (
-        TestHubClient("http://127.0.0.1:1", timeout=1.0, retries=0) as client,
-        pytest.raises(TestHubClientError, match="could not reach"),
+        TestBaseClient("http://127.0.0.1:1", timeout=1.0, retries=0) as client,
+        pytest.raises(TestBaseClientError, match="could not reach"),
     ):
         client.health()
 
 
 def test_a_token_is_sent_as_a_bearer_header(live_server: Any) -> None:
-    with TestHubClient(live_server.url, token="ths_example") as client:
+    with TestBaseClient(live_server.url, token="ths_example") as client:
         assert client._client.headers["authorization"] == "Bearer ths_example"
 
 
-def test_the_overview_is_readable_through_the_sdk(sdk: TestHubClient) -> None:
+def test_the_overview_is_readable_through_the_sdk(sdk: TestBaseClient) -> None:
     sdk.publish_report(junit("simple.xml"), project_key="payments-api")
     body = sdk.overview(window_days=365)
     assert body["total_runs_all_time"] >= 1
     assert body["schema_version"] == 1
 
 
-def test_the_overview_window_is_capped_by_the_api(sdk: TestHubClient) -> None:
+def test_the_overview_window_is_capped_by_the_api(sdk: TestBaseClient) -> None:
     """A polled endpoint needs a bound. Ten years of daily buckets is not a bound."""
-    with pytest.raises(TestHubClientError) as error:
+    with pytest.raises(TestBaseClientError) as error:
         sdk.overview(window_days=3650)
     assert error.value.status_code == 422
 
 
-def test_the_overview_takes_a_range_with_any_offset(sdk: TestHubClient) -> None:
+def test_the_overview_takes_a_range_with_any_offset(sdk: TestBaseClient) -> None:
     """An offset's `+` is a space in a query string unless it is encoded."""
     from datetime import datetime, timedelta, timezone
 
@@ -211,13 +211,13 @@ def test_the_overview_takes_a_range_with_any_offset(sdk: TestHubClient) -> None:
         sdk.overview(since=datetime(2026, 11, 1))  # naive, on purpose
 
 
-def test_failures_can_be_listed_read_and_triaged(sdk: TestHubClient) -> None:
+def test_failures_can_be_listed_read_and_triaged(sdk: TestBaseClient) -> None:
     """The fixture fails twice: a rounding assertion that names nothing — told
     apart by the frame it failed in — and a refused connection that names the
     service, and would be one group however many tests hit it."""
     from datetime import UTC, datetime
 
-    from test_hub.domain.failures import TriageStatus
+    from test_base.domain.failures import TriageStatus
 
     sdk.publish_report(junit("simple.xml"), project_key="payments-api")
     page = sdk.list_failures(project="payments-api", since=datetime(2026, 1, 1, tzinfo=UTC))
@@ -249,6 +249,6 @@ def test_failures_can_be_listed_read_and_triaged(sdk: TestHubClient) -> None:
 
     with pytest.raises(TypeError, match="priority"):
         sdk.triage_failure(fingerprint, priority="high")
-    with pytest.raises(TestHubClientError) as error:
+    with pytest.raises(TestBaseClientError) as error:
         sdk.triage_failure(fingerprint, issue_url="javascript:alert(1)")
     assert error.value.status_code == 422

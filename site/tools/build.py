@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the Test Hub documentation website.
+"""Build the Test Base documentation website.
 
 Each page in ``content/`` is a body fragment with a small JSON front-matter
 block. This script wraps it in the shared shell — head, top bar, sidebar, table
@@ -32,10 +32,10 @@ ROOT = Path(__file__).resolve().parent.parent
 CONTENT = ROOT / "content"
 OUT = ROOT / "docs"
 
-SITE_TITLE = "Test Hub"
+SITE_TITLE = "Test Base"
 TAGLINE = "One live dashboard for every test run — any team, any framework, any CI."
-REPO = "https://github.com/prashanth-sams/test-hub"
-PYPI = "https://pypi.org/project/test-hub/"
+REPO = "https://github.com/prashanth-sams/test-base"
+PYPI = "https://pypi.org/project/test-base/"
 
 # --------------------------------------------------------------- navigation
 
@@ -110,11 +110,11 @@ ICONS = {
     "heart": '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1L12 21l7.7-7.6 1.1-1a5.5 5.5 0 0 0 0-7.8z"/>',
 }
 
-# The Test Hub mark: T and H cut by one diagonal, the slash below it in lime —
-# the same drawing as the dashboard's (src/test_hub/web/index.html). On a dark
+# The Test Base mark: T and B cut by one diagonal, the slash below it in lime —
+# the same drawing as the dashboard's (src/test_base/web/index.html). On a dark
 # tile here, because this header is white in the light theme and the letters
 # are off-white; currentColor is deliberately not used.
-_MARK_INK = "M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z"
+_MARK_INK = "M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z"
 _MARK_SLASH = "M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z"
 BRAND_MARK = (
     '<svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false">'
@@ -187,7 +187,7 @@ def head(meta: dict, prefix: str, *, slug: str) -> str:
 <title>{escape(full)}</title>
 <meta name="description" content="{escape(desc)}">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
+<meta name="generator" content="test-base site/tools/build.py">
 <meta property="og:title" content="{escape(full)}">
 <meta property="og:description" content="{escape(desc)}">
 <meta property="og:type" content="article">
@@ -200,7 +200,7 @@ def head(meta: dict, prefix: str, *, slug: str) -> str:
    localStorage throws outright in a browser configured to block site data. */
 (function () {{
   var theme = null;
-  try {{ theme = localStorage.getItem('testHubDocsTheme'); }} catch (e) {{ theme = null; }}
+  try {{ theme = localStorage.getItem('testBaseDocsTheme'); }} catch (e) {{ theme = null; }}
   if (theme !== 'light' && theme !== 'dark') {{
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -229,7 +229,7 @@ def topbar(slug: str, prefix: str) -> str:
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="{prefix}index.html">
-      {BRAND_MARK}<span class="brand__text">Test&nbsp;Hub</span>
+      {BRAND_MARK}<span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections">{"".join(links)}</nav>
@@ -383,7 +383,7 @@ def footer(prefix: str) -> str:
     return f"""<footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="{prefix}index.html">{BRAND_MARK}<span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="{prefix}index.html">{BRAND_MARK}<span class="brand__text">Test&nbsp;Base</span></a>
       <p>{TAGLINE}</p>
       <p class="footer__links">
         <a href="{REPO}" rel="noopener">GitHub</a> ·
@@ -552,7 +552,7 @@ def write_if_changed(path: Path, payload: str, *, check: bool, label: str | None
 # ----------------------------------------------------------------- favicon
 
 #: Generated rather than committed as a binary, so the whole site is reviewable
-#: as text and there is no asset to forget in a copy. The Test Hub mark on its
+#: as text and there is no asset to forget in a copy. The Test Base mark on its
 #: dark tile — the dashboard's favicon, exactly — drawn with literal colours
 #: rather than `currentColor` because a favicon is rendered by the browser
 #: chrome, where none of this page's CSS applies.
@@ -583,7 +583,7 @@ LANDING_CARDS = [
     (
         "adapters",
         "plug",
-        "JUnit XML and Test Hub JSON ship in the box. New formats are entry-point plugins.",
+        "JUnit XML and Test Base JSON ship in the box. New formats are entry-point plugins.",
     ),
     (
         "metrics",
@@ -603,9 +603,9 @@ LANDING_CARDS = [
 ]
 
 HERO_SNIPPET = """<div class="codeblock" data-lang="shell" data-caption="From nothing to a dashboard">
-<pre><code>$ pip install test-hub
-$ test-hub demo          # 5 projects, two weeks of history, real failures
-$ test-hub serve         # http://127.0.0.1:8000</code></pre>
+<pre><code>$ pip install test-base
+$ test-base demo          # 5 projects, two weeks of history, real failures
+$ test-base serve         # http://127.0.0.1:8000</code></pre>
 </div>"""
 
 
@@ -636,7 +636,7 @@ def landing() -> str:
     <div class="hero__text">
       <span class="eyebrow">Universal test observability</span>
       <h1>Every team, framework and test run<br>in one place.</h1>
-      <p class="lede">Test Hub collects results from unit, component, integration, functional and
+      <p class="lede">Test Base collects results from unit, component, integration, functional and
       end-to-end suites — whoever ran them, in whatever language — normalizes them into one
       canonical model, and shows them in one dashboard. Anything that can send an HTTP request can
       publish to it.</p>
@@ -667,13 +667,13 @@ def landing() -> str:
     <div class="closing__grid">
       <div>
         <h3>You already have JUnit XML</h3>
-        <p>Almost every runner can write it. Point <a href="docs/cli-reference.html#ingest"><code>test-hub
+        <p>Almost every runner can write it. Point <a href="docs/cli-reference.html#ingest"><code>test-base
         ingest</code></a> at the file, or <code>POST</code> it to
         <a href="docs/rest-api.html#imports"><code>/api/v1/imports</code></a> from your pipeline.</p>
       </div>
       <div>
         <h3>Your framework writes nothing useful</h3>
-        <p>Write <a href="docs/canonical-schema.html">Test Hub's own JSON</a> from a twenty-line
+        <p>Write <a href="docs/canonical-schema.html">Test Base's own JSON</a> from a twenty-line
         script, or publish results as they happen over
         <a href="docs/events.html">the event API</a>.</p>
       </div>
@@ -710,7 +710,7 @@ def write_search_index(records: list[dict], *, check: bool) -> bool:
     """
     payload = json.dumps({"v": 1, "d": records}, ensure_ascii=False, separators=(",", ":"))
     ok = write_if_changed(ROOT / "assets" / "search-index.json", payload + "\n", check=check)
-    shim = f"window.TEST_HUB_DOCS_SEARCH = {payload};\n"
+    shim = f"window.TEST_BASE_DOCS_SEARCH = {payload};\n"
     ok = write_if_changed(ROOT / "assets" / "search-index.js", shim, check=check) and ok
     return ok
 

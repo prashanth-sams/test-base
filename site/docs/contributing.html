@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Contributing · Test Hub</title>
+<title>Contributing · Test Base</title>
 <meta name="description" content="Setting up, the rules the codebase is held to, and how to get a change merged.">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
-<meta property="og:title" content="Contributing · Test Hub">
+<meta name="generator" content="test-base site/tools/build.py">
+<meta property="og:title" content="Contributing · Test Base">
 <meta property="og:description" content="Setting up, the rules the codebase is held to, and how to get a change merged.">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Test Hub">
+<meta property="og:site_name" content="Test Base">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script>
@@ -19,7 +19,7 @@
    localStorage throws outright in a browser configured to block site data. */
 (function () {
   var theme = null;
-  try { theme = localStorage.getItem('testHubDocsTheme'); } catch (e) { theme = null; }
+  try { theme = localStorage.getItem('testBaseDocsTheme'); } catch (e) { theme = null; }
   if (theme !== 'light' && theme !== 'dark') {
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,13 +40,13 @@
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="../index.html">
-      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span>
+      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections"><a href="../docs/getting-started.html">Docs</a><a href="../docs/dashboard-tour.html">Dashboard</a><a href="../docs/rest-api.html">API</a><a href="../docs/cli-reference.html">CLI</a><a href="../docs/deployment.html">Deploy</a></nav>
     <div class="topbar__spacer"></div>
     <button class="searchbtn" type="button" data-search-root="../" aria-label="Search the documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="searchbtn__label">Search</span><kbd class="searchbtn__kbd"><span class="searchbtn__mod">Ctrl</span>K</kbd></button>
-    <a class="iconbtn" href="https://github.com/prashanth-sams/test-hub" rel="noopener" title="Source on GitHub"
+    <a class="iconbtn" href="https://github.com/prashanth-sams/test-base" rel="noopener" title="Source on GitHub"
        aria-label="Source on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></a>
     <button class="iconbtn themetoggle" type="button" aria-label="Switch theme"
             aria-pressed="false" title="Switch theme">
@@ -106,18 +106,18 @@
 <header class="dochero">
   <span class="eyebrow">Project</span>
   <h1>Contributing</h1>
-  <p class="lede">Test Hub is Apache-2.0 and contributions are welcome. This page is the shape of the codebase and the gates a change has to pass — read the layering rule before you write anything, because it is the one that gets pull requests sent back.</p>
+  <p class="lede">Test Base is Apache-2.0 and contributions are welcome. This page is the shape of the codebase and the gates a change has to pass — read the layering rule before you write anything, because it is the one that gets pull requests sent back.</p>
 </header>
 <h2 id="setup">Getting set up</h2>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ git clone https://github.com/prashanth-sams/test-hub
-$ cd test-hub
+<pre><code>$ git clone https://github.com/prashanth-sams/test-base
+$ cd test-base
 $ python3 -m venv .venv && source .venv/bin/activate
 $ pip install -e ".[dev]"</code></pre>
 </div>
 
-<p>Or with <a href="https://github.com/prashanth-sams/test-hub">uv</a>, which is
+<p>Or with <a href="https://github.com/prashanth-sams/test-base">uv</a>, which is
 noticeably faster and equally supported for development:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
@@ -129,7 +129,7 @@ $ uv pip install -e ".[dev]"</code></pre>
 runtime. Check it works:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ test-hub demo && test-hub serve</code></pre>
+<pre><code>$ test-base demo && test-base serve</code></pre>
 </div>
 
 <h2 id="layout">The shape of the codebase</h2>
@@ -186,7 +186,7 @@ around.</p>
 
 <p>There is a fifth gate that catches the failures which embarrass a release: CI builds
 the wheel, installs it into a clean virtualenv in a directory with no checkout, and runs
-<code>test-hub demo</code> and <code>test-hub serve</code> from there. A data file left
+<code>test-base demo</code> and <code>test-base serve</code> from there. A data file left
 out of the wheel, an entry point that does not resolve, or a dashboard asset present only
 in the source tree — all of those pass every other check and fail that one.</p>
 
@@ -228,7 +228,7 @@ in <code>tests/test_frontend_assets.py</code>, and runs everywhere.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
 <pre><code>$ npm install playwright && npx playwright install chromium
-$ test-hub demo && test-hub serve --port 8971 &amp;
+$ test-base demo && test-base serve --port 8971 &amp;
 # then drive http://127.0.0.1:8971 with Playwright</code></pre>
 </div>
 
@@ -238,7 +238,7 @@ a broken invariant; only a browser will catch a broken layout.</div>
 
 <h2 id="adapters">Adding a report format</h2>
 
-<p>The most valuable contribution available, and it does not require touching Test Hub at
+<p>The most valuable contribution available, and it does not require touching Test Base at
 all — adapters are entry-point plugins, and the two built-in ones register through exactly
 the mechanism a third-party package uses. <a href="adapters.html">The adapter guide</a>
 has a complete worked example, including the rules: never claim arbitrary JSON or XML,
@@ -279,7 +279,7 @@ its own section of the changelog.</p>
 <h2 id="release">Releasing</h2>
 
 <ol class="steps">
-  <li><h3>Update the version</h3><p><code>src/test_hub/version.py</code> is the single source; Hatchling reads it at build time.</p></li>
+  <li><h3>Update the version</h3><p><code>src/test_base/version.py</code> is the single source; Hatchling reads it at build time.</p></li>
   <li><h3>Write the changelog entry</h3><p>For the person reading <code>pip list --outdated</code> and deciding whether to upgrade, not for the person who wrote the patch.</p></li>
   <li><h3>Tag it</h3><p><code>git tag v0.1.0 &amp;&amp; git push --tags</code>.</p></li>
   <li><h3>The workflow publishes it</h3><p><code>release.yml</code> builds and publishes to PyPI with Trusted Publishing over OIDC. There is no API token anywhere in the repository or in the settings — configure the publisher on PyPI first.</p></li>
@@ -314,12 +314,12 @@ the disclosure commitment are in <a href="security.html">Security</a>.</p>
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span></a>
       <p>One live dashboard for every test run — any team, any framework, any CI.</p>
       <p class="footer__links">
-        <a href="https://github.com/prashanth-sams/test-hub" rel="noopener">GitHub</a> ·
-        <a href="https://pypi.org/project/test-hub/" rel="noopener">PyPI</a> ·
-        <a href="https://github.com/prashanth-sams/test-hub/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/prashanth-sams/test-base" rel="noopener">GitHub</a> ·
+        <a href="https://pypi.org/project/test-base/" rel="noopener">PyPI</a> ·
+        <a href="https://github.com/prashanth-sams/test-base/issues" rel="noopener">Issues</a>
       </p>
     </div>
     <div><h2>Start here</h2><ul><li><a href="../docs/getting-started.html">Getting started</a></li><li><a href="../docs/features.html">Features</a></li><li><a href="../docs/dashboard-tour.html">Dashboard tour</a></li></ul></div><div><h2>Reference</h2><ul><li><a href="../docs/cli-reference.html">CLI reference</a></li><li><a href="../docs/configuration.html">Configuration</a></li><li><a href="../docs/rest-api.html">REST API</a></li><li><a href="../docs/python-sdk.html">Python SDK</a></li></ul></div><div><h2>Contracts</h2><ul><li><a href="../docs/adapters.html">Adapters</a></li><li><a href="../docs/canonical-schema.html">Canonical schema</a></li><li><a href="../docs/events.html">Event contract</a></li><li><a href="../docs/metrics.html">Metrics</a></li></ul></div><div><h2>Operating it</h2><ul><li><a href="../docs/security.html">Security</a></li><li><a href="../docs/deployment.html">Deployment</a></li><li><a href="../docs/ci-integrations.html">CI integrations</a></li></ul></div><div><h2>Project</h2><ul><li><a href="../docs/faq.html">FAQ</a></li><li><a href="../docs/contributing.html">Contributing</a></li></ul></div>

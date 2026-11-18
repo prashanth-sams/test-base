@@ -4,14 +4,14 @@
 
 **Report privately, through GitHub Security Advisories:**
 
-> <https://github.com/prashanth-sams/test-hub/security/advisories/new>
+> <https://github.com/prashanth-sams/test-base/security/advisories/new>
 
 That form is private between you and the maintainers, gives us somewhere to work
 on a fix without it being visible, and can issue a CVE and credit you when we
 publish. Please use it rather than a public issue, a pull request, or a message
 on Discussions.
 
-If GitHub is not available to you, email **security@test-hub.dev** with `test-hub`
+If GitHub is not available to you, email **security@test-base.dev** with `test-base`
 in the subject.
 
 ### What to include
@@ -19,9 +19,9 @@ in the subject.
 Whatever you have. A report that is only "the XML parser looks unsafe" is still
 worth sending. These are the things that shorten the round trip:
 
-- The version (`test-hub --version`) and how it is deployed — pip, Docker, behind
+- The version (`test-base --version`) and how it is deployed — pip, Docker, behind
   a proxy, exposed to a network or not.
-- What an attacker can do, concretely. Test Hub's blast radius depends heavily on
+- What an attacker can do, concretely. Test Base's blast radius depends heavily on
   who can reach the port; "any CI job that can POST a report can read every other
   team's results" is a very different report from "a user who can already edit
   the config can crash the server".
@@ -42,7 +42,7 @@ notifications rather than that you are being ignored — ping the maintainer on 
 advisory thread or open a public issue saying only "I have sent a security report
 and had no reply", with no details.
 
-Test Hub is maintained by a small number of people, in the open, unpaid. We will
+Test Base is maintained by a small number of people, in the open, unpaid. We will
 tell you honestly if a fix is going to be slow rather than let a deadline pass in
 silence.
 
@@ -51,7 +51,7 @@ silence.
 We will not pursue or support legal action against anyone who reports in good
 faith, stays within their own systems and data, avoids privacy violations and
 service degradation, and gives us reasonable time to fix the problem before
-going public. Testing against **your own** Test Hub instance is always fine.
+going public. Testing against **your own** Test Base instance is always fine.
 
 ## Supported versions
 
@@ -60,7 +60,7 @@ going public. Testing against **your own** Test Hub instance is always fine.
 | 0.1.x | ✅ Current release line — fixes land here |
 | < 0.1 | ❌ Pre-release, unsupported |
 
-Test Hub is pre-1.0. Security fixes go to the latest minor release line only;
+Test Base is pre-1.0. Security fixes go to the latest minor release line only;
 there is no long-term-support branch, and the upgrade path is `pip install -U`.
 Once 1.0 ships, this table will name the two most recent minor versions.
 
@@ -68,22 +68,22 @@ Once 1.0 ships, this table will name the two most recent minor versions.
 
 ## Threat model
 
-The one thing worth understanding about Test Hub's security posture:
+The one thing worth understanding about Test Base's security posture:
 
-> **Test Hub's primary input is untrusted text that it then renders in a
+> **Test Base's primary input is untrusted text that it then renders in a
 > browser.**
 
 A test failure message contains whatever the test printed — an assertion diff,
 an HTTP response body, a stack trace, a fragment of HTML the code under test
 produced, the connection string it failed to connect with. It arrives from CI,
-often from repositories nobody on the Test Hub side reviews, and it is stored and
+often from repositories nobody on the Test Base side reviews, and it is stored and
 shown to humans. Everything below follows from that.
 
 The second thing: **the default deployment has no authentication and is bound to
 loopback**, and that combination is load-bearing. `Settings.check_bind_safety()`
-in [`src/test_hub/config.py`](src/test_hub/config.py) refuses to bind a
+in [`src/test_base/config.py`](src/test_base/config.py) refuses to bind a
 non-loopback interface without either configured tokens or an explicit
-`--insecure-no-auth`. There is no configuration in which Test Hub silently
+`--insecure-no-auth`. There is no configuration in which Test Base silently
 listens to a network with no authentication.
 
 ### In scope
@@ -101,7 +101,7 @@ close it and start executing.
 **What we do.**
 
 - Every value that reaches the DOM goes through the escaping helpers in
-  [`src/test_hub/web/assets/js/00-util.js`](src/test_hub/web/assets/js/00-util.js).
+  [`src/test_base/web/assets/js/00-util.js`](src/test_base/web/assets/js/00-util.js).
   The rule the frontend is reviewed against: **no `innerHTML` with interpolated
   data.** Text goes in with `textContent`; structure is built with
   `document.createElement`.
@@ -111,7 +111,7 @@ close it and start executing.
   spells `</script` and terminates the element it lives in has no place to
   happen.
 - The Content-Security-Policy in
-  [`src/test_hub/config.py`](src/test_hub/config.py) (`Settings.csp`) is
+  [`src/test_base/config.py`](src/test_base/config.py) (`Settings.csp`) is
   `default-src 'none'` with `script-src 'self'`, no `unsafe-inline`, no
   `unsafe-eval`, `frame-ancestors 'none'`, `base-uri 'none'`, `form-action
   'none'`. This is the reason [ADR-0001 D7](docs/adr/0001-architecture.md) forbids
@@ -121,7 +121,7 @@ close it and start executing.
   attachment` and `X-Content-Type-Options: nosniff`, and always with the content
   type that was *stored* rather than one sniffed from the bytes
   (`download_artifact` in
-  [`src/test_hub/api/routes/queries.py`](src/test_hub/api/routes/queries.py)).
+  [`src/test_base/api/routes/queries.py`](src/test_base/api/routes/queries.py)).
   An artifact is attacker-supplied content on our own origin; those two headers
   are what make an uploaded `.html` a download instead of a page on the
   dashboard's origin.
@@ -143,7 +143,7 @@ or making outbound requests on behalf of the server — or expand a billion-laug
 entity until the process dies.
 
 **What we do.** All XML parsing goes through **`defusedxml`**, in
-[`src/test_hub/adapters/junit_xml.py`](src/test_hub/adapters/junit_xml.py).
+[`src/test_base/adapters/junit_xml.py`](src/test_base/adapters/junit_xml.py).
 External entities, DTD processing and entity expansion are off. `defusedxml` is a
 hard runtime dependency in `pyproject.toml` for this reason and not an optional
 extra.
@@ -160,7 +160,7 @@ input here.
 element with a 40 MB text node; an upload that fills the disk.
 
 **What we do** — the caps live in `Settings`
-([`src/test_hub/config.py`](src/test_hub/config.py)) and are enforced while
+([`src/test_base/config.py`](src/test_base/config.py)) and are enforced while
 streaming, not after buffering:
 
 | Setting | Default | Guards |
@@ -172,8 +172,8 @@ streaming, not after buffering:
 | `max_events_per_batch` | 5000 | one event batch |
 
 Exceeding a cap raises `PayloadTooLargeError` (HTTP 413) from
-[`src/test_hub/errors.py`](src/test_hub/errors.py). The parser-warning cap in
-`WarningCollector` ([`src/test_hub/adapters/base.py`](src/test_hub/adapters/base.py))
+[`src/test_base/errors.py`](src/test_base/errors.py). The parser-warning cap in
+`WarningCollector` ([`src/test_base/adapters/base.py`](src/test_base/adapters/base.py))
 is the same idea applied to the response: a pathological file produces a bounded
 number of warnings and a count of what was dropped.
 
@@ -185,10 +185,10 @@ suffix (`x.png:evil`) or a reserved device name (`CON`, `NUL`). A report file na
 that becomes a path.
 
 **What we do.** Artifact storage is **content-addressed**:
-[`src/test_hub/storage/artifacts.py`](src/test_hub/storage/artifacts.py) writes
+[`src/test_base/storage/artifacts.py`](src/test_base/storage/artifacts.py) writes
 to `<root>/<aa>/<bb>/<sha256>`, where the path is derived entirely from
 `content_digest()` in
-[`src/test_hub/domain/identity.py`](src/test_hub/domain/identity.py) — a SHA-256
+[`src/test_base/domain/identity.py`](src/test_base/domain/identity.py) — a SHA-256
 hex digest, which cannot contain a separator, a dot segment, a colon or a
 non-ASCII byte. **The name the user supplied never touches the filesystem.** It is
 stored as a database column and shown in the UI, which is a display problem
@@ -202,28 +202,28 @@ key is the digest either way.
 **The risk.** This is the one people underestimate. A failing HTTP client test
 prints the `Authorization: Bearer …` header it sent. A failing database test
 prints the connection URL with the password in it. A CI job that echoes its
-environment on failure prints all of it. Test Hub then stores that text, indexes
+environment on failure prints all of it. Test Base then stores that text, indexes
 it, shows it in a browser and puts it in an exported HTML file that gets attached
 to a ticket.
 
-**What we do.** `Redactor` in [`src/test_hub/logging.py`](src/test_hub/logging.py)
+**What we do.** `Redactor` in [`src/test_base/logging.py`](src/test_base/logging.py)
 scrubs text on the way *in* — both log records (via a logging filter installed on
-Test Hub's handler) and the failure text an adapter produces. The default patterns
+Test Base's handler) and the failure text an adapter produces. The default patterns
 in `DEFAULT_REDACTION_PATTERNS`
-([`src/test_hub/config.py`](src/test_hub/config.py)) cover `Bearer`/`Basic`
+([`src/test_base/config.py`](src/test_base/config.py)) cover `Bearer`/`Basic`
 credentials, PEM private key blocks, database URLs with inline passwords, AWS
 access key ids, GitHub `ghp_` tokens, Slack `xox*` tokens, JWTs, and generic
 `key=value` shapes for `password`, `token`, `secret`, `api_key`, `client_secret`
 and friends. Each pattern replaces only its capture group, so
 `password=hunter2` becomes `password=***REDACTED***` and stays diagnosable.
 
-Add your organisation's own shapes with `TEST_HUB_REDACTION_PATTERNS` — every
+Add your organisation's own shapes with `TEST_BASE_REDACTION_PATTERNS` — every
 company has one secret format the defaults have never seen.
 
 **The honest limitation:** redaction is regular expressions over arbitrary text.
 It is a strong second line of defence and it is not a guarantee. A base64 blob
 with no surrounding keyword, a secret split across lines, a custom token format —
-these get through. **Do not treat Test Hub as a place secrets cannot reach.** Treat
+these get through. **Do not treat Test Base as a place secrets cannot reach.** Treat
 it as a system that reduces the damage when they do, and fix the leak at the test.
 
 #### 6. Authentication and tokens
@@ -231,15 +231,15 @@ it as a system that reduces the damage when they do, and fix the leak at the tes
 - Tokens are stored as **salted PBKDF2-HMAC-SHA256 hashes**
   (`pbkdf2_sha256$<iterations>$<salt-hex>$<hash-hex>`, 120 000 iterations —
   `hash_token()` in
-  [`src/test_hub/api/security.py`](src/test_hub/api/security.py)), never in
+  [`src/test_base/api/security.py`](src/test_base/api/security.py)), never in
   plaintext, and compared with `hmac.compare_digest`. A KDF rather than a bare
   digest because the tokens *we* generate carry 256 bits of entropy and would be
   fine either way, but nothing stops an operator setting
-  `TEST_HUB_API_TOKENS=letmein`; PBKDF2 makes that mistake expensive to exploit
+  `TEST_BASE_API_TOKENS=letmein`; PBKDF2 makes that mistake expensive to exploit
   instead of free. A successful verification is memoized per distinct token so
   the KDF does not run on every request. The older `sha256$<salt>$<hash>` form is
   still accepted on input, so an upgrade does not lock anyone out.
-- `test-hub token create` prints the token exactly once, prefixed `ths_` so a
+- `test-base token create` prints the token exactly once, prefixed `ths_` so a
   leaked one is greppable and recognisable to a secret scanner. A token is never
   accepted as a command-line argument, because argv is world-readable in `ps` and
   lands in shell history ([ADR-0001 D8](docs/adr/0001-architecture.md)).
@@ -272,7 +272,7 @@ with a pointer back here:
 - **Running `--insecure-no-auth` on a public interface.** It is an explicit
   opt-in that logs a warning on every start and banners the dashboard. Doing it
   anyway is a deployment decision, not a vulnerability.
-- **Anyone who can write to `TEST_HUB_DATA_DIR` or the config.** They already own
+- **Anyone who can write to `TEST_BASE_DATA_DIR` or the config.** They already own
   the process.
 - **The unauthenticated loopback default.** It assumes the machine's local users
   are trusted, which is the same assumption `jupyter notebook` and every
@@ -293,8 +293,8 @@ with a pointer back here:
 
 The short checklist, if you are putting this somewhere real:
 
-1. Generate token hashes (`test-hub token create`) and set
-   `TEST_HUB_API_TOKEN_HASHES`. Never `TEST_HUB_API_TOKENS` in production — it is
+1. Generate token hashes (`test-base token create`) and set
+   `TEST_BASE_API_TOKEN_HASHES`. Never `TEST_BASE_API_TOKENS` in production — it is
    the plaintext form and exists for local experiments. If you are configuring it
    through Docker Compose, double every `$` in the hash: Compose interpolates
    `$…` in `environment:`, in `.env` and in `env_file:` alike, and will silently
@@ -302,29 +302,29 @@ The short checklist, if you are putting this somewhere real:
    where you would paste it.
 
    **Known issue at 0.1.0:** the comma-separated form of every list-valued
-   setting is rejected from the environment — `TEST_HUB_API_TOKEN_HASHES`,
-   `TEST_HUB_API_TOKENS`, `TEST_HUB_CORS_ALLOW_ORIGINS`, `TEST_HUB_TRUSTED_HOSTS`
-   and `TEST_HUB_REDACTION_PATTERNS` alike. pydantic-settings JSON-decodes
+   setting is rejected from the environment — `TEST_BASE_API_TOKEN_HASHES`,
+   `TEST_BASE_API_TOKENS`, `TEST_BASE_CORS_ALLOW_ORIGINS`, `TEST_BASE_TRUSTED_HOSTS`
+   and `TEST_BASE_REDACTION_PATTERNS` alike. pydantic-settings JSON-decodes
    complex fields before `Settings._split_csv` ever runs, so the process exits
    with `SettingsError: error parsing value for field "api_token_hashes"` before
    it binds. Write the value as a JSON array until that is fixed:
 
    ```bash
-   export TEST_HUB_API_TOKEN_HASHES='["pbkdf2_sha256$120000$SALT$HASH"]'
+   export TEST_BASE_API_TOKEN_HASHES='["pbkdf2_sha256$120000$SALT$HASH"]'
    ```
 
    This is a configuration-parsing bug, not an authentication one: with a hash
    configured that way, an unauthenticated write is refused with 401 and a valid
    bearer token is accepted.
-2. Put TLS in front of it. Test Hub speaks plain HTTP by design; terminating TLS
+2. Put TLS in front of it. Test Base speaks plain HTTP by design; terminating TLS
    is the proxy's job.
 3. Leave the default CSP alone unless you know exactly which directive you are
    loosening and why.
-4. Keep `TEST_HUB_CORS_ALLOW_ORIGINS` empty unless a browser app on another
+4. Keep `TEST_BASE_CORS_ALLOW_ORIGINS` empty unless a browser app on another
    origin genuinely needs it. Never `*`.
-5. Add your own `TEST_HUB_REDACTION_PATTERNS` for your internal secret formats,
+5. Add your own `TEST_BASE_REDACTION_PATTERNS` for your internal secret formats,
    and verify them against a real failing test before you trust them.
-6. Treat `TEST_HUB_DATA_DIR` as sensitive at rest. It holds every failure message
+6. Treat `TEST_BASE_DATA_DIR` as sensitive at rest. It holds every failure message
    your CI has ever produced. `ensure_directories()` chmods it `0700`; back it up
    with the same care you would give a log archive.
 7. Read `docs/deployment.md` before exposing it beyond your own machine.

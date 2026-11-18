@@ -7,7 +7,7 @@ import uuid
 import pytest
 from pydantic import ValidationError
 
-from test_hub.domain.events import (
+from test_base.domain.events import (
     DomainEvent,
     EventBatch,
     EventType,
@@ -15,9 +15,9 @@ from test_hub.domain.events import (
     TestFinishedData,
     make_event,
 )
-from test_hub.domain.models import utcnow
-from test_hub.domain.status import TestStatus
-from test_hub.version import CLOUDEVENTS_SPEC_VERSION, SCHEMA_VERSION
+from test_base.domain.models import utcnow
+from test_base.domain.status import TestStatus
+from test_base.version import CLOUDEVENTS_SPEC_VERSION, SCHEMA_VERSION
 
 
 def build(event_type: EventType = EventType.RUN_STARTED, **kwargs: object) -> DomainEvent:

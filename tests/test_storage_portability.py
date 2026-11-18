@@ -1,7 +1,7 @@
 """Storage behaviour that has to mean the same thing on SQLite and PostgreSQL.
 
 Every test here runs on SQLite by default and on PostgreSQL when
-``TEST_HUB_TEST_DATABASE_URL`` is set (see ``conftest.py``). Each one pins a
+``TEST_BASE_TEST_DATABASE_URL`` is set (see ``conftest.py``). Each one pins a
 place where the two backends disagree out of the box — integer width, NUL bytes,
 LIKE's case rules, where NULL sorts — or a race SQLite's write lock hides and
 PostgreSQL does not.
@@ -18,18 +18,18 @@ from typing import Any
 
 import pytest
 
-from test_hub.domain.events import (
+from test_base.domain.events import (
     ArtifactPublishedData,
     EventType,
     RunFinishedData,
     make_event,
 )
-from test_hub.domain.models import FailureDetail, utcnow
-from test_hub.domain.status import TestStatus
-from test_hub.service.imports import ImportRequest, ImportService
-from test_hub.service.retention import RetentionPolicy, RetentionService
-from test_hub.storage.base import RunFilter
-from test_hub.storage.locks import WriteLocks
+from test_base.domain.models import FailureDetail, utcnow
+from test_base.domain.status import TestStatus
+from test_base.service.imports import ImportRequest, ImportService
+from test_base.service.retention import RetentionPolicy, RetentionService
+from test_base.storage.base import RunFilter
+from test_base.storage.locks import WriteLocks
 from tests.conftest import EventFactory
 from tests.paths import junit
 
@@ -171,9 +171,9 @@ def test_a_new_run_folds_a_whole_life_in_one_batch(context: Any, events: EventFa
     not through a query (the run is brand new, so there is nothing older to
     find). This pins that the shortcut still sees every row it made.
     """
-    from test_hub.domain.events import TestStartedData
-    from test_hub.domain.identity import suite_id as derive_suite_id
-    from test_hub.domain.identity import test_identity as derive_test_id
+    from test_base.domain.events import TestStartedData
+    from test_base.domain.identity import suite_id as derive_suite_id
+    from test_base.domain.identity import test_identity as derive_test_id
 
     suite_path, name = "tests/test_core.py", "test_flaky"
     test_id = derive_test_id(project=events.project_key, suite_path=suite_path, test_name=name)
@@ -348,7 +348,7 @@ def test_write_locks_are_only_taken_where_they_are_needed(context: Any) -> None:
 
 
 def test_prune_can_vacuum_on_every_backend(context: Any, events: EventFactory) -> None:
-    """SQLite VACUUMs the file; PostgreSQL VACUUM (ANALYZE)s Test Hub's tables.
+    """SQLite VACUUMs the file; PostgreSQL VACUUM (ANALYZE)s Test Base's tables.
     Both refuse to run inside a transaction, which is the part worth testing."""
     apply(context, events.simple_run())
     policy = RetentionPolicy(cutoff=utcnow() + timedelta(days=1), keep_min=0)

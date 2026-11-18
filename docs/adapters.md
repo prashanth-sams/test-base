@@ -7,7 +7,7 @@ consequences follow, and they are the reason the seam is where it is: an adapter
 is unit-testable against a fixture file with no server, and the file-import path
 and the live-publishing path share every line of code after the adapter returns.
 
-Test Hub ships two adapters, `junit-xml` and `testhub-json`, and registers them
+Test Base ships two adapters, `junit-xml` and `testbase-json`, and registers them
 through exactly the entry-point group your package will use. There is no
 privileged built-in path. If you want the short version: implement `detect` and
 `parse`, publish one entry point, and you are done.
@@ -25,9 +25,9 @@ class ReportAdapter(Protocol):
 ```
 
 It is a `Protocol`, so there is no base class you must inherit.
-`test_hub.adapters.base.BaseAdapter` exists if you want the boring parts already
+`test_base.adapters.base.BaseAdapter` exists if you want the boring parts already
 written — a stream sniffer that rewinds, extension and content-type scoring, and
-a `describe()` that feeds `test-hub formats` — but structural typing means a
+a `describe()` that feeds `test-base formats` — but structural typing means a
 plain class with the two methods is a perfectly good adapter.
 
 `name` must be unique across installed adapters and stable. It is stored on
@@ -38,11 +38,11 @@ selects. Renaming it later orphans that history.
 
 | Attribute | Used for |
 |---|---|
-| `display_name` | The human name in `test-hub formats` and `GET /api/v1/adapters`. |
+| `display_name` | The human name in `test-base formats` and `GET /api/v1/adapters`. |
 | `description` | One line, shown in the same places and inside a 415. |
 | `extensions` | Lowercase, dotted, e.g. `(".hopper.json", ".hopper")`. Contributes 0.3 to `hint_score`. |
 | `content_types` | MIME types, matched on the part before `;`. Also 0.3. |
-| `priority` | Tie-break when two adapters score the same. Higher wins. `testhub-json` is 100, `junit-xml` is 50. |
+| `priority` | Tie-break when two adapters score the same. Higher wins. `testbase-json` is 100, `junit-xml` is 50. |
 
 ## Detection, and the scores that mean something
 
@@ -59,7 +59,7 @@ first.
 | `0.3` | The filename extension or content type fits; nothing else was checked. This is the floor for selection — a file can be chosen on its name alone, but only when nothing else claims it harder. | `results.hopper` with no readable content. |
 | `0.6` | The content sniffs right: the root element, or the required top-level keys, are present. | A JSON object with both `run` and `tests` keys. |
 | `0.9` | The content is unmistakably mine: a namespace, a generator tag, a marker key. | A `<testsuites>` root, or a top-level `"hopper":` key. |
-| `1.0` | The content *declares itself* as mine. Reserve this for a real discriminator. | `"kind": "test-hub-report"`. |
+| `1.0` | The content *declares itself* as mine. Reserve this for a real discriminator. | `"kind": "test-base-report"`. |
 
 `--format` (or the `format` form field) skips detection entirely and is reported
 with confidence `1.0`, because nothing was guessed. An explicit format always
@@ -79,7 +79,7 @@ Three rules for `detect`:
   adapter that answers 0.6 for every JSON object will swallow coverage reports,
   ESLint output and half of `package.json`, and every one of those arrives as a
   silently wrong run with a plausible-looking pass rate. Require a discriminator
-  your format actually has. `testhub-json` refuses to claim a JSON document
+  your format actually has. `testbase-json` refuses to claim a JSON document
   without a `kind` key for exactly this reason, and unknown input returning a
   415 that lists every installed adapter is a much better outcome than a wrong
   number on a dashboard.
@@ -104,7 +104,7 @@ class ParseContext:
     metadata: dict[str, Any]
     source: str
     filename: str | None
-    max_text_bytes: int  # mirrors TEST_HUB_MAX_TEXT_FIELD_BYTES
+    max_text_bytes: int  # mirrors TEST_BASE_MAX_TEXT_FIELD_BYTES
     warnings: WarningCollector
 
     def next_sequence(self) -> int: ...
@@ -152,12 +152,12 @@ near-synonyms: `unknown_status`, `counts_mismatch`, `naive_timestamp`,
 
 <a id="identity"></a>
 
-Derive test and suite ids through `test_hub.domain.identity`. Never invent them,
+Derive test and suite ids through `test_base.domain.identity`. Never invent them,
 and never carry them from the file unless the file's ids are themselves derived
 the same way.
 
 ```python
-from test_hub.domain.identity import suite_id, test_identity
+from test_base.domain.identity import suite_id, test_identity
 
 suite = suite_id(project=context.project_key, suite_path="checkout/cart")
 test = test_identity(
@@ -193,7 +193,7 @@ choice: one implementation, no drift.
 ## Retries
 
 **A retry is a new attempt, never an overwrite.** Emit a second `test.finished`
-for the same `test_id` with `attempt_number` incremented. Nothing in Test Hub
+for the same `test_id` with `attempt_number` incremented. Nothing in Test Base
 ever updates an attempt's outcome with a later one, because attempt 1 failing and
 attempt 2 passing is the entire observable definition of a flaky test, and an
 UPDATE erases it.
@@ -227,7 +227,7 @@ Map the framework's word through `normalize_status` and keep the original beside
 it:
 
 ```python
-from test_hub.domain.status import TestStatus, normalize_status
+from test_base.domain.status import TestStatus, normalize_status
 
 status = normalize_status(word)
 if status is TestStatus.UNKNOWN and word:
@@ -271,7 +271,7 @@ crash to whoever is watching.
 
 Two more, less dramatic but just as real:
 
-- **Do not build a path from anything in the file.** Test Hub's artifact store
+- **Do not build a path from anything in the file.** Test Base's artifact store
   refuses names containing separators, `..`, NUL bytes or Windows device names
   outright rather than repairing them. If you emit `artifact.published` events,
   reduce a reported filename to its last component before you do.
@@ -283,11 +283,11 @@ Two more, less dramatic but just as real:
 
 ## Registration
 
-One entry point, in the `test_hub.adapters` group:
+One entry point, in the `test_base.adapters` group:
 
 ```toml
-[project.entry-points."test_hub.adapters"]
-hopper = "test_hub_hopper.adapter:HopperAdapter"
+[project.entry-points."test_base.adapters"]
+hopper = "test_base_hopper.adapter:HopperAdapter"
 ```
 
 The value may name a class, a zero-argument factory or a ready-made singleton;
@@ -295,10 +295,10 @@ all three appear in the wild and all three work. The key is the entry-point name
 and is only used for logging — `AdapterRegistry` keys on your adapter's `.name`
 attribute, so make them match to save the next person some confusion.
 
-Discovery is `importlib.metadata.entry_points(group="test_hub.adapters")`, which
+Discovery is `importlib.metadata.entry_points(group="test_base.adapters")`, which
 means **your package must be installed** — `pip install .`, or `pip install -e .`
 during development. A checkout on `PYTHONPATH` publishes no entry points and
-your adapter will not appear. (Test Hub's own two adapters have a
+your adapter will not appear. (Test Base's own two adapters have a
 by-module-path fallback for exactly that situation, which is why `junit-xml`
 keeps working from a bare source tree and yours will not.)
 
@@ -316,7 +316,7 @@ patched fork without uninstalling anything.
 # A complete adapter package
 
 This is a working, tested package for an invented format. Everything below was
-run: the tests pass, `test-hub formats` lists the adapter, and `test-hub ingest`
+run: the tests pass, `test-base formats` lists the adapter, and `test-base ingest`
 imports a file with it.
 
 The format belongs to a fictional runner called **Hopper**, which writes a JSON
@@ -351,30 +351,30 @@ requires = ["hatchling>=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "test-hub-hopper"
+name = "test-base-hopper"
 version = "0.1.0"
-description = "Test Hub adapter for Hopper runner reports."
+description = "Test Base adapter for Hopper runner reports."
 requires-python = ">=3.11"
-dependencies = ["test-hub>=0.1"]
+dependencies = ["test-base>=0.1"]
 
-[project.entry-points."test_hub.adapters"]
-hopper = "test_hub_hopper.adapter:HopperAdapter"
+[project.entry-points."test_base.adapters"]
+hopper = "test_base_hopper.adapter:HopperAdapter"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/test_hub_hopper"]
+packages = ["src/test_base_hopper"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # The domain classes are called TestStatus, TestRun… so pytest's default
-# `Test*` class rule would try to collect them. Narrow it, as Test Hub does.
+# `Test*` class rule would try to collect them. Narrow it, as Test Base does.
 python_classes = ["*Tests", "Describe*"]
 ```
 
-Depend on `test-hub` itself: you import its domain models, and pinning a floor
+Depend on `test-base` itself: you import its domain models, and pinning a floor
 is how a user finds out that your adapter needs a newer schema version rather
 than discovering it through a `KeyError`.
 
-## `src/test_hub_hopper/adapter.py`
+## `src/test_base_hopper/adapter.py`
 
 ```python
 """Adapter for the Hopper runner's JSON report."""
@@ -388,8 +388,8 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import IO, Any
 
-from test_hub.adapters.base import SNIFF_BYTES, BaseAdapter, ParseContext
-from test_hub.domain.events import (
+from test_base.adapters.base import SNIFF_BYTES, BaseAdapter, ParseContext
+from test_base.domain.events import (
     DomainEvent,
     EventType,
     RunFinishedData,
@@ -400,17 +400,17 @@ from test_hub.domain.events import (
     TestFinishedData,
     make_event,
 )
-from test_hub.domain.identity import TEST_HUB_NAMESPACE, suite_id, test_identity
-from test_hub.domain.models import FailureDetail, utcnow
-from test_hub.domain.status import normalize_status
-from test_hub.errors import AdapterError
+from test_base.domain.identity import TEST_BASE_NAMESPACE, suite_id, test_identity
+from test_base.domain.models import FailureDetail, utcnow
+from test_base.domain.status import normalize_status
+from test_base.errors import AdapterError
 
 _MARKER = re.compile(rb'"hopper"\s*:')
 
 
 def _event_id(source: str, run_id: uuid.UUID, sequence: int, kind: EventType) -> uuid.UUID:
     """Deterministic event id, so re-importing the same file applies nothing new."""
-    return uuid.uuid5(TEST_HUB_NAMESPACE, f"{source}\x1f{run_id}\x1f{sequence}\x1f{kind}")
+    return uuid.uuid5(TEST_BASE_NAMESPACE, f"{source}\x1f{run_id}\x1f{sequence}\x1f{kind}")
 
 
 class HopperAdapter(BaseAdapter):
@@ -602,14 +602,14 @@ import uuid
 
 import pytest
 
-from test_hub.adapters.base import MIN_CONFIDENCE, ParseContext
-from test_hub.domain.events import EventType
+from test_base.adapters.base import MIN_CONFIDENCE, ParseContext
+from test_base.domain.events import EventType
 
 # Aliased: pytest collects any module-level `test_*` name, imports included.
-from test_hub.domain.identity import test_identity as compute_identity
-from test_hub.domain.status import TestStatus
-from test_hub.errors import AdapterError
-from test_hub_hopper import HopperAdapter
+from test_base.domain.identity import test_identity as compute_identity
+from test_base.domain.status import TestStatus
+from test_base.errors import AdapterError
+from test_base_hopper import HopperAdapter
 
 REPORT = {
     "hopper": {"version": 1, "suite": "checkout smoke"},
@@ -745,9 +745,9 @@ $ pytest -q
 ```
 
 The aliased import in the header is not decoration. `from
-test_hub.domain.identity import test_identity` puts a module-level callable named
+test_base.domain.identity import test_identity` puts a module-level callable named
 `test_identity` in scope, pytest collects it as a test, and you get a confusing
-`fixture 'project' not found` error next to thirteen passing tests. Test Hub's
+`fixture 'project' not found` error next to thirteen passing tests. Test Base's
 own suite aliases the same import for the same reason.
 
 ## Installing and checking it
@@ -755,7 +755,7 @@ own suite aliases the same import for the same reason.
 ```shell
 $ pip install .
 
-$ test-hub formats
+$ test-base formats
 
   3 adapter(s) installed
 
@@ -767,18 +767,18 @@ $ test-hub formats
       JUnit/xUnit XML from pytest, Surefire, Gradle, Jest, Playwright and friends.
       extensions: .xml, .junit, .junit.xml
 
-  testhub-json  Test Hub JSON
-      Test Hub's own report and raw event JSON (kind: test-hub-report/-events).
+  testbase-json  Test Base JSON
+      Test Base's own report and raw event JSON (kind: test-base-report/-events).
       extensions: .json
 
   Force one with --format <name>. Add more by installing an adapter package.
 
-$ test-hub ingest results.hopper.json --project checkout-service --type smoke
+$ test-base ingest results.hopper.json --project checkout-service --type smoke
 
   imported run ed1a7ddd-0e4f-4b96-a0e4-7b5462b536d1
   adapter   hopper (detected, 90% confident)
   project   checkout-service
-  stored in /tmp/th-docs-hopper
+  stored in /tmp/tb-docs-hopper
   4 tests  2 passed  1 error  50.0% pass
 
   1 parser warning(s):
@@ -788,7 +788,7 @@ $ test-hub ingest results.hopper.json --project checkout-service --type smoke
 Four cases, four tests, one of them an unmapped status that shows up as a warning
 rather than as a wrong pass rate. That warning is the adapter doing its job.
 
-The same adapter is now live on a server too: restart `test-hub serve` and it
+The same adapter is now live on a server too: restart `test-base serve` and it
 appears in `GET /api/v1/adapters`, and every `POST /api/v1/imports` of a Hopper
 file is detected and parsed. No configuration, no core change.
 
@@ -796,7 +796,7 @@ file is detected and parsed. No configuration, no core change.
 
 # Formats we would like
 
-The first release ships **two** adapters — `junit-xml` and `testhub-json` — and
+The first release ships **two** adapters — `junit-xml` and `testbase-json` — and
 says so plainly rather than advertising a matrix of formats it does not have.
 JUnit XML covers a lot of the world by accident (pytest, Surefire, Gradle, Jest,
 Playwright, Mocha and most of the rest can all emit it), which is precisely why
@@ -818,7 +818,7 @@ package somebody else can own and release on their own schedule:
 | **Performance formats** (JMeter JTL, k6 JSON, Gatling) | These do not fit the pass/fail model cleanly, and pretending they do is worse than modelling them properly. `TestType.PERFORMANCE` exists; the interesting design question is what a "test" is when the answer is a latency distribution. |
 
 If you write one, the checklist is short: derive identity through
-`test_hub.domain.identity`, emit attempts rather than overwriting, warn about
+`test_base.domain.identity`, emit attempts rather than overwriting, warn about
 anything you cannot represent exactly, never claim a format you cannot identify
 from its content, and parse untrusted XML with `defusedxml`. Everything else is
 your format's problem, which is the point of the seam.

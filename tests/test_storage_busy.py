@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from sqlalchemy.engine import make_url
 
-from test_hub.config import Settings
+from test_base.config import Settings
 
 
 @pytest.fixture
@@ -26,8 +26,8 @@ def impatient(tmp_path: Path, settings: Settings) -> Iterator[Any]:
         pytest.skip("the write lock under test is SQLite's")
     from fastapi.testclient import TestClient
 
-    from test_hub.api.app import create_app
-    from test_hub.service.runtime import create_context
+    from test_base.api.app import create_app
+    from test_base.service.runtime import create_context
 
     patient = settings.model_copy(update={"sqlite_busy_timeout_ms": 50})
     context = create_context(patient, configure_logs=False)
@@ -42,7 +42,7 @@ def test_a_writer_that_cannot_get_the_lock_is_told_to_retry(impatient: Any) -> N
     client, path = impatient
     holder = sqlite3.connect(path, isolation_level=None)
     try:
-        # Another writer — a `test-hub ingest` in a second process, say —
+        # Another writer — a `test-base ingest` in a second process, say —
         # holding the lock for longer than this server's writers will wait.
         holder.execute("BEGIN IMMEDIATE")
         response = client.post("/api/v1/runs", json={"project_key": "busy"})

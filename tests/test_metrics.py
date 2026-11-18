@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from test_hub.domain.metrics import (
+from test_base.domain.metrics import (
     effective_status,
     flake_rate,
     is_flaky_across_runs,
@@ -16,8 +16,8 @@ from test_hub.domain.metrics import (
     percentile,
     run_duration_ms,
 )
-from test_hub.domain.models import RunCounts, utcnow
-from test_hub.domain.status import TestStatus as S
+from test_base.domain.models import RunCounts, utcnow
+from test_base.domain.status import TestStatus as S
 
 
 def test_effective_status_is_the_last_attempt_not_the_best() -> None:

@@ -1,9 +1,9 @@
 # Metrics
 
-Every number Test Hub shows is defined here and implemented once, in
-[`test_hub/domain/metrics.py`](../src/test_hub/domain/metrics.py) and the
+Every number Test Base shows is defined here and implemented once, in
+[`test_base/domain/metrics.py`](../src/test_base/domain/metrics.py) and the
 computed fields of `RunCounts` in
-[`test_hub/domain/models.py`](../src/test_hub/domain/models.py). Nothing else in
+[`test_base/domain/models.py`](../src/test_base/domain/models.py). Nothing else in
 the Python codebase computes a pass rate, a flake rate or a percentile — a view
 that needs one calls in there, so no two parts of the product can disagree about
 the same number.
@@ -13,7 +13,7 @@ worked examples below are lifted from it verbatim; if a definition changes, that
 file and this one change together.
 
 There is exactly one second implementation, and it is deliberate:
-`src/test_hub/web/assets/js/10-provider.js` transcribes `finalizeCounts` and the
+`src/test_base/web/assets/js/10-provider.js` transcribes `finalizeCounts` and the
 trend arithmetic into JavaScript, because a filter the API cannot express is
 applied in the browser and the counts have to be recomputed there. The JavaScript carries the Python function
 names in its comments so the two stay greppable from each other. That is a real
@@ -98,7 +98,7 @@ red.
 signal: either the bug is fixed and the marker should go, or something else
 changed and nobody noticed. It is the one status where "the test passed" and
 "this is fine" come apart, and the code says so in
-`test_hub.domain.status.is_successful` / `is_failureish`.
+`test_base.domain.status.is_successful` / `is_failureish`.
 
 **`pass_rate` is `None`, not `0.0`, when nothing executed.** A run that only
 skipped has no pass rate. Rendering it as a red 0% is a lie the dashboard would
@@ -116,7 +116,7 @@ True
 `unknown` sits in `executed` but in neither numerator. That is deliberate: an
 unmapped status word is not evidence of a pass and not evidence of a failure,
 and quietly assigning it to either would change the number the dashboard shows
-based on a word Test Hub failed to recognize. Every `unknown` also raises an
+based on a word Test Base failed to recognize. Every `unknown` also raises an
 `unknown_status` parser warning that is attached to the run, so the gap is
 visible rather than mysterious.
 
@@ -124,7 +124,7 @@ This is real, not theoretical. Importing `tests/fixtures/canonical/report.json`,
 which contains a test whose status is the word `bananas`:
 
 ```console
-$ test-hub ingest tests/fixtures/canonical/report.json --project checkout-service --json
+$ test-base ingest tests/fixtures/canonical/report.json --project checkout-service --json
 ```
 
 ```
@@ -132,7 +132,7 @@ counts  {'total': 6, 'passed': 3, 'failed': 1, 'skipped': 1, 'unknown': 1,
          'flaky': 2, 'retried': 2, 'completed': 6, 'executed': 5,
          'pass_rate': 60.0, 'failure_rate': 20.0}
 warnings:
-   unknown_status - status 'bananas' is not a word Test Hub knows; recorded as unknown
+   unknown_status - status 'bananas' is not a word Test Base knows; recorded as unknown
 ```
 
 Six tests, one skipped, so `executed` is 5. Three passes over five is 60%; one
@@ -164,7 +164,7 @@ The overview and the trend chart merge count blocks with `RunCounts.merge` and
 *then* compute the rate, which makes the result test-weighted rather than a mean
 of per-run rates. A 2000-test nightly and a 3-test smoke run do not carry equal
 weight in the portfolio number. If you want the unweighted average of run pass
-rates, that is a different statistic and Test Hub does not compute it.
+rates, that is a different statistic and Test Base does not compute it.
 
 ## Durations
 
@@ -213,7 +213,7 @@ test attempts reported 4100 ms and 3900 ms but the run itself was open for a
 fraction of a second:
 
 ```console
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/finish" -H 'content-type: application/json' -d '{}'
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/finish" -H 'content-type: application/json' -d '{}'
 ```
 
 ```
@@ -245,7 +245,7 @@ adapter that can only supply two of the three does not lose the third.
 
 ## Flakiness
 
-Test Hub has two flakiness definitions, at two altitudes, and they answer
+Test Base has two flakiness definitions, at two altitudes, and they answer
 different questions.
 
 ### Within a run
@@ -462,7 +462,7 @@ A run with forty red tests may have failed for one reason or for forty. Failure
 groups say which. Every failed or errored attempt is reduced to a **signature**,
 and attempts in one project that share a signature are one **group** — across
 tests, across runs, and for good. The rules live in
-[`test_hub/domain/failures.py`](../src/test_hub/domain/failures.py);
+[`test_base/domain/failures.py`](../src/test_base/domain/failures.py);
 `tests/test_failure_grouping.py` is their executable version.
 
 ### The signature

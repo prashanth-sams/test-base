@@ -3,7 +3,7 @@
 # Two things are being checked here and they are not the same thing:
 #
 #   `test`         — the code is correct on every Python and OS we claim.
-#   `wheel-smoke`  — what `pip install test-hub` actually gives a stranger works.
+#   `wheel-smoke`  — what `pip install test-base` actually gives a stranger works.
 #
 # The second is the one that catches the failures that embarrass a release: a
 # data file left out of the wheel, an entry point that does not resolve, a
@@ -147,27 +147,27 @@ jobs:
           # Nothing from this checkout may be importable from the run directory.
           mkdir -p "$RUNNER_TEMP/elsewhere"
 
-      - name: test-hub --version
+      - name: test-base --version
         working-directory: ${{ runner.temp }}/elsewhere
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/smoke/bin/test-hub" --version
+          "$RUNNER_TEMP/smoke/bin/test-base" --version
 
       # Printed, not asserted on: it costs one line and turns an unrecognised
       # option three steps below into an obvious diagnosis instead of a guess.
       - name: Show the CLI surface
         working-directory: ${{ runner.temp }}/elsewhere
         run: |
-          "$RUNNER_TEMP/smoke/bin/test-hub" --help
+          "$RUNNER_TEMP/smoke/bin/test-base" --help
 
       - name: Seed demo data and serve it
         working-directory: ${{ runner.temp }}/elsewhere
         env:
-          TEST_HUB_DATA_DIR: ${{ runner.temp }}/smoke-data
+          TEST_BASE_DATA_DIR: ${{ runner.temp }}/smoke-data
         run: |
           set -euo pipefail
-          "$RUNNER_TEMP/smoke/bin/test-hub" demo
-          nohup "$RUNNER_TEMP/smoke/bin/test-hub" serve --port 8901 > serve.log 2>&1 &
+          "$RUNNER_TEMP/smoke/bin/test-base" demo
+          nohup "$RUNNER_TEMP/smoke/bin/test-base" serve --port 8901 > serve.log 2>&1 &
           echo $! > serve.pid
           for _ in $(seq 1 60); do
             if curl -fsS http://127.0.0.1:8901/healthz > /dev/null 2>&1; then
@@ -262,8 +262,8 @@ jobs:
           [ -f serve.log ] && cat serve.log || true
 
   # ----------------------------------------------------------------------------
-  # The same suite against PostgreSQL, the other database Test Hub supports.
-  # With TEST_HUB_TEST_DATABASE_URL set, conftest gives every test a throwaway
+  # The same suite against PostgreSQL, the other database Test Base supports.
+  # With TEST_BASE_TEST_DATABASE_URL set, conftest gives every test a throwaway
   # schema on this server instead of a temporary SQLite file, and the tests
   # marked `postgres` stop being skipped. One Python and one OS: what differs
   # between backends is SQL, locking and types, none of which vary by either.
@@ -280,19 +280,19 @@ jobs:
         # The same major version docker-compose.postgres.yml ships.
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: test_hub
-          POSTGRES_PASSWORD: test_hub
-          POSTGRES_DB: test_hub
+          POSTGRES_USER: test_base
+          POSTGRES_PASSWORD: test_base
+          POSTGRES_DB: test_base
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U test_hub -d test_hub"
+          --health-cmd "pg_isready -U test_base -d test_base"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 12
 
     env:
-      TEST_HUB_TEST_DATABASE_URL: postgresql://test_hub:test_hub@localhost:5432/test_hub
+      TEST_BASE_TEST_DATABASE_URL: postgresql://test_base:test_base@localhost:5432/test_base
 
     steps:
       - name: Check out

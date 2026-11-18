@@ -23,7 +23,7 @@ from typing import Any
 
 import pytest
 
-from test_hub.api.app import web_root
+from test_base.api.app import web_root
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
@@ -98,7 +98,7 @@ const provider = {
   }
 };
 
-const store = window.TestHub.store.create(provider);
+const store = window.TestBase.store.create(provider);
 store.applyRoute(scenario.hash);
 setTimeout(function () {
   const since = calls.listRuns.length ? Date.parse(calls.listRuns[0].since) : null;

@@ -97,7 +97,7 @@ class Listener:
     def events(self) -> list[dict[str, Any]]:
         out = []
         for frame in self.frames:
-            if frame.get("event") == "test-hub" and frame.get("data"):
+            if frame.get("event") == "test-base" and frame.get("data"):
                 out.append(json.loads(frame["data"])["event"])
         return out
 
@@ -123,7 +123,7 @@ def test_a_live_event_reaches_a_subscriber_within_two_seconds(live_server: Any) 
         sent_at = time.time()
         client.post("/api/v1/runs", json={"project_key": "storefront-web", "test_type": "e2e"})
         frame = listener.wait_for(
-            lambda f: f.get("event") == "test-hub" and "run.queued" in (f.get("data") or ""),
+            lambda f: f.get("event") == "test-base" and "run.queued" in (f.get("data") or ""),
             timeout=2.0,
         )
         elapsed = time.time() - sent_at
@@ -145,7 +145,7 @@ def test_an_imported_report_streams_its_results(live_server: Any) -> None:
 def test_every_event_frame_carries_a_complete_cloudevent(live_server: Any) -> None:
     with Listener(live_server.url) as listener, live_server.client() as client:
         run = client.post("/api/v1/runs", json={"project_key": "sse-check"}).json()
-        listener.wait_for(lambda f: f.get("event") == "test-hub", timeout=5.0)
+        listener.wait_for(lambda f: f.get("event") == "test-base", timeout=5.0)
         events = listener.events()
 
     assert events, "no CloudEvent reached the stream"
@@ -161,7 +161,7 @@ def test_every_event_frame_carries_a_complete_cloudevent(live_server: Any) -> No
 def test_frames_carry_an_id_so_a_browser_can_resume(live_server: Any) -> None:
     with Listener(live_server.url) as listener, live_server.client() as client:
         client.post("/api/v1/runs", json={"project_key": "p"})
-        frame = listener.wait_for(lambda f: f.get("event") == "test-hub", timeout=5.0)
+        frame = listener.wait_for(lambda f: f.get("event") == "test-base", timeout=5.0)
     assert frame is not None
     assert frame.get("id"), "no id: line — EventSource cannot resume without one"
     assert frame["id"].isdigit()
@@ -184,7 +184,7 @@ def test_reconnecting_resumes_from_the_last_event_id(live_server: Any) -> None:
         hello = listener.wait_for(lambda f: f.get("event") == "hello", timeout=5.0)
         assert hello is not None
         assert json.loads(hello["data"])["replaying"] is True
-        replayed = listener.wait_for(lambda f: f.get("event") == "test-hub", timeout=5.0)
+        replayed = listener.wait_for(lambda f: f.get("event") == "test-base", timeout=5.0)
         assert replayed is not None, "the missed events were not replayed"
 
 
@@ -208,8 +208,8 @@ def test_two_subscribers_both_receive_the_same_event(live_server: Any) -> None:
     with Listener(live_server.url) as one, Listener(live_server.url) as two:
         with live_server.client() as client:
             client.post("/api/v1/runs", json={"project_key": "fanout"})
-        assert one.wait_for(lambda f: f.get("event") == "test-hub", timeout=5.0)
-        assert two.wait_for(lambda f: f.get("event") == "test-hub", timeout=5.0)
+        assert one.wait_for(lambda f: f.get("event") == "test-base", timeout=5.0)
+        assert two.wait_for(lambda f: f.get("event") == "test-base", timeout=5.0)
 
 
 def test_subscribers_are_counted_and_released(live_server: Any) -> None:

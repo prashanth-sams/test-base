@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dashboard tour · Test Hub</title>
-<meta name="description" content="Every view in the Test Hub dashboard, what each number counts, and what the comparison panel is actually telling you.">
+<title>Dashboard tour · Test Base</title>
+<meta name="description" content="Every view in the Test Base dashboard, what each number counts, and what the comparison panel is actually telling you.">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
-<meta property="og:title" content="Dashboard tour · Test Hub">
-<meta property="og:description" content="Every view in the Test Hub dashboard, what each number counts, and what the comparison panel is actually telling you.">
+<meta name="generator" content="test-base site/tools/build.py">
+<meta property="og:title" content="Dashboard tour · Test Base">
+<meta property="og:description" content="Every view in the Test Base dashboard, what each number counts, and what the comparison panel is actually telling you.">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Test Hub">
+<meta property="og:site_name" content="Test Base">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script>
@@ -19,7 +19,7 @@
    localStorage throws outright in a browser configured to block site data. */
 (function () {
   var theme = null;
-  try { theme = localStorage.getItem('testHubDocsTheme'); } catch (e) { theme = null; }
+  try { theme = localStorage.getItem('testBaseDocsTheme'); } catch (e) { theme = null; }
   if (theme !== 'light' && theme !== 'dark') {
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,13 +40,13 @@
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="../index.html">
-      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span>
+      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections"><a href="../docs/getting-started.html">Docs</a><a href="../docs/dashboard-tour.html" aria-current="page">Dashboard</a><a href="../docs/rest-api.html">API</a><a href="../docs/cli-reference.html">CLI</a><a href="../docs/deployment.html">Deploy</a></nav>
     <div class="topbar__spacer"></div>
     <button class="searchbtn" type="button" data-search-root="../" aria-label="Search the documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="searchbtn__label">Search</span><kbd class="searchbtn__kbd"><span class="searchbtn__mod">Ctrl</span>K</kbd></button>
-    <a class="iconbtn" href="https://github.com/prashanth-sams/test-hub" rel="noopener" title="Source on GitHub"
+    <a class="iconbtn" href="https://github.com/prashanth-sams/test-base" rel="noopener" title="Source on GitHub"
        aria-label="Source on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></a>
     <button class="iconbtn themetoggle" type="button" aria-label="Switch theme"
             aria-pressed="false" title="Switch theme">
@@ -369,7 +369,7 @@ run that started afterwards shows as <b>Regressed</b> wherever it appears.</p>
 <div class="note"><span class="note__title">Triage is a note, never a result</span>An
 <em>ignored</em> failure still fails its test, its run and every pass rate. Saving triage is
 a write: on a server with tokens the form says why it cannot save, unless the operator set
-<code>TEST_HUB_OPEN_TRIAGE=true</code>.</div>
+<code>TEST_BASE_OPEN_TRIAGE=true</code>.</div>
 
 <h2 id="run-detail">Run detail — everything about one run</h2>
 
@@ -500,12 +500,12 @@ as a table: run time, status, attempt count, duration, branch and environment.</
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span></a>
       <p>One live dashboard for every test run — any team, any framework, any CI.</p>
       <p class="footer__links">
-        <a href="https://github.com/prashanth-sams/test-hub" rel="noopener">GitHub</a> ·
-        <a href="https://pypi.org/project/test-hub/" rel="noopener">PyPI</a> ·
-        <a href="https://github.com/prashanth-sams/test-hub/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/prashanth-sams/test-base" rel="noopener">GitHub</a> ·
+        <a href="https://pypi.org/project/test-base/" rel="noopener">PyPI</a> ·
+        <a href="https://github.com/prashanth-sams/test-base/issues" rel="noopener">Issues</a>
       </p>
     </div>
     <div><h2>Start here</h2><ul><li><a href="../docs/getting-started.html">Getting started</a></li><li><a href="../docs/features.html">Features</a></li><li><a href="../docs/dashboard-tour.html">Dashboard tour</a></li></ul></div><div><h2>Reference</h2><ul><li><a href="../docs/cli-reference.html">CLI reference</a></li><li><a href="../docs/configuration.html">Configuration</a></li><li><a href="../docs/rest-api.html">REST API</a></li><li><a href="../docs/python-sdk.html">Python SDK</a></li></ul></div><div><h2>Contracts</h2><ul><li><a href="../docs/adapters.html">Adapters</a></li><li><a href="../docs/canonical-schema.html">Canonical schema</a></li><li><a href="../docs/events.html">Event contract</a></li><li><a href="../docs/metrics.html">Metrics</a></li></ul></div><div><h2>Operating it</h2><ul><li><a href="../docs/security.html">Security</a></li><li><a href="../docs/deployment.html">Deployment</a></li><li><a href="../docs/ci-integrations.html">CI integrations</a></li></ul></div><div><h2>Project</h2><ul><li><a href="../docs/faq.html">FAQ</a></li><li><a href="../docs/contributing.html">Contributing</a></li></ul></div>

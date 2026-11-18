@@ -15,10 +15,10 @@ from typing import Any
 
 import pytest
 
-from test_hub.domain.models import utcnow
-from test_hub.domain.status import TestStatus
-from test_hub.service.coalesce import Coalescer
-from test_hub.storage.repositories import SqlRunRepository
+from test_base.domain.models import utcnow
+from test_base.domain.status import TestStatus
+from test_base.service.coalesce import Coalescer
+from test_base.storage.repositories import SqlRunRepository
 from tests.conftest import EventFactory
 
 

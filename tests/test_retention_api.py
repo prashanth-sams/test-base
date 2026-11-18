@@ -14,13 +14,13 @@ from typing import Any
 
 import pytest
 
-from test_hub.api.app import create_app
-from test_hub.api.security import hash_token
-from test_hub.config import Settings
-from test_hub.domain.models import RunContext, utcnow
-from test_hub.service.imports import ImportRequest, ImportService
-from test_hub.service.runtime import create_context
-from test_hub.storage.models import RunRow
+from test_base.api.app import create_app
+from test_base.api.security import hash_token
+from test_base.config import Settings
+from test_base.domain.models import RunContext, utcnow
+from test_base.service.imports import ImportRequest, ImportService
+from test_base.service.runtime import create_context
+from test_base.storage.models import RunRow
 from tests.paths import junit
 
 RETENTION = "/api/v1/retention"
@@ -100,7 +100,7 @@ def test_prune_without_confirmation_does_nothing(client: Any, context: Any) -> N
 
 def test_an_unreadable_duration_is_the_callers_fault(client: Any) -> None:
     """422, not 500: the string came from the client, and answering 500 would
-    tell every monitor that Test Hub is broken."""
+    tell every monitor that Test Base is broken."""
     response = client.post(PREVIEW, json={"older_than": "3 months"})
     assert response.status_code == 422
     assert "90d" in response.json()["message"]

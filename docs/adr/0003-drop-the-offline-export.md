@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-09-09
-- **Deciders**: Test Hub maintainers
+- **Deciders**: Test Base maintainers
 - **Supersedes**: [ADR-0001](0001-architecture.md) D1 (the second provider)
 - **Amends**: [ADR-0001](0001-architecture.md) D5, and the "known limits" list
 
@@ -17,7 +17,7 @@ implementation, selected at boot.
 The export shipped and worked. What it did not do is make sense next to the
 product the dashboard has become.
 
-A Test Hub report is a *view onto a store that keeps changing*. Every page is
+A Test Base report is a *view onto a store that keeps changing*. Every page is
 built on that: the connection pill, the run in flight, the pass-rate trend that
 gains a point every night, retention that removes runs behind you. The exported
 file froze all of it and then had to explain itself — a pill reading "Static
@@ -40,8 +40,8 @@ cannot — and the second design was always worse.
 
 ### D1 — The dashboard is served, and only served
 
-`test-hub export`, `test_hub.export`, the `Snapshot` model and
-`SnapshotDataProvider` are removed. `test-hub serve` is the only way to open the
+`test-base export`, `test_base.export`, the `Snapshot` model and
+`SnapshotDataProvider` are removed. `test-base serve` is the only way to open the
 dashboard, and the only thing it can say about its data is what the server told
 it.
 
@@ -49,7 +49,7 @@ it.
 what does this look like when there is no server?".
 
 *Consequence*: there is no offline artifact to hand to somebody without access to
-a Test Hub. Sharing a result means sharing a URL, which means the server has to
+a Test Base. Sharing a result means sharing a URL, which means the server has to
 be reachable by whoever is meant to read it. That is a real loss and it is the
 price of the simplification — see "Rejected alternatives".
 
@@ -61,7 +61,7 @@ price of the simplification — see "Rejected alternatives".
 *Why*: the seam's second job outlived its first. It is what keeps `fetch` out of
 every view — a view that cannot reach the network cannot grow a request in the
 middle of a render — and it is the one place the browser-side arithmetic has to
-agree with `test_hub.domain.metrics`. Collapsing it into the transport would buy
+agree with `test_base.domain.metrics`. Collapsing it into the transport would buy
 one fewer file and cost both of those.
 
 *Consequence*: a file that exists for a seam with one implementation. Kept
@@ -71,12 +71,12 @@ deliberately; this ADR is the note explaining why it is not dead weight.
 
 | Removed | Was |
 |---|---|
-| `test-hub export` | The CLI command, including `--input` for exporting a directory of reports without a store |
-| `src/test_hub/export/` | `SnapshotExporter`, `ExportOptions` |
+| `test-base export` | The CLI command, including `--input` for exporting a directory of reports without a store |
+| `src/test_base/export/` | `SnapshotExporter`, `ExportOptions` |
 | `domain.models.Snapshot` | The frozen payload embedded in the file |
 | `assets/js/11-snapshot-provider.js` | The second provider |
 | The `static` provider status | And the "Static export" connection pill |
-| The exporter markers in `index.html` | `test-hub:styles`, `test-hub:scripts`, `test-hub:snapshot` |
+| The exporter markers in `index.html` | `test-base:styles`, `test-base:scripts`, `test-base:snapshot` |
 | `provider.summarize`, `provider.facetsFromSummaries` | Browser-side arithmetic only the snapshot needed |
 
 `SCHEMA_VERSION` does **not** move. `Snapshot` was produced by the exporter and

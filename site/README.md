@@ -1,4 +1,4 @@
-# The Test Hub documentation site
+# The Test Base documentation site
 
 A static website with no build dependencies. `tools/build.py` uses only the
 Python standard library, so a fresh clone can rebuild the whole site with the
@@ -72,7 +72,7 @@ stylesheet only knows about these.
 
 ```html
 <div class="codeblock" data-lang="shell" data-caption="Optional caption">
-<pre><code>$ test-hub demo</code></pre>
+<pre><code>$ test-base demo</code></pre>
 </div>
 
 <div class="note note--tip"><span class="note__title">Tip</span>…</div>

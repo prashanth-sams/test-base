@@ -5,16 +5,16 @@ build-backend = "hatchling.build"
 [project]
 # The distribution name is deliberately kept in one place. If PyPI rejects it as
 # confusable with an existing project, run `python tools/set_dist_name.py <name>`
-# — it rewrites this field and nothing else. The import package (`test_hub`) and
-# the console script (`test-hub`) are unaffected by that change.
-name = "test-hub"
+# — it rewrites this field and nothing else. The import package (`test_base`) and
+# the console script (`test-base`) are unaffected by that change.
+name = "test-base"
 dynamic = ["version"]
 description = "One live dashboard for every test run — any team, any framework, any CI."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "Test Hub contributors" }]
+authors = [{ name = "Test Base contributors" }]
 keywords = [
     "testing", "test-results", "test-report", "junit", "xunit", "dashboard",
     "observability", "ci", "qa", "test-analytics", "sse",
@@ -51,7 +51,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# `pip install "test-hub[postgres]"` — the driver for TEST_HUB_DATABASE_URL=postgresql://….
+# `pip install "test-base[postgres]"` — the driver for TEST_BASE_DATABASE_URL=postgresql://….
 # The binary wheel bundles libpq, so nothing has to be installed on the host.
 postgres = [
     "psycopg[binary]>=3.1.18",
@@ -70,29 +70,29 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/prashanth-sams/test-hub"
-Documentation = "https://prashanth-sams.github.io/test-hub/"
-Source = "https://github.com/prashanth-sams/test-hub"
-Issues = "https://github.com/prashanth-sams/test-hub/issues"
-Changelog = "https://github.com/prashanth-sams/test-hub/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/prashanth-sams/test-base"
+Documentation = "https://prashanth-sams.github.io/test-base/"
+Source = "https://github.com/prashanth-sams/test-base"
+Issues = "https://github.com/prashanth-sams/test-base/issues"
+Changelog = "https://github.com/prashanth-sams/test-base/blob/main/CHANGELOG.md"
 
 [project.scripts]
-test-hub = "test_hub.cli:main"
+test-base = "test_base.cli:main"
 
 # Built-in adapters register through exactly the same entry-point group a
 # third-party adapter package uses. There is no privileged built-in path.
-[project.entry-points."test_hub.adapters"]
-testhub-json = "test_hub.adapters.canonical_json:CanonicalJsonAdapter"
-junit-xml = "test_hub.adapters.junit_xml:JUnitXmlAdapter"
+[project.entry-points."test_base.adapters"]
+testbase-json = "test_base.adapters.canonical_json:CanonicalJsonAdapter"
+junit-xml = "test_base.adapters.junit_xml:JUnitXmlAdapter"
 
 [tool.hatch.version]
-path = "src/test_hub/version.py"
+path = "src/test_base/version.py"
 
 [tool.hatch.build.targets.wheel]
 # The dashboard lives inside the package directory, so it ships with it — no
 # force-include needed, and adding one duplicates every file in the archive.
-packages = ["src/test_hub"]
-artifacts = ["src/test_hub/web/**"]
+packages = ["src/test_base"]
+artifacts = ["src/test_base/web/**"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/src", "/tests", "/docs", "/README.md", "/LICENSE", "/CHANGELOG.md"]
@@ -112,9 +112,9 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S", "T20", "E501"]
-"src/test_hub/demo/**" = ["S311"]  # sample data uses random, not crypto
-"src/test_hub/cli/**" = ["T20"]    # the CLI is allowed to print
-"src/test_hub/storage/migrations/**" = ["I001", "E501"]
+"src/test_base/demo/**" = ["S311"]  # sample data uses random, not crypto
+"src/test_base/cli/**" = ["T20"]    # the CLI is allowed to print
+"src/test_base/storage/migrations/**" = ["I001", "E501"]
 "tools/**" = ["T20", "S"]
 # The documentation site generator embeds HTML and SVG templates as literals and
 # reports progress on stdout. Wrapping those lines would corrupt the markup they
@@ -122,16 +122,16 @@ ignore = [
 "site/tools/**" = ["T20", "S", "E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["test_hub"]
+known-first-party = ["test_base"]
 
 [tool.mypy]
 python_version = "3.11"
-files = ["src/test_hub"]
+files = ["src/test_base"]
 plugins = ["pydantic.mypy"]
 strict = true
 warn_unreachable = true
 disallow_untyped_decorators = false
-exclude = ["^src/test_hub/storage/migrations/versions/"]
+exclude = ["^src/test_base/storage/migrations/versions/"]
 
 [[tool.mypy.overrides]]
 module = ["defusedxml.*", "alembic.*", "uvicorn.*"]
@@ -145,14 +145,14 @@ addopts = "-q --strict-markers --strict-config"
 asyncio_mode = "auto"
 markers = [
     "slow: tests that build large inputs or start a server",
-    "postgres: needs a PostgreSQL server; skipped unless TEST_HUB_TEST_DATABASE_URL is set",
+    "postgres: needs a PostgreSQL server; skipped unless TEST_BASE_TEST_DATABASE_URL is set",
 ]
 # The domain classes are called TestStatus, TestRun, TestCase, TestSuite… because
 # that is what they are. Pytest's default collection rules see the `Test` prefix
 # and try to collect them. Narrow the rules instead of renaming the model layer.
 python_classes = ["*Tests", "Describe*"]
-filterwarnings = ["error::DeprecationWarning:test_hub.*"]
+filterwarnings = ["error::DeprecationWarning:test_base.*"]
 
 [tool.coverage.run]
-source = ["test_hub"]
+source = ["test_base"]
 branch = true

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Adapters · Test Hub</title>
+<title>Adapters · Test Base</title>
 <meta name="description" content="The ReportAdapter protocol: detection scores, ParseContext, warnings, entry-point registration, and a complete third-party adapter package that was built and run.">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
-<meta property="og:title" content="Adapters · Test Hub">
+<meta name="generator" content="test-base site/tools/build.py">
+<meta property="og:title" content="Adapters · Test Base">
 <meta property="og:description" content="The ReportAdapter protocol: detection scores, ParseContext, warnings, entry-point registration, and a complete third-party adapter package that was built and run.">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Test Hub">
+<meta property="og:site_name" content="Test Base">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script>
@@ -19,7 +19,7 @@
    localStorage throws outright in a browser configured to block site data. */
 (function () {
   var theme = null;
-  try { theme = localStorage.getItem('testHubDocsTheme'); } catch (e) { theme = null; }
+  try { theme = localStorage.getItem('testBaseDocsTheme'); } catch (e) { theme = null; }
   if (theme !== 'light' && theme !== 'dark') {
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,13 +40,13 @@
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="../index.html">
-      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span>
+      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections"><a href="../docs/getting-started.html">Docs</a><a href="../docs/dashboard-tour.html">Dashboard</a><a href="../docs/rest-api.html">API</a><a href="../docs/cli-reference.html">CLI</a><a href="../docs/deployment.html">Deploy</a></nav>
     <div class="topbar__spacer"></div>
     <button class="searchbtn" type="button" data-search-root="../" aria-label="Search the documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="searchbtn__label">Search</span><kbd class="searchbtn__kbd"><span class="searchbtn__mod">Ctrl</span>K</kbd></button>
-    <a class="iconbtn" href="https://github.com/prashanth-sams/test-hub" rel="noopener" title="Source on GitHub"
+    <a class="iconbtn" href="https://github.com/prashanth-sams/test-base" rel="noopener" title="Source on GitHub"
        aria-label="Source on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></a>
     <button class="iconbtn themetoggle" type="button" aria-label="Switch theme"
             aria-pressed="false" title="Switch theme">
@@ -110,12 +110,12 @@
 </header>
 <h2 id="protocol">The protocol, and where the seam is</h2>
 
-<p>Everything Test Hub can read arrives through one interface, and it produces
+<p>Everything Test Base can read arrives through one interface, and it produces
 <a href="events.html">domain events</a> — nothing else. It is a
 <code>Protocol</code>, so there is no base class you are obliged to inherit and no
 registration ceremony beyond a single entry point:</p>
 
-<div class="codeblock" data-lang="python" data-caption="test_hub.adapters.base"><div class="codeblock__head"><span class="codeblock__lang">python</span><span class="codeblock__cap">test_hub.adapters.base</span></div>
+<div class="codeblock" data-lang="python" data-caption="test_base.adapters.base"><div class="codeblock__head"><span class="codeblock__lang">python</span><span class="codeblock__cap">test_base.adapters.base</span></div>
 <pre><code>class ReportAdapter(Protocol):
     name: str
 
@@ -136,9 +136,9 @@ is stored on every run the adapter parsed, shown in the CLI and the API, and is 
 
 <h3 id="base-adapter">BaseAdapter, if you want the boring parts written</h3>
 
-<p><code>test_hub.adapters.base.BaseAdapter</code> supplies a stream sniffer that
+<p><code>test_base.adapters.base.BaseAdapter</code> supplies a stream sniffer that
 rewinds, the extension and content-type half of detection, and a
-<code>describe()</code> that feeds <code>test-hub formats</code> and
+<code>describe()</code> that feeds <code>test-base formats</code> and
 <code>GET /api/v1/adapters</code>. Because <code>ReportAdapter</code> is structural,
 inheriting is a convenience and never a requirement &mdash; a plain class with the two
 methods is a perfectly good adapter.</p>
@@ -146,11 +146,11 @@ methods is a perfectly good adapter.</p>
 <div class="tablewrap"><table>
   <thead><tr><th>Class attribute</th><th>What it is used for</th></tr></thead>
   <tbody>
-    <tr><td><code>display_name</code></td><td>The human name in <code>test-hub formats</code> and the adapters endpoint.</td></tr>
+    <tr><td><code>display_name</code></td><td>The human name in <code>test-base formats</code> and the adapters endpoint.</td></tr>
     <tr><td><code>description</code></td><td>One line, shown in the same two places and inside the 415 that lists what the server accepts.</td></tr>
     <tr><td><code>extensions</code></td><td>Lowercase and dotted, e.g. <code>(".hopper.json", ".hopper")</code>. Contributes 0.3 through <code>hint_score()</code>.</td></tr>
     <tr><td><code>content_types</code></td><td>MIME types, matched on the part before the <code>;</code>. Also 0.3.</td></tr>
-    <tr><td><code>priority</code></td><td>Tie-break when two adapters return the same score. Higher wins. <code>testhub-json</code> is 100, <code>junit-xml</code> is 50.</td></tr>
+    <tr><td><code>priority</code></td><td>Tie-break when two adapters return the same score. Higher wins. <code>testbase-json</code> is 100, <code>junit-xml</code> is 50.</td></tr>
   </tbody>
 </table></div>
 
@@ -171,7 +171,7 @@ process rather than according to whichever entry point
     <tr><td><code>0.3</code></td><td>The filename extension or the content type fits, and nothing else was checked. This is the floor for selection: a file can be chosen on its name alone, but only when nothing claims it harder.</td><td><code>results.hopper</code> whose content could not be read.</td></tr>
     <tr><td><code>0.6</code></td><td>The content sniffs right &mdash; the root element or the required top-level keys are present.</td><td>A JSON object carrying both a <code>run</code> object and a <code>tests</code> array.</td></tr>
     <tr><td><code>0.9</code></td><td>The content is unmistakably yours: a namespace, a generator tag, a marker key.</td><td>A <code>&lt;testsuites&gt;</code> root, or a top-level <code>"hopper":</code> key.</td></tr>
-    <tr><td><code>1.0</code></td><td>The content <em>declares itself</em> as yours. Reserve this for a real discriminator.</td><td><code>"kind": "test-hub-report"</code>.</td></tr>
+    <tr><td><code>1.0</code></td><td>The content <em>declares itself</em> as yours. Reserve this for a real discriminator.</td><td><code>"kind": "test-base-report"</code>.</td></tr>
   </tbody>
 </table></div>
 
@@ -182,7 +182,7 @@ content plainly looks like something else: you asked for a specific parser and a
 entitled to that parser's error message rather than a silent substitution.</p>
 
 <div class="codeblock" data-lang="shell" data-caption="Forcing the wrong parser on purpose"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Forcing the wrong parser on purpose</span></div>
-<pre><code>$ test-hub ingest results.hopper.json --project checkout-service --format junit-xml
+<pre><code>$ test-base ingest results.hopper.json --project checkout-service --format junit-xml
 
   error: this file is not well-formed XML: not well-formed (invalid token): line 1, column 0
     reason: ParseError</code></pre>
@@ -218,7 +218,7 @@ arrives as a run with a plausible-looking pass rate that is silently wrong, and 
 pass rate on a dashboard is worse than an import that failed, because nobody goes
 looking for it. Require a discriminator your format actually has.</p>
 
-<p>Test Hub holds itself to this. <code>testhub-json</code> refuses a JSON document with
+<p>Test Base holds itself to this. <code>testbase-json</code> refuses a JSON document with
 no <code>kind</code> key even though it has already read the whole thing, and unknown
 input produces a 415 whose body is the list of installed adapters:</p>
 
@@ -230,7 +230,7 @@ input produces a 415 whose body is the list of installed adapters:</p>
  (filename='results.tap', content_type='application/octet-stream').
 Installed adapters:
   junit-xml        .xml, .junit, .junit.xml JUnit/xUnit XML from pytest, Surefire, Gradle, Jest, Playwright and friends.
-  testhub-json     .json                  Test Hub's own report and raw event JSON (kind: test-hub-report/-events).
+  testbase-json     .json                  Test Base's own report and raw event JSON (kind: test-base-report/-events).
 Pass --format &lt;name&gt; to skip detection and force one of these.", "detail": {...}}
 HTTP 415</code></pre>
 </div>
@@ -240,12 +240,12 @@ else entirely. When an adapter
 <em>does</em> claim a file &mdash; on its extension, or on a shape heuristic &mdash; and
 then cannot parse it, you get a 422 from that adapter rather than a 415 from the
 registry. A <code>.json</code> file with no <code>kind</code> takes this path, because
-<code>testhub-json</code> scores 0.3 on the extension alone:</p>
+<code>testbase-json</code> scores 0.3 on the extension alone:</p>
 
 <div class="codeblock" data-lang="output" data-caption="Claimed, then refused with a reason"><div class="codeblock__head"><span class="codeblock__lang">output</span><span class="codeblock__cap">Claimed, then refused with a reason</span></div>
-<pre><code>{"error":"adapter_error","message":"this is JSON, but not a Test Hub document: the
- top-level object must carry \"kind\": \"test-hub-report\" or \"kind\":
- \"test-hub-events\". Found kind=None.","detail":{"kind":null,"adapter":"testhub-json"}}
+<pre><code>{"error":"adapter_error","message":"this is JSON, but not a Test Base document: the
+ top-level object must carry \"kind\": \"test-base-report\" or \"kind\":
+ \"test-base-events\". Found kind=None.","detail":{"kind":null,"adapter":"testbase-json"}}
 HTTP 422</code></pre>
 </div>
 
@@ -258,7 +258,7 @@ writing a client: 415 means &ldquo;install an adapter or pass <code>--format</co
 <p>Everything an adapter needs that is not in the file &mdash; the metadata a human
 supplied on the command line or in the REST request:</p>
 
-<div class="codeblock" data-lang="python" data-caption="test_hub.adapters.base.ParseContext"><div class="codeblock__head"><span class="codeblock__lang">python</span><span class="codeblock__cap">test_hub.adapters.base.ParseContext</span></div>
+<div class="codeblock" data-lang="python" data-caption="test_base.adapters.base.ParseContext"><div class="codeblock__head"><span class="codeblock__lang">python</span><span class="codeblock__cap">test_base.adapters.base.ParseContext</span></div>
 <pre><code>@dataclass(slots=True)
 class ParseContext:
     workspace_id: uuid.UUID
@@ -272,9 +272,9 @@ class ParseContext:
     context: RunContext
     tags: list[str]
     metadata: dict[str, Any]
-    source: str                  # default "urn:test-hub:import"
+    source: str                  # default "urn:test-base:import"
     filename: str | None
-    max_text_bytes: int          # default 256 KiB; mirrors TEST_HUB_MAX_TEXT_FIELD_BYTES
+    max_text_bytes: int          # default 256 KiB; mirrors TEST_BASE_MAX_TEXT_FIELD_BYTES
     warnings: WarningCollector
 
     def next_sequence(self) -&gt; int: ...</code></pre>
@@ -324,14 +324,14 @@ awkward report:</p>
 
 <div class="codeblock" data-lang="output" data-caption="Real output from a report with a naive timestamp, an unknown test type, an unknown status word and a gap in its attempt numbering"><div class="codeblock__head"><span class="codeblock__lang">output</span><span class="codeblock__cap">Real output from a report with a naive timestamp, an unknown test type, an unknown status word and a gap in its attempt numbering</span></div>
 <pre><code>  imported run 126f68ff-fd60-439d-8fa7-041e3feb1703
-  adapter   testhub-json (detected, 100% confident)
+  adapter   testbase-json (detected, 100% confident)
   project   warn-demo
   3 tests  2 passed  66.7% pass
 
   4 parser warning(s):
     naive_timestamp [run]: the report contains timestamps with no UTC offset; they are read as UTC
-    unknown_enum [run]: TestType 'chaos' is not a value Test Hub knows; using other
-    unknown_status [tests[0]]: status 'wobbly' is not a word Test Hub knows; recorded as unknown
+    unknown_enum [run]: TestType 'chaos' is not a value Test Base knows; using other
+    unknown_status [tests[0]]: status 'wobbly' is not a word Test Base knows; recorded as unknown
     attempt_renumbered [s]: attempt numbers [3] for 'b' were not 1..n; they were re-sequenced in the order given</code></pre>
 </div>
 
@@ -344,13 +344,13 @@ near-synonyms for: <code>unknown_status</code>, <code>unknown_enum</code>,
 <code>missing_test_name</code>, <code>workspace_override</code>. The full field list is
 on the <a href="canonical-schema.html#parser-warning">canonical schema</a> page.</p>
 
-<h2 id="identity">Derive identity through test_hub.domain.identity</h2>
+<h2 id="identity">Derive identity through test_base.domain.identity</h2>
 
 <p>Never invent test or suite ids, and never carry them from the file unless the file's
 ids are themselves derived the same way.</p>
 
 <div class="codeblock" data-lang="python"><div class="codeblock__head"><span class="codeblock__lang">python</span></div>
-<pre><code>from test_hub.domain.identity import suite_id, test_identity
+<pre><code>from test_base.domain.identity import suite_id, test_identity
 
 suite = suite_id(project=context.project_key, suite_path="checkout/cart")
 test = test_identity(
@@ -377,7 +377,7 @@ the normalization rules and the excluded fields are on the
 <h2 id="retries">A retry is a new attempt, never an overwrite</h2>
 
 <p>Emit a second <code>test.finished</code> for the same <code>test_id</code> with
-<code>attempt_number</code> incremented. Nothing in Test Hub ever updates an attempt's
+<code>attempt_number</code> incremented. Nothing in Test Base ever updates an attempt's
 outcome with a later one, because attempt&nbsp;1 failing and attempt&nbsp;2 passing is
 the entire observable definition of a flaky test, and an <code>UPDATE</code> erases
 it.</p>
@@ -433,7 +433,7 @@ page.</p>
 in <code>original_status</code>:</p>
 
 <div class="codeblock" data-lang="python"><div class="codeblock__head"><span class="codeblock__lang">python</span></div>
-<pre><code>from test_hub.domain.status import TestStatus, normalize_status
+<pre><code>from test_base.domain.status import TestStatus, normalize_status
 
 status = normalize_status(word)
 if status is TestStatus.UNKNOWN and word:
@@ -471,7 +471,7 @@ keep that true; both currently produce this, with no expansion at all:</p>
 <pre><code>{"error":"adapter_error","message":"this XML declares a DTD or entities and was
  refused before it was expanded. Entity expansion is how an 'XML bomb' turns a
  200-byte upload into gigabytes of memory, and how an XXE reads files off the
- server, so Test Hub never processes it. Re-export the report without a
+ server, so Test Base never processes it. Re-export the report without a
  DOCTYPE.","detail":{"reason":"DTDForbidden"}}
 HTTP 422</code></pre>
 </div>
@@ -485,7 +485,7 @@ element from its parent as soon as you have turned it into events. The built-in 
 adapter holds one suite's worth of elements plus the event it is currently yielding,
 whatever the file's size. A 200&nbsp;MB Surefire aggregate parsed into a DOM is a
 multi-gigabyte resident set and an out-of-memory kill, which to whoever is watching
-looks like Test Hub crashing rather than like a large upload.</p>
+looks like Test Base crashing rather than like a large upload.</p>
 
 <h3 id="paths-and-totals">Two more, less dramatic and no less real</h3>
 
@@ -504,8 +504,8 @@ looks like Test Hub crashing rather than like a large upload.</p>
 <h2 id="registration">Registration is one entry point</h2>
 
 <div class="codeblock" data-lang="toml"><div class="codeblock__head"><span class="codeblock__lang">toml</span></div>
-<pre><code>[project.entry-points."test_hub.adapters"]
-hopper = "test_hub_hopper.adapter:HopperAdapter"</code></pre>
+<pre><code>[project.entry-points."test_base.adapters"]
+hopper = "test_base_hopper.adapter:HopperAdapter"</code></pre>
 </div>
 
 <p>The value may name a class, a zero-argument factory or a ready-made singleton; all
@@ -515,10 +515,10 @@ so make the two match to save the next person some confusion.</p>
 
 <div class="note note--warn"><span class="note__title">Your package must be
 installed</span>Discovery is
-<code>importlib.metadata.entry_points(group="test_hub.adapters")</code>. A checkout on
+<code>importlib.metadata.entry_points(group="test_base.adapters")</code>. A checkout on
 <code>PYTHONPATH</code> publishes no entry points and your adapter will not appear;
 <code>pip install .</code> or <code>pip install -e .</code> is what makes it exist. Test
-Hub's own two adapters carry a by-module-path fallback for exactly that situation, which
+Base's own two adapters carry a by-module-path fallback for exactly that situation, which
 is why <code>junit-xml</code> keeps working from a bare source tree and yours will
 not.</div>
 
@@ -527,9 +527,9 @@ process down. One broken plugin must not stop the server parsing a JUnit file, a
 must not be silent either:</p>
 
 <div class="codeblock" data-lang="output" data-caption="A plugin whose module raises at import time"><div class="codeblock__head"><span class="codeblock__lang">output</span><span class="codeblock__cap">A plugin whose module raises at import time</span></div>
-<pre><code>$ test-hub formats
+<pre><code>$ test-base formats
 
-skipping adapter entry point 'broken' (th_broken.adapter:BrokenAdapter): RuntimeError: this plugin was built against an older Test Hub
+skipping adapter entry point 'broken' (th_broken.adapter:BrokenAdapter): RuntimeError: this plugin was built against an older Test Base
 
   3 adapter(s) installed
   …</code></pre>
@@ -542,8 +542,8 @@ fork without uninstalling anything.</p>
 <h2 id="worked-example">A complete adapter package</h2>
 
 <p>Everything in this section was built and run in a real environment: the package
-installs, the tests pass, <code>test-hub formats</code> lists the adapter, and
-<code>test-hub ingest</code> imports a file with it. The format belongs to an invented
+installs, the tests pass, <code>test-base formats</code> lists the adapter, and
+<code>test-base ingest</code> imports a file with it. The format belongs to an invented
 runner called <b>Hopper</b>, chosen because it is small enough to read and has one of
 every problem.</p>
 
@@ -573,36 +573,36 @@ warn instead of guessing.</p>
 
 <h3 id="the-pyproject">pyproject.toml</h3>
 
-<div class="codeblock" data-lang="toml" data-caption="test-hub-hopper/pyproject.toml"><div class="codeblock__head"><span class="codeblock__lang">toml</span><span class="codeblock__cap">test-hub-hopper/pyproject.toml</span></div>
+<div class="codeblock" data-lang="toml" data-caption="test-base-hopper/pyproject.toml"><div class="codeblock__head"><span class="codeblock__lang">toml</span><span class="codeblock__cap">test-base-hopper/pyproject.toml</span></div>
 <pre><code>[build-system]
 requires = ["hatchling&gt;=1.24"]
 build-backend = "hatchling.build"
 
 [project]
-name = "test-hub-hopper"
+name = "test-base-hopper"
 version = "0.1.0"
-description = "Test Hub adapter for Hopper runner reports."
+description = "Test Base adapter for Hopper runner reports."
 requires-python = "&gt;=3.11"
-dependencies = ["test-hub&gt;=0.1"]
+dependencies = ["test-base&gt;=0.1"]
 
-[project.entry-points."test_hub.adapters"]
-hopper = "test_hub_hopper.adapter:HopperAdapter"
+[project.entry-points."test_base.adapters"]
+hopper = "test_base_hopper.adapter:HopperAdapter"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/test_hub_hopper"]
+packages = ["src/test_base_hopper"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 # The domain classes are called TestStatus, TestRun… so pytest's default
-# `Test*` class rule would try to collect them. Narrow it, as Test Hub does.
+# `Test*` class rule would try to collect them. Narrow it, as Test Base does.
 python_classes = ["*Tests", "Describe*"]</code></pre>
 </div>
 
-<p>Depend on <code>test-hub</code> itself. You import its domain models, and pinning a
+<p>Depend on <code>test-base</code> itself. You import its domain models, and pinning a
 floor is how a user finds out that your adapter needs a newer schema version instead of
 discovering it through a <code>KeyError</code>.</p>
 
-<h3 id="the-adapter">src/test_hub_hopper/adapter.py</h3>
+<h3 id="the-adapter">src/test_base_hopper/adapter.py</h3>
 
 <div class="codeblock" data-lang="python" data-caption="The whole adapter"><div class="codeblock__head"><span class="codeblock__lang">python</span><span class="codeblock__cap">The whole adapter</span></div>
 <pre><code>"""Adapter for the Hopper runner's JSON report."""
@@ -616,8 +616,8 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from typing import IO, Any
 
-from test_hub.adapters.base import SNIFF_BYTES, BaseAdapter, ParseContext
-from test_hub.domain.events import (
+from test_base.adapters.base import SNIFF_BYTES, BaseAdapter, ParseContext
+from test_base.domain.events import (
     DomainEvent,
     EventType,
     RunFinishedData,
@@ -628,17 +628,17 @@ from test_hub.domain.events import (
     TestFinishedData,
     make_event,
 )
-from test_hub.domain.identity import TEST_HUB_NAMESPACE, suite_id, test_identity
-from test_hub.domain.models import FailureDetail, utcnow
-from test_hub.domain.status import normalize_status
-from test_hub.errors import AdapterError
+from test_base.domain.identity import TEST_BASE_NAMESPACE, suite_id, test_identity
+from test_base.domain.models import FailureDetail, utcnow
+from test_base.domain.status import normalize_status
+from test_base.errors import AdapterError
 
 _MARKER = re.compile(rb'"hopper"\s*:')
 
 
 def _event_id(source: str, run_id: uuid.UUID, sequence: int, kind: EventType) -&gt; uuid.UUID:
     """Deterministic event id, so re-importing the same file applies nothing new."""
-    return uuid.uuid5(TEST_HUB_NAMESPACE, f"{source}\x1f{run_id}\x1f{sequence}\x1f{kind}")
+    return uuid.uuid5(TEST_BASE_NAMESPACE, f"{source}\x1f{run_id}\x1f{sequence}\x1f{kind}")
 
 
 class HopperAdapter(BaseAdapter):
@@ -835,13 +835,13 @@ import uuid
 
 import pytest
 
-from test_hub.adapters.base import MIN_CONFIDENCE, ParseContext
-from test_hub.domain.events import EventType
+from test_base.adapters.base import MIN_CONFIDENCE, ParseContext
+from test_base.domain.events import EventType
 # Aliased: pytest collects any module-level `test_*` name, imports included.
-from test_hub.domain.identity import test_identity as compute_identity
-from test_hub.domain.status import TestStatus
-from test_hub.errors import AdapterError
-from test_hub_hopper import HopperAdapter
+from test_base.domain.identity import test_identity as compute_identity
+from test_base.domain.status import TestStatus
+from test_base.errors import AdapterError
+from test_base_hopper import HopperAdapter
 
 REPORT = {
     "hopper": {"version": 1, "suite": "checkout smoke"},
@@ -965,10 +965,10 @@ class RefusalTests:
 </div>
 
 <p>The aliased import in the header is not decoration. <code>from
-test_hub.domain.identity import test_identity</code> puts a module-level callable named
+test_base.domain.identity import test_identity</code> puts a module-level callable named
 <code>test_identity</code> in scope, pytest collects it as a test, and you get a
 confusing <code>fixture 'project' not found</code> error sitting next to thirteen
-passing tests. Test Hub's own suite aliases the same import for the same reason, and the
+passing tests. Test Base's own suite aliases the same import for the same reason, and the
 <code>python_classes</code> setting in <code>pyproject.toml</code> is there because the
 domain classes are called <code>TestStatus</code> and <code>TestRun</code> and pytest's
 default <code>Test*</code> rule would try to collect them too.</p>
@@ -978,7 +978,7 @@ default <code>Test*</code> rule would try to collect them too.</p>
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
 <pre><code>$ pip install .
 
-$ test-hub formats
+$ test-base formats
 
   3 adapter(s) installed
 
@@ -990,18 +990,18 @@ $ test-hub formats
       JUnit/xUnit XML from pytest, Surefire, Gradle, Jest, Playwright and friends.
       extensions: .xml, .junit, .junit.xml
 
-  testhub-json  Test Hub JSON
-      Test Hub's own report and raw event JSON (kind: test-hub-report/-events).
+  testbase-json  Test Base JSON
+      Test Base's own report and raw event JSON (kind: test-base-report/-events).
       extensions: .json
 
   Force one with --format &lt;name&gt;. Add more by installing an adapter package.
 
-$ test-hub ingest results.hopper.json --project checkout-service --type smoke
+$ test-base ingest results.hopper.json --project checkout-service --type smoke
 
   imported run 0d1084a7-0e57-4dc4-9239-71701c8c5389
   adapter   hopper (detected, 90% confident)
   project   checkout-service
-  stored in /private/tmp/th-site-hopper
+  stored in /private/tmp/tb-site-hopper
   4 tests  2 passed  1 error  50.0% pass
 
   1 parser warning(s):
@@ -1010,9 +1010,9 @@ $ test-hub ingest results.hopper.json --project checkout-service --type smoke
 
 <p>Four cases, four tests, and one unmapped status word that surfaces as a warning rather
 than as a wrong pass rate. That warning is the adapter doing its job. Restart
-<code>test-hub serve</code> and the same adapter appears in
+<code>test-base serve</code> and the same adapter appears in
 <code>GET /api/v1/adapters</code>, and every <code>POST /api/v1/imports</code> of a
-Hopper file is detected and parsed &mdash; no configuration and no change to Test Hub
+Hopper file is detected and parsed &mdash; no configuration and no change to Test Base
 itself.</p>
 
 <h2 id="checklist">The rules, in one place</h2>
@@ -1033,14 +1033,14 @@ itself.</p>
   overwrite an outcome. The disagreement between attempts <em>is</em> the flakiness
   signal.</p></div>
   <div><h4>Derive identity</h4><p>Always through
-  <code>test_hub.domain.identity</code>, never from timestamps, line numbers, shards or
+  <code>test_base.domain.identity</code>, never from timestamps, line numbers, shards or
   run ids.</p></div>
 </div>
 
 <h2 id="wanted">Formats we would like</h2>
 
 <p>The first release ships <b>exactly two</b> adapters, <code>junit-xml</code> and
-<code>testhub-json</code>, and says so plainly rather than advertising a matrix of
+<code>testbase-json</code>, and says so plainly rather than advertising a matrix of
 formats it does not have. JUnit XML covers a lot of the world by accident &mdash;
 pytest, Surefire, Gradle, Jest, Playwright, Mocha and most of the rest can all emit it
 &mdash; which is precisely why it was the one to build first.</p>
@@ -1078,7 +1078,7 @@ format's problem, which is the point of putting the seam where it is.</p>
 <li class="lvl-2"><a href="#detection">Detection, and what each score actually means</a></li>
 <li class="lvl-2"><a href="#parse-context">ParseContext</a></li>
 <li class="lvl-2"><a href="#warnings">WarningCollector: warn rather than approximate</a></li>
-<li class="lvl-2"><a href="#identity">Derive identity through test_hub.domain.identity</a></li>
+<li class="lvl-2"><a href="#identity">Derive identity through test_base.domain.identity</a></li>
 <li class="lvl-2"><a href="#retries">A retry is a new attempt, never an overwrite</a></li>
 <li class="lvl-2"><a href="#statuses">Map the status word, and keep the original</a></li>
 <li class="lvl-2"><a href="#safety">Safety: reports are untrusted uploads</a></li>
@@ -1092,12 +1092,12 @@ format's problem, which is the point of putting the seam where it is.</p>
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span></a>
       <p>One live dashboard for every test run — any team, any framework, any CI.</p>
       <p class="footer__links">
-        <a href="https://github.com/prashanth-sams/test-hub" rel="noopener">GitHub</a> ·
-        <a href="https://pypi.org/project/test-hub/" rel="noopener">PyPI</a> ·
-        <a href="https://github.com/prashanth-sams/test-hub/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/prashanth-sams/test-base" rel="noopener">GitHub</a> ·
+        <a href="https://pypi.org/project/test-base/" rel="noopener">PyPI</a> ·
+        <a href="https://github.com/prashanth-sams/test-base/issues" rel="noopener">Issues</a>
       </p>
     </div>
     <div><h2>Start here</h2><ul><li><a href="../docs/getting-started.html">Getting started</a></li><li><a href="../docs/features.html">Features</a></li><li><a href="../docs/dashboard-tour.html">Dashboard tour</a></li></ul></div><div><h2>Reference</h2><ul><li><a href="../docs/cli-reference.html">CLI reference</a></li><li><a href="../docs/configuration.html">Configuration</a></li><li><a href="../docs/rest-api.html">REST API</a></li><li><a href="../docs/python-sdk.html">Python SDK</a></li></ul></div><div><h2>Contracts</h2><ul><li><a href="../docs/adapters.html">Adapters</a></li><li><a href="../docs/canonical-schema.html">Canonical schema</a></li><li><a href="../docs/events.html">Event contract</a></li><li><a href="../docs/metrics.html">Metrics</a></li></ul></div><div><h2>Operating it</h2><ul><li><a href="../docs/security.html">Security</a></li><li><a href="../docs/deployment.html">Deployment</a></li><li><a href="../docs/ci-integrations.html">CI integrations</a></li></ul></div><div><h2>Project</h2><ul><li><a href="../docs/faq.html">FAQ</a></li><li><a href="../docs/contributing.html">Contributing</a></li></ul></div>

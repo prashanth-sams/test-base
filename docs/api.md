@@ -1,7 +1,7 @@
 # REST API
 
-Everything Test Hub does is reachable over plain HTTP. There is no required
-client library — the Python SDK in `test_hub.sdk` and the `test-hub publish`
+Everything Test Base does is reachable over plain HTTP. There is no required
+client library — the Python SDK in `test_base.sdk` and the `test-base publish`
 command are conveniences built on top of the same endpoints, and `curl` is a
 first-class publisher. If your CI system can make an HTTP request, it can
 publish results.
@@ -9,9 +9,9 @@ publish results.
 Every example below was run against a live server started with:
 
 ```shell
-$ export TEST_HUB_DATA_DIR=/tmp/th-docs
-$ test-hub demo
-$ test-hub serve --port 8123
+$ export TEST_BASE_DATA_DIR=/tmp/tb-docs
+$ test-base demo
+$ test-base serve --port 8123
 ```
 
 and the responses are the real ones, only trimmed where a long list adds
@@ -24,11 +24,11 @@ nothing (an elision is always marked `…`).
 | Base path | `/api/v1`. `/healthz` sits outside it on purpose — see below. |
 | Request bodies | JSON, except `POST /imports` and `POST /runs/{id}/artifacts`, which are `multipart/form-data` so a file can stream instead of being base64'd into a string. |
 | Unknown fields | Rejected with 422. Every request model is `extra="forbid"`, so a typo in a field name is an error rather than a silently ignored value. |
-| Timestamps | RFC 3339 with an offset, on the way in and on the way out. A naive datetime is a 422; Test Hub does not guess your timezone. |
+| Timestamps | RFC 3339 with an offset, on the way in and on the way out. A naive datetime is a 422; Test Base does not guess your timezone. |
 | Ids | UUIDs. Run ids may be chosen by the publisher; test and suite ids are *derived* (see [Adapters](adapters.md#identity)) and must not be invented. |
 | Versioning | Every response carries `schema_version` (currently `1`). A breaking change to the wire shape bumps it. |
 | OpenAPI | `/api/openapi.json`, with Swagger UI at `/api/docs` and ReDoc at `/api/redoc`. |
-| CORS | Off unless `TEST_HUB_CORS_ALLOW_ORIGINS` is set. Browser code on another origin cannot reach this API by default. |
+| CORS | Off unless `TEST_BASE_CORS_ALLOW_ORIGINS` is set. Browser code on another origin cannot reach this API by default. |
 
 ## Authentication
 
@@ -37,26 +37,26 @@ nothing else can reach it. It switches itself on the moment tokens are
 configured, and binding to a non-loopback interface without it is refused
 outright — see [Security](security.md#binding).
 
-Create a token on any machine that has Test Hub installed:
+Create a token on any machine that has Test Base installed:
 
 ```shell
-$ test-hub token create --label ci
+$ test-base token create --label ci
 
   Token (shown once — copy it now)
   ths_930NYCSZN-jva--X3gJWFk2Sst-esPPNs7O8rsmQ-P4
 
   Configure the server with the hash, not the token:
-  export TEST_HUB_API_TOKEN_HASHES="pbkdf2_sha256$120000$a98cad7071abf1fd43739cf0827bbb8a$74872c1d8e0b249632f78199d9a9d23900e03ae7bbe16775585101177d96d214"
+  export TEST_BASE_API_TOKEN_HASHES="pbkdf2_sha256$120000$a98cad7071abf1fd43739cf0827bbb8a$74872c1d8e0b249632f78199d9a9d23900e03ae7bbe16775585101177d96d214"
 
   Publishers use the token itself:
-  export TEST_HUB_TOKEN="ths_930NYCSZN-jva--X3gJWFk2Sst-esPPNs7O8rsmQ-P4"   # label: ci
+  export TEST_BASE_TOKEN="ths_930NYCSZN-jva--X3gJWFk2Sst-esPPNs7O8rsmQ-P4"   # label: ci
 ```
 
 Two header forms are accepted, and they are the same token checked the same way:
 
 ```shell
--H "Authorization: Bearer $TEST_HUB_TOKEN"
--H "X-API-Key: $TEST_HUB_TOKEN"
+-H "Authorization: Bearer $TEST_BASE_TOKEN"
+-H "X-API-Key: $TEST_BASE_TOKEN"
 ```
 
 ### Scopes
@@ -65,13 +65,13 @@ Three, and the third one matters:
 
 | Scope | Guards | Configured with |
 |---|---|---|
-| read | Every `GET`. Open by default even with auth on; `TEST_HUB_REQUIRE_AUTH_FOR_READS=true` closes it. | `TEST_HUB_API_TOKEN_HASHES` |
-| write | Imports, run creation, events, artifacts. | `TEST_HUB_API_TOKEN_HASHES` |
-| **admin** | `/retention/*` — the only endpoints that delete anything. | `TEST_HUB_ADMIN_TOKEN_HASHES` |
+| read | Every `GET`. Open by default even with auth on; `TEST_BASE_REQUIRE_AUTH_FOR_READS=true` closes it. | `TEST_BASE_API_TOKEN_HASHES` |
+| write | Imports, run creation, events, artifacts. | `TEST_BASE_API_TOKEN_HASHES` |
+| **admin** | `/retention/*` — the only endpoints that delete anything. | `TEST_BASE_ADMIN_TOKEN_HASHES` |
 
 `PATCH /failures/{fingerprint}` — triage — is a write by default. It annotates a
 failure and never changes a result, so an operator whose dashboard readers are
-the people doing the triage may set `TEST_HUB_OPEN_TRIAGE=true`, which opens that
+the people doing the triage may set `TEST_BASE_OPEN_TRIAGE=true`, which opens that
 one endpoint to everyone who can read and nothing else.
 
 Admin is a separate list, not a flag on a write token, because the write token is
@@ -80,11 +80,11 @@ projects. A credential that can post a test result must not also be able to dele
 a year of them ([ADR-0002](adr/0002-data-retention.md) D8).
 
 ```shell
-$ test-hub token create --admin
+$ test-base token create --admin
 ```
 
 An unauthenticated **loopback** instance is admin without a token — anyone who can
-reach that port can already run `test-hub prune` on the host. A public bind with
+reach that port can already run `test-base prune` on the host. A public bind with
 `--insecure-no-auth` is not.
 
 `X-API-Key` exists because a surprising number of CI systems make it awkward to
@@ -103,7 +103,7 @@ $ curl -s -X POST http://127.0.0.1:8125/api/v1/imports -F file=@results.xml -F p
 {"error":"unauthorized","message":"a valid bearer token is required; send it as `Authorization: Bearer <token>` or `X-API-Key: <token>`"}
 ```
 
-Set `TEST_HUB_REQUIRE_AUTH_FOR_READS=true` to close the reads too. A 401 always
+Set `TEST_BASE_REQUIRE_AUTH_FOR_READS=true` to close the reads too. A 401 always
 carries `WWW-Authenticate: Bearer`, and the message is identical for a missing,
 malformed and wrong token — telling a caller which of those it was is free
 information for an attacker.
@@ -139,11 +139,11 @@ $ curl -s http://127.0.0.1:8123/api/v1/runs/00000000-0000-0000-0000-000000000000
 | `conflict` | 409 | 4 | A write contradicted a write that already landed. |
 | `unauthorized` | 401 | 5 | Missing, malformed or wrong token. |
 | `forbidden` | 403 | 5 | Reserved; the first release has authentication but no per-user authorization. |
-| `payload_too_large` | 413 | 6 | The upload exceeded `TEST_HUB_MAX_REPORT_BYTES` or `TEST_HUB_MAX_ARTIFACT_BYTES`. |
+| `payload_too_large` | 413 | 6 | The upload exceeded `TEST_BASE_MAX_REPORT_BYTES` or `TEST_BASE_MAX_ARTIFACT_BYTES`. |
 | `storage_busy` | 503 | 75 | Other writers held the database for longer than this request would wait — on SQLite, under a burst of publishers. Nothing was written: send the same request again after the `Retry-After` seconds. The SDK does this by itself. 75 is `EX_TEMPFAIL`. |
 | `configuration_error` | 500 | 78 | The server was asked to start in a state that is not coherent or not safe. 78 is `EX_CONFIG`, so a supervisor can tell it apart from a crash. |
 
-The exit-code column is what `test-hub ingest` returns for the same condition —
+The exit-code column is what `test-base ingest` returns for the same condition —
 the taxonomy is mapped to HTTP in one place and to an exit code in one place, so
 the two never drift.
 
@@ -175,7 +175,7 @@ mechanisms, in increasing order of coverage:
 Reposting a batch of events under the same key, verified:
 
 ```shell
-$ curl -s -X POST "$HUB/api/v1/runs/$RUN/events" \
+$ curl -s -X POST "$BASE/api/v1/runs/$RUN/events" \
     -H 'content-type: application/json' -H 'X-Idempotency-Key: batch-1' -d @events.json
 {"run_id":"4ae82e39-…","applied":3,"ignored":0,"created_run":false,"counts":{…},"status":"running"}
 
@@ -207,7 +207,7 @@ Three traps, all of them real:
   run_id 67332d8c-…  created True   events_applied 10  events_ignored 0
   $ # same file, same key
   run_id d1ad6c00-…  created True   events_applied 0   events_ignored 10
-  $ curl -s "$HUB/api/v1/runs?project=idem-test"
+  $ curl -s "$BASE/api/v1/runs?project=idem-test"
   total runs: 1   → 67332d8c-…
   ```
 
@@ -221,7 +221,7 @@ Only `GET /api/v1/runs` pages. `limit` (1–500, default 50) and `offset` (≥ 0
 with `total` in the body so a client can tell whether there is more:
 
 ```shell
-$ curl -s "$HUB/api/v1/runs?limit=1&offset=2" | jq '{total, limit, offset, returned: (.runs|length)}'
+$ curl -s "$BASE/api/v1/runs?limit=1&offset=2" | jq '{total, limit, offset, returned: (.runs|length)}'
 {"total": 37, "limit": 1, "offset": 2, "returned": 1}
 ```
 
@@ -281,7 +281,7 @@ exist in this workspace.
 Liveness and readiness, deliberately **outside** `/api/v1`: it is
 infrastructure, not part of the versioned contract, and a container healthcheck
 should not need editing when the API version moves. It touches the database — a
-Test Hub that cannot read its own store is not healthy however well it serves
+Test Base that cannot read its own store is not healthy however well it serves
 HTTP.
 
 ```shell
@@ -378,8 +378,8 @@ shows up.
 with one skip give a 50% pass rate rather than 40%. The formulas are in
 [docs/metrics.md](metrics.md).
 
-Failure modes: 413 when a file exceeds `TEST_HUB_MAX_REPORT_BYTES` or there are
-more than `TEST_HUB_MAX_IMPORT_FILES` files (1000), 415 when nothing recognises
+Failure modes: 413 when a file exceeds `TEST_BASE_MAX_REPORT_BYTES` or there are
+more than `TEST_BASE_MAX_IMPORT_FILES` files (1000), 415 when nothing recognises
 a file, 422 when an adapter recognised a file and then could not parse it. With
 several files, the error names the file.
 
@@ -389,7 +389,7 @@ Repeat `file` to send several reports in one request. Gradle and Surefire write
 one file per test class, so this is the ordinary case rather than a corner:
 
 ```shell
-$ curl -s -X POST "$HUB/api/v1/imports" \
+$ curl -s -X POST "$BASE/api/v1/imports" \
     -F "file=@build/test-results/test/TEST-CartTest.xml" \
     -F "file=@build/test-results/test/TEST-PaymentTest.xml" \
     -F "project=checkout-service"
@@ -440,7 +440,7 @@ uploads. Give every job the same `run_key` — whatever names the CI run — and
 its own `shard`:
 
 ```shell
-$ curl -s -X POST "$HUB/api/v1/imports" -F "file=@results.xml" \
+$ curl -s -X POST "$BASE/api/v1/imports" -F "file=@results.xml" \
     -F "project=checkout-service" -F "run_key=$GITHUB_RUN_ID" -F "shard=2/4"
 ```
 
@@ -480,12 +480,12 @@ $ curl -s http://127.0.0.1:8123/api/v1/adapters
       "content_types": ["application/xml", "text/xml", "application/x-junit+xml"]
     },
     {
-      "name": "testhub-json",
-      "display_name": "Test Hub JSON",
-      "description": "Test Hub's own report and raw event JSON (kind: test-hub-report/-events).",
+      "name": "testbase-json",
+      "display_name": "Test Base JSON",
+      "description": "Test Base's own report and raw event JSON (kind: test-base-report/-events).",
       "priority": 100,
       "extensions": [".json"],
-      "content_types": ["application/json", "text/json", "application/vnd.test-hub+json"]
+      "content_types": ["application/json", "text/json", "application/vnd.test-base+json"]
     }
   ]
 }
@@ -547,11 +547,11 @@ on the front page.
 ## `POST /api/v1/runs/{run_id}/events`
 
 Append results to an open run. The body is `{"events": [ … ]}` with 1–5000
-CloudEvents-shaped envelopes (`TEST_HUB_MAX_EVENTS_PER_BATCH`, default 5000).
+CloudEvents-shaped envelopes (`TEST_BASE_MAX_EVENTS_PER_BATCH`, default 5000).
 
 A minimal event needs `type`, `workspace_id`, `run_id`, `sequence` and `data`.
 `id` defaults to a fresh UUID, `source` to
-`https://test-hub.dev/source/unknown`, `time` to now. The full envelope and
+`https://test-base.dev/source/unknown`, `time` to now. The full envelope and
 every payload type are documented in [docs/events.md](events.md).
 
 **Sequence numbers.** Send `"sequence": 0` on every event and the server
@@ -577,7 +577,7 @@ $ cat events.json
             "attempt_number": 2, "status": "passed", "duration_ms": 774}}
 ]}
 
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/events" \
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/events" \
     -H 'content-type: application/json' -H 'X-Idempotency-Key: batch-1' -d @events.json
 ```
 
@@ -608,7 +608,7 @@ the run does not exist — unless the batch itself opens it with a `run.queued`
 event, which is the one legitimate race.
 
 `suite_id` is not free-form: derive it as
-`uuid5(TEST_HUB_NAMESPACE, "suite\x1f<project>\x1f<suite_path>")`. Omit
+`uuid5(TEST_BASE_NAMESPACE, "suite\x1f<project>\x1f<suite_path>")`. Omit
 `test_id` and the server derives it for you from the identity components, which
 is usually what you want.
 
@@ -617,7 +617,7 @@ is usually what you want.
 Close a run.
 
 ```shell
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/finish" -H 'content-type: application/json' -d '{}'
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/finish" -H 'content-type: application/json' -d '{}'
 ```
 
 ```
@@ -648,7 +648,7 @@ a specific test or attempt.
 `other`), `test_id`, `attempt_id` and `name`.
 
 ```shell
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/artifacts" -F "file=@shot.png" -F "kind=screenshot"
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/artifacts" -F "file=@shot.png" -F "kind=screenshot"
 ```
 
 ```json
@@ -680,7 +680,7 @@ created the blob, but the value is not threaded through to the response, and
 each upload still gets its own artifact row and id. Do not use the field to
 detect a retry; compare `sha256` if you need to.
 
-413 when the file exceeds `TEST_HUB_MAX_ARTIFACT_BYTES` (default 128 MiB).
+413 when the file exceeds `TEST_BASE_MAX_ARTIFACT_BYTES` (default 128 MiB).
 
 ## `GET /api/v1/runs`
 
@@ -736,7 +736,7 @@ One run in full: the run, every suite, every test with all of its attempts, its
 artifacts, and the comparison against the previous comparable run.
 
 ```shell
-$ curl -s "$HUB/api/v1/runs/$RUN"
+$ curl -s "$BASE/api/v1/runs/$RUN"
 ```
 
 Top-level keys: `schema_version`, `run`, `suites`, `tests`, `artifacts`,
@@ -765,7 +765,7 @@ Top-level keys: `schema_version`, `run`, `suites`, `tests`, `artifacts`,
 
 The comparison is against the previous run with the same project, team,
 component, type, environment *and* branch — comparing a staging run against a
-production one would be noise, so Test Hub does not:
+production one would be noise, so Test Base does not:
 
 ```json
 {
@@ -793,7 +793,7 @@ One test identity across runs. `?history=N` (1–200, default 30) bounds how far
 back it looks.
 
 ```shell
-$ curl -s "$HUB/api/v1/tests/35eceeb7-dd1c-5fc2-b555-3af1386bca5e?history=3"
+$ curl -s "$BASE/api/v1/tests/35eceeb7-dd1c-5fc2-b555-3af1386bca5e?history=3"
 ```
 
 Keys: `schema_version`, `test_id`, `project_key`, `name`, `class_name`,
@@ -824,7 +824,7 @@ same failure. Takes every [filter](#filters) the run list takes, `since` and
 | `limit`, `offset` | As everywhere: 1–500, default 50. |
 
 ```shell
-$ curl -s "$HUB/api/v1/failures?project=payments-api&sort=occurrences&limit=1"
+$ curl -s "$BASE/api/v1/failures?project=payments-api&sort=occurrences&limit=1"
 {
   "groups": [
     {
@@ -874,11 +874,11 @@ is still found, with its triage and zero occurrences.
 Record triage. Only the fields sent change; `null` or `""` clears `owner`,
 `issue_url` and `note`. `status` can only be set — `untriaged` is how to take a
 verdict back. Guarded as a write unless the server runs with
-`TEST_HUB_OPEN_TRIAGE=true` ([Scopes](#scopes)).
+`TEST_BASE_OPEN_TRIAGE=true` ([Scopes](#scopes)).
 
 ```shell
-$ curl -s -X PATCH "$HUB/api/v1/failures/4e532a97a798b53c" \
-    -H "Authorization: Bearer $TEST_HUB_TOKEN" -H 'Content-Type: application/json' \
+$ curl -s -X PATCH "$BASE/api/v1/failures/4e532a97a798b53c" \
+    -H "Authorization: Bearer $TEST_BASE_TOKEN" -H 'Content-Type: application/json' \
     -d '{"status": "known", "owner": "payments", "issue_url": "https://tracker.example/browse/PAY-412"}'
 ```
 
@@ -916,7 +916,7 @@ each says something the other contradicts — and so is a `since` in the future,
 a `since` at or after `until`, and a range longer than 366 days:
 
 ```shell
-$ curl -s "$HUB/api/v1/overview?window_days=7&window_hours=6"
+$ curl -s "$BASE/api/v1/overview?window_days=7&window_hours=6"
 {"error":"validation_error","message":"pass window_days or window_hours, not both"}
 ```
 
@@ -928,11 +928,11 @@ quarter of an hour for six, an hour for a day — starting on multiples of that
 step; anything longer is bucketed by the UTC date, widening past 60 points:
 
 ```shell
-$ curl -s "$HUB/api/v1/overview?window_hours=6" | jq -c '{window_days, window_start,
+$ curl -s "$BASE/api/v1/overview?window_hours=6" | jq -c '{window_days, window_start,
     window_end, trend_bucket_seconds, buckets: (.trend|length), first: .trend[0].bucket}'
 {"window_days":1,"window_start":"2026-11-12T04:04:15.061872Z","window_end":"2026-11-12T10:04:15.061872Z","trend_bucket_seconds":900,"buckets":25,"first":"2026-11-12T04:00:00Z"}
 
-$ curl -s "$HUB/api/v1/overview?since=2026-11-11T18:00:00Z&until=2026-11-12T06:30:00Z" \
+$ curl -s "$BASE/api/v1/overview?since=2026-11-11T18:00:00Z&until=2026-11-12T06:30:00Z" \
     | jq -c '{window_start, window_end, trend_bucket_seconds, buckets: (.trend|length)}'
 {"window_start":"2026-11-11T18:00:00Z","window_end":"2026-11-12T06:30:00Z","trend_bucket_seconds":3600,"buckets":13}
 ```
@@ -961,7 +961,7 @@ dashboard's *Test status by project* row draws, and it is the cheap way to ask
 "what does every project look like right now" from a script:
 
 ```shell
-$ curl -s "$HUB/api/v1/overview" | jq -r '.projects[] | select(.last_run)
+$ curl -s "$BASE/api/v1/overview" | jq -r '.projects[] | select(.last_run)
     | "\(.project_key) \(.last_run.trigger) \(.last_run.status) \(.last_run.counts.pass_rate)"'
 identity-service pull_request failed 83.33
 ledger-worker push passed 100.0
@@ -970,7 +970,7 @@ payments-api schedule running 100.0
 storefront-web push failed 80.0
 ```
 
-That is `test-hub demo`, whose payments-api run is the one it leaves going —
+That is `test-base demo`, whose payments-api run is the one it leaves going —
 which is why its status is `running`: a run in flight is its project's latest.
 
 ```json
@@ -1011,13 +1011,13 @@ enough for a per-second poll from fifty tabs.
 ## `GET /api/v1/projects` and `GET /api/v1/facets`
 
 ```shell
-$ curl -s "$HUB/api/v1/projects"
+$ curl -s "$BASE/api/v1/projects"
 {"projects": [{"id": "b059d666-…", "workspace_id": "b037a4b3-…", "key": "identity-service",
                "name": "identity-service", "description": null, "default_team": null,
                "repository_url": null, "tags": [],
                "created_at": "2026-09-08T21:09:29.281422Z", "updated_at": "…"}, …]}
 
-$ curl -s "$HUB/api/v1/facets"
+$ curl -s "$BASE/api/v1/facets"
 {
   "projects": ["identity-service", "ledger-worker", "notification-gateway", "payments-api", "storefront-web"],
   "teams": ["growth", "payments", "platform"],
@@ -1040,7 +1040,7 @@ which are *not* filter parameters — they are there for display.
 The first lists an artifact's metadata; the second streams the bytes.
 
 ```shell
-$ curl -sD - -o shot.png "$HUB/api/v1/artifacts/24dedd68-0095-4778-8a8c-4ca4b18d574e"
+$ curl -sD - -o shot.png "$BASE/api/v1/artifacts/24dedd68-0095-4778-8a8c-4ca4b18d574e"
 HTTP/1.1 200 OK
 content-disposition: attachment; filename="shot.png"
 content-length: 26
@@ -1050,7 +1050,7 @@ content-security-policy: default-src 'none'; script-src 'self'; …
 ```
 
 Always `attachment`, always the stored content type, never a type sniffed from
-the bytes. An artifact is attacker-supplied content served from Test Hub's own
+the bytes. An artifact is attacker-supplied content served from Test Base's own
 origin; rendering it inline would hand any publisher a stored XSS on the
 dashboard's domain.
 
@@ -1090,9 +1090,9 @@ event: hello
 id: 50
 data: {"workspace_id":"b037a4b3-53f8-5326-a5d5-f5fad3c31052","replaying":false}
 
-event: test-hub
+event: test-base
 id: 51
-data: {"event":{"specversion":"1.0","id":"741e773b-…","source":"urn:test-hub:api","type":"run.queued","time":"2026-09-08T21:13:57.816990Z","datacontenttype":"application/json","subject":null,"schemaversion":1,"workspaceid":"b037a4b3-…","runid":"4ae82e39-…","sequence":1,"data":{"project_key":"storefront-web","name":"live demo","team":"growth",…}},"received_at":"2026-09-08T21:13:57.819891+00:00"}
+data: {"event":{"specversion":"1.0","id":"741e773b-…","source":"urn:test-base:api","type":"run.queued","time":"2026-09-08T21:13:57.816990Z","datacontenttype":"application/json","subject":null,"schemaversion":1,"workspaceid":"b037a4b3-…","runid":"4ae82e39-…","sequence":1,"data":{"project_key":"storefront-web","name":"live demo","team":"growth",…}},"received_at":"2026-09-08T21:13:57.819891+00:00"}
 
 : heartbeat
 ```
@@ -1100,9 +1100,9 @@ data: {"event":{"specversion":"1.0","id":"741e773b-…","source":"urn:test-hub:a
 | `event:` | `data` | Meaning |
 |---|---|---|
 | `hello` | `{workspace_id, replaying}` | Sent once per connection. `replaying: true` means the frames that follow are a `Last-Event-ID` replay. |
-| `test-hub` | `{event, received_at}` | One applied domain event, in its CloudEvents envelope, exactly as stored. |
+| `test-base` | `{event, received_at}` | One applied domain event, in its CloudEvents envelope, exactly as stored. |
 | `resync` | `{reason, …}` | Stop trusting the stream; refetch over REST. |
-| *(comment)* | — | A bare `: heartbeat` line every `TEST_HUB_SSE_HEARTBEAT_SECONDS` (default 15). It is a comment, not an event, so it never moves the client's `Last-Event-ID`. |
+| *(comment)* | — | A bare `: heartbeat` line every `TEST_BASE_SSE_HEARTBEAT_SECONDS` (default 15). It is a comment, not an event, so it never moves the client's `Last-Event-ID`. |
 
 **`id:` is a bus cursor, not the event's own id.** A replayed CloudEvent keeps
 its identity, so using that as the resume token would make resumption ambiguous.
@@ -1121,17 +1121,17 @@ event: hello
 id: 56
 data: {"workspace_id":"b037a4b3-…","replaying":true}
 
-event: test-hub
+event: test-base
 id: 54
 data: {"event":{…"type":"test.finished"…}}
 
-event: test-hub
+event: test-base
 id: 55
 …
 ```
 
 The server keeps a bounded ring buffer per workspace
-(`TEST_HUB_SSE_REPLAY_BUFFER`, default 1000 events). If your cursor has fallen
+(`TEST_BASE_SSE_REPLAY_BUFFER`, default 1000 events). If your cursor has fallen
 out of it, you do not get a silent jump — you get a directive:
 
 ```shell
@@ -1147,7 +1147,7 @@ id: 8
 data: {"reason":"cursor_expired","oldest_available":6}
 ```
 
-(captured from a server started with `TEST_HUB_SSE_REPLAY_BUFFER=2`.)
+(captured from a server started with `TEST_BASE_SSE_REPLAY_BUFFER=2`.)
 
 **On `resync`, throw away your local state and refetch from REST.** A dashboard
 that quietly skips 400 events is a dashboard confidently displaying stale
@@ -1156,13 +1156,13 @@ each subscriber has its own bounded queue, and a client that stops draining has
 its backlog dropped and gets the same directive. Continuity for one tab is not
 worth correctness for everyone else.
 
-`TEST_HUB_SSE_MAX_CLIENTS` (default 200) caps concurrent subscribers.
+`TEST_BASE_SSE_MAX_CLIENTS` (default 200) caps concurrent subscribers.
 
 ### The multi-worker trap
 
 The bus is in-process. Run more than one Uvicorn worker and each holds its own
 bus and its own cursor sequence, so half the dashboards miss half the events and
-a `Last-Event-ID` from one worker means nothing to another. `test-hub serve`
+a `Last-Event-ID` from one worker means nothing to another. `test-base serve`
 therefore runs exactly one worker, and the fix when that ceiling bites is a
 shared bus behind the `EventBus` protocol, not `--workers 4`. See
 [Scaling](scaling.md#the-bus).
@@ -1174,7 +1174,7 @@ The retention policy, and whether *this caller* may act on it. The dashboard ask
 this first so it can render an explanation instead of a form that would 403.
 
 ```shell
-$ curl -s "$HUB/api/v1/retention" | jq
+$ curl -s "$BASE/api/v1/retention" | jq
 {
   "admin": true,
   "retention_days": null,
@@ -1193,9 +1193,9 @@ Counts what a prune would remove. Writes nothing, and runs in a read-only
 transaction so it does not queue in front of a publisher. **Admin scope.**
 
 ```shell
-$ curl -sX POST "$HUB/api/v1/retention/preview" \
+$ curl -sX POST "$BASE/api/v1/retention/preview" \
     -H 'content-type: application/json' \
-    -H "Authorization: Bearer $TEST_HUB_ADMIN_TOKEN" \
+    -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" \
     -d '{"older_than":"90d","keep_min":5}' | jq '{runs, rows, by_project, bytes_freed}'
 {
   "runs": 47,
@@ -1216,9 +1216,9 @@ or neither cutoff was given.
 The same request, executed. **Irreversible**, and **admin scope**.
 
 ```shell
-$ curl -sX POST "$HUB/api/v1/retention/prune" \
+$ curl -sX POST "$BASE/api/v1/retention/prune" \
     -H 'content-type: application/json' \
-    -H "Authorization: Bearer $TEST_HUB_ADMIN_TOKEN" \
+    -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" \
     -d '{"older_than":"90d","keep_min":5,"confirm":true}' | jq '{runs, rows, blobs_unlinked}'
 {"runs": 47, "rows": 18402, "blobs_unlinked": 24}
 ```
@@ -1235,7 +1235,7 @@ repeat: the counts returned are what committed.
 
 `vacuumed` is always `false` here. Reclaiming the file space rewrites the whole
 database behind an exclusive lock, which is not something an HTTP request should
-start — run `test-hub prune --vacuum` on the host.
+start — run `test-base prune --vacuum` on the host.
 
 ## `GET /api/v1/server`
 
@@ -1244,7 +1244,7 @@ page's "on this server" lines, are drawn from it.
 **Read scope.**
 
 ```shell
-$ curl -s "$HUB/api/v1/server" | jq
+$ curl -s "$BASE/api/v1/server" | jq
 {
   "admin": true,
   "auth_enabled": false,
@@ -1253,9 +1253,9 @@ $ curl -s "$HUB/api/v1/server" | jq
     "backend": "sqlite",
     "label": "SQLite",
     "server": "SQLite 3.46.1",
-    "location": "/tmp/th-docs/test-hub.db"
+    "location": "/tmp/tb-docs/test-base.db"
   },
-  "artifacts_dir": "/tmp/th-docs/artifacts",
+  "artifacts_dir": "/tmp/tb-docs/artifacts",
   "settings_file": null
 }
 ```
@@ -1269,17 +1269,17 @@ name, a database user and a home directory are a small map of the
 infrastructure. On a server with tokens, the dashboard sees:
 
 ```shell
-$ curl -s https://test-hub.internal/api/v1/server | jq -c
+$ curl -s https://test-base.internal/api/v1/server | jq -c
 {"admin":false,"auth_enabled":true,"version":"0.1.1","database":{"backend":"postgresql","label":"PostgreSQL","server":null,"location":null},"artifacts_dir":null,"settings_file":null}
 ```
 
 `location` is the SQLite file, or the PostgreSQL URL with neither driver nor
-password — `postgresql://test_hub@db.internal:5432/test_hub`, never the asterisks
-of a masked one. `settings_file` is the file [`test-hub init`](deployment.md#the-settings-file)
+password — `postgresql://test_base@db.internal:5432/test_base`, never the asterisks
+of a masked one. `settings_file` is the file [`test-base init`](deployment.md#the-settings-file)
 saved, when there is one.
 
 **Nothing over HTTP changes the database**: every other method on this path
-answers 405. Which database a Test Hub writes to is decided where it runs —
-`test-hub init`, or `TEST_HUB_DATABASE_URL` — and takes effect on a restart. An
+answers 405. Which database a Test Base writes to is decided where it runs —
+`test-base init`, or `TEST_BASE_DATABASE_URL` — and takes effect on a restart. An
 endpoint that could repoint it could send every result somewhere else, and on a
 server with `PGPASSWORD` in its environment, the password with them.

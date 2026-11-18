@@ -20,11 +20,11 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
-from test_hub.domain.models import RunContext, utcnow
-from test_hub.domain.status import RunStatus
-from test_hub.errors import ConfigurationError
-from test_hub.service.imports import ImportRequest, ImportService
-from test_hub.service.retention import (
+from test_base.domain.models import RunContext, utcnow
+from test_base.domain.status import RunStatus
+from test_base.errors import ConfigurationError
+from test_base.service.imports import ImportRequest, ImportService
+from test_base.service.retention import (
     UNIT_HOURS,
     UNLINKED_TABLES,
     RetentionPolicy,
@@ -32,7 +32,7 @@ from test_hub.service.retention import (
     parse_duration,
     resolve_cutoff,
 )
-from test_hub.storage.models import (
+from test_base.storage.models import (
     ArtifactRow,
     AttemptRow,
     Base,
@@ -589,7 +589,7 @@ def test_resolve_cutoff_refuses_two_ways_of_saying_the_same_thing() -> None:
 
 
 def test_resolve_cutoff_refuses_to_guess() -> None:
-    with pytest.raises(ConfigurationError, match="TEST_HUB_RETENTION_DAYS"):
+    with pytest.raises(ConfigurationError, match="TEST_BASE_RETENTION_DAYS"):
         resolve_cutoff(older_than=None, before=None, default_days=None)
 
 

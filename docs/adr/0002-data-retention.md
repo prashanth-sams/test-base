@@ -2,13 +2,13 @@
 
 - **Status**: Accepted (D8 amended 2026-09-09)
 - **Date**: 2026-09-09
-- **Deciders**: Test Hub maintainers
+- **Deciders**: Test Base maintainers
 - **Supersedes**: —
 - **Amends**: [ADR-0001](0001-architecture.md) D4, D8
 
 ## Context
 
-Test Hub has no retention, no expiry and no deletion. Nothing ages data out,
+Test Base has no retention, no expiry and no deletion. Nothing ages data out,
 no endpoint removes a run, and there is no artifact garbage collector, so a blob
 whose rows rolled back stays on disk forever. Storage grows monotonically; the
 only documented remedy is `rm -rf` on the data directory
@@ -20,7 +20,7 @@ test forever, and the operator's only lever is losing *all* history at once.
 
 The two settings that look like they might help do not. `history_window_days`
 bounds the overview's trend query and `flaky_window_runs` bounds flaky detection
-([config.py:202-203](../../src/test_hub/config.py#L202-L203)); rows outside those
+([config.py:202-203](../../src/test_base/config.py#L202-L203)); rows outside those
 windows are still stored, still indexed, still backed up. They stop being *shown*.
 Nothing about them is retention, and conflating the two would be a bad surprise
 for the first operator who set `HISTORY_WINDOW_DAYS=7` expecting a disk saving.
@@ -33,7 +33,7 @@ the blobs that are left unreferenced as a result.
 
 ### D1 — Retention is a command the operator schedules, not a daemon that surprises them
 
-Ship `test-hub prune` in the first cut. `TEST_HUB_RETENTION_DAYS` exists, but as
+Ship `test-base prune` in the first cut. `TEST_BASE_RETENTION_DAYS` exists, but as
 the *default for that command's cutoff* — not as a background sweep. Automatic
 sweeping is phase two, behind its own explicitly-named setting.
 
@@ -44,7 +44,7 @@ takes that lock at a moment nobody chose, and the symptom an operator sees is
 import latency spiking at an hour they cannot explain. A cron entry at 04:00, or
 a Compose sidecar, puts the stall where the operator put it.
 
-*Consequence*: setting `TEST_HUB_RETENTION_DAYS` alone deletes nothing. That is a
+*Consequence*: setting `TEST_BASE_RETENTION_DAYS` alone deletes nothing. That is a
 trap unless it is stated everywhere the setting is documented, so the setting's
 one-line description says so, and the configuration reference says so again.
 
@@ -56,7 +56,7 @@ the interesting logic can only be tested through a timer.
 
 Prune on the same expression the dashboard's `until` filter already uses:
 `started_at` when present, `created_at` when not
-([repositories.py:624-629](../../src/test_hub/storage/repositories.py#L624-L629)).
+([repositories.py:624-629](../../src/test_base/storage/repositories.py#L624-L629)).
 
 *Why*: an operator who filters the dashboard to "before 1 June", sees forty runs,
 and then prunes "before 1 June" must get those forty runs. Two different notions
@@ -67,12 +67,12 @@ understand.
 is eligible for deletion the moment it lands. That is the correct reading of "keep
 90 days of test history" and the wrong reading of "keep everything for 90 days
 after I receive it". `--by-import-date` switches to `created_at`, which is the
-non-null indexed column ([`ix_runs_created_at`](../../src/test_hub/storage/models.py#L186)),
+non-null indexed column ([`ix_runs_created_at`](../../src/test_base/storage/models.py#L186)),
 for operators who want the storage-budget reading.
 
 Timestamps are stored through `UtcDateTime` as fixed-width
 `%Y-%m-%dT%H:%M:%S.%f+00:00` strings, always UTC
-([models.py:95](../../src/test_hub/storage/models.py#L95)). Lexicographic
+([models.py:95](../../src/test_base/storage/models.py#L95)). Lexicographic
 comparison is therefore chronological comparison, and a `<` against a cutoff is
 correct without any casting. This is load-bearing and worth a comment at the
 query, because it stops being true the moment anyone stores a local offset.
@@ -82,11 +82,11 @@ query, because it stops being true the moment anyone stores a local offset.
 `suites`, `test_cases` and `attempts` carry
 `ForeignKey("runs.id", ondelete="CASCADE")` and are removed by SQLite when the run
 goes — `PRAGMA foreign_keys=ON` is set on every connection
-([db.py:168](../../src/test_hub/storage/db.py#L168)), so the cascade is real.
+([db.py:168](../../src/test_base/storage/db.py#L168)), so the cascade is real.
 
 `events`, `artifacts` and `idempotency_keys` do **not**. Their `run_id` is a plain
 `sa.Uuid()` column with no foreign key
-([models.py:354](../../src/test_hub/storage/models.py#L354), [374](../../src/test_hub/storage/models.py#L374) and [401](../../src/test_hub/storage/models.py#L401)). Deleting a
+([models.py:354](../../src/test_base/storage/models.py#L354), [374](../../src/test_base/storage/models.py#L374) and [401](../../src/test_base/storage/models.py#L401)). Deleting a
 run leaves every one of its events and artifact rows behind, orphaned and
 invisible. The prune deletes them explicitly, in this order, inside the run's
 transaction:
@@ -116,7 +116,7 @@ just its implementation.
 
 Artifacts are content-addressed and deduplicated: `put()` returns
 `created=False` when the digest is already on disk
-([artifacts.py:161-165](../../src/test_hub/storage/artifacts.py#L161-L165)), so one
+([artifacts.py:161-165](../../src/test_base/storage/artifacts.py#L161-L165)), so one
 blob backs every row that ever uploaded those bytes — across runs, across projects.
 A hundred shards uploading the same 400 KiB screenshot cost 400 KiB, which is the
 whole point of the design and also the reason a per-run blob delete is wrong.
@@ -142,7 +142,7 @@ unlink, and release it to an importer whose row then points at nothing.
 The fix is one line in `put()`: `os.utime()` the existing file on the
 short-circuit path, so a blob's mtime means *last time anyone uploaded these
 bytes* rather than *first time*. Phase 2 then skips any digest whose file was
-touched within `TEST_HUB_ARTIFACT_GC_GRACE_HOURS` (default 24). Losing the race
+touched within `TEST_BASE_ARTIFACT_GC_GRACE_HOURS` (default 24). Losing the race
 now requires an import that has held an uncommitted transaction for a day, which
 the busy timeout makes impossible.
 
@@ -168,7 +168,7 @@ committed.
 
 ### D6 — A floor per project, or retention deletes projects out of existence
 
-`--keep-min` (default 5, `TEST_HUB_RETENTION_MIN_RUNS`) always keeps the N most
+`--keep-min` (default 5, `TEST_BASE_RETENTION_MIN_RUNS`) always keeps the N most
 recent runs *per project*, however old they are.
 
 *Why*: age alone is wrong for the quiet project. A service that ran nightly for a
@@ -185,7 +185,7 @@ thousand dormant projects keeps five thousand runs regardless of the cutoff.
 ### D7 — A live run is not eligible, and a stuck one is reported rather than deleted
 
 Runs where `is_live` holds — `QUEUED` or `RUNNING`
-([models.py:537](../../src/test_hub/domain/models.py#L537)) — are skipped, and the
+([models.py:537](../../src/test_base/domain/models.py#L537)) — are skipped, and the
 count of skipped live runs is printed and logged.
 
 *Why*: a run older than the cutoff that is still `RUNNING` is one of two things —
@@ -206,13 +206,13 @@ publisher's credential". That part stands, and the endpoints are built on it.
 `POST /retention/preview` and `POST /retention/prune` exist, behind
 `require_admin`, which accepts exactly two things:
 
-- **An admin token**, configured in `TEST_HUB_ADMIN_TOKEN_HASHES` — a separate
-  list from `TEST_HUB_API_TOKEN_HASHES`. `require_write` is what every CI
+- **An admin token**, configured in `TEST_BASE_ADMIN_TOKEN_HASHES` — a separate
+  list from `TEST_BASE_API_TOKEN_HASHES`. `require_write` is what every CI
   publisher token holds, and those tokens live in CI settings, get copied between
   repositories, and are the ones most likely to leak. A credential that can post
   a test result must not also be able to delete a year of them.
 - **An unauthenticated loopback instance.** Anyone who can reach that port can
-  already run `test-hub prune` in a terminal, so refusing would protect nothing
+  already run `test-base prune` in a terminal, so refusing would protect nothing
   and would make the dashboard lie about what it can do.
 
 Explicitly *not* on that list: a public bind with `--insecure-no-auth`. Open
@@ -245,7 +245,7 @@ access. A narrow, separately-credentialed endpoint is the safer end state.
 The prune emits nothing on the event bus and appends nothing to the log.
 
 *Why*: `EventType` is a closed set and its docstring is explicit — "adding one is a
-schema-version change" ([events.py:85](../../src/test_hub/domain/events.py#L85)).
+schema-version change" ([events.py:85](../../src/test_base/domain/events.py#L85)).
 Retention is an operator acting on storage, not a fact about a test run, and
 paying a `SCHEMA_VERSION` bump to say so would put an operational concern into a
 wire contract that every adapter and SDK version has to understand.
@@ -256,7 +256,7 @@ improve one refresh.
 
 ### D10 — Reclaiming disk is a separate, explicit step
 
-Deleting rows does not shrink `test-hub.db`. SQLite marks pages free for reuse and
+Deleting rows does not shrink `test-base.db`. SQLite marks pages free for reuse and
 returns nothing to the filesystem without `VACUUM`, so a prune of 80% of the rows
 leaves a file the same size, and the operator who ran it to free a disk concludes
 it did not work. `--vacuum` runs it; the default does not.
@@ -299,7 +299,7 @@ op.create_index("ix_idempotency_keys_run_id", "idempotency_keys", ["run_id"])
 ```
 
 `IdempotencyKeyRow` declares no `__table_args__` at all
-([models.py:389-408](../../src/test_hub/storage/models.py#L389-L408)), so its only
+([models.py:389-408](../../src/test_base/storage/models.py#L389-L408)), so its only
 index is the `key` primary key and a delete by `run_id` is a full table scan —
 once per batch, against a table that grows with every import. Every other table
 the prune touches already leads an index with `run_id`: `ix_events_run_id_sequence`,
@@ -311,7 +311,7 @@ Nothing else in the schema changes. That is the point of D3.
 ## Surface
 
 ```
-test-hub prune [--older-than 90d | --before 2026-01-01]
+test-base prune [--older-than 90d | --before 2026-01-01]
                [--project KEY]...        restrict to projects, repeatable
                [--keep-min 5]            per-project floor, 0 to disable
                [--by-import-date]        cut on created_at instead of run time
@@ -335,13 +335,13 @@ New settings, all documented in
 
 | Variable | Default | Notes |
 |---|---|---|
-| `TEST_HUB_RETENTION_DAYS` | — | Default cutoff for `prune`. Nothing sweeps automatically; schedule the command. |
-| `TEST_HUB_RETENTION_MIN_RUNS` | `5` | Per-project floor. `0` disables. |
-| `TEST_HUB_ARTIFACT_GC_GRACE_HOURS` | `24` | A blob touched more recently than this is never unlinked. |
+| `TEST_BASE_RETENTION_DAYS` | — | Default cutoff for `prune`. Nothing sweeps automatically; schedule the command. |
+| `TEST_BASE_RETENTION_MIN_RUNS` | `5` | Per-project floor. `0` disables. |
+| `TEST_BASE_ARTIFACT_GC_GRACE_HOURS` | `24` | A blob touched more recently than this is never unlinked. |
 
 ## Layering
 
-`test_hub.service.retention`, alongside `imports` and `runs`. It takes a
+`test_base.service.retention`, alongside `imports` and `runs`. It takes a
 `UnitOfWorkFactory` and `Settings`, and it does not import from `cli` or `api` —
 the CLI is a thin caller, exactly as `ingest` is over `ImportService`. `RetentionPolicy`
 (the resolved cutoff, floor and flags) and `PruneResult` (counts, bytes, skipped
@@ -389,20 +389,20 @@ Each of these fails on today's code, which is the point of listing them:
   narrows it, so different policies are different cron entries. Per-project
   retention stored as data is a schema change and a UI, and neither is warranted
   before someone asks.
-- **No editable policy.** `TEST_HUB_RETENTION_DAYS` and the rest are environment
+- **No editable policy.** `TEST_BASE_RETENTION_DAYS` and the rest are environment
   settings, and the Settings page shows them read-only. Editing them from the
   dashboard means persisting settings somewhere, which is a store this product
   does not have — and a *saved* policy that nothing enforces on a timer would be a
   promise the server does not keep (D1).
 - **No archival.** Pruned data is gone. An operator who wants a cold copy takes a
   database backup first, and the docs say so next to the destructive command.
-  (This bullet originally pointed at `test-hub export`, which
+  (This bullet originally pointed at `test-base export`, which
   [ADR-0003](0003-drop-the-offline-export.md) removed.)
 - **No idempotency-key expiry of its own.** Keys die with their run, so a key
   belonging to a run inside the window lives as long as the run does, which is far
   longer than the minutes it is useful for. A short independent TTL on that table
   is an obvious follow-up and needs `created_at` indexed rather than `run_id`.
-- **Nothing for the WAL.** A large prune grows `test-hub.db-wal` until a
+- **Nothing for the WAL.** A large prune grows `test-base.db-wal` until a
   checkpoint; the batching keeps that bounded, and
   [deployment.md](../deployment.md#backups) already tells the operator the
   database is three files.
@@ -427,7 +427,7 @@ sentences that operators were relying on. All four were rewritten with it:
   in the first release**. It is now a feature.
 
 One more that was not on the list and should have been:
-`test_hub.cli.__init__` opened by promising that "anything you can do from the
+`test_base.cli.__init__` opened by promising that "anything you can do from the
 terminal you can also do over HTTP and from Python". `prune` is the first command
 for which that is false, and deliberately so (D8), so the docstring now says which
 command and why.

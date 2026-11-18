@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CI integrations · Test Hub</title>
+<title>CI integrations · Test Base</title>
 <meta name="description" content="Publishing results from GitHub Actions, Jenkins or anything else that can make an HTTP request.">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
-<meta property="og:title" content="CI integrations · Test Hub">
+<meta name="generator" content="test-base site/tools/build.py">
+<meta property="og:title" content="CI integrations · Test Base">
 <meta property="og:description" content="Publishing results from GitHub Actions, Jenkins or anything else that can make an HTTP request.">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Test Hub">
+<meta property="og:site_name" content="Test Base">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script>
@@ -19,7 +19,7 @@
    localStorage throws outright in a browser configured to block site data. */
 (function () {
   var theme = null;
-  try { theme = localStorage.getItem('testHubDocsTheme'); } catch (e) { theme = null; }
+  try { theme = localStorage.getItem('testBaseDocsTheme'); } catch (e) { theme = null; }
   if (theme !== 'light' && theme !== 'dark') {
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,13 +40,13 @@
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="../index.html">
-      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span>
+      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections"><a href="../docs/getting-started.html">Docs</a><a href="../docs/dashboard-tour.html">Dashboard</a><a href="../docs/rest-api.html">API</a><a href="../docs/cli-reference.html">CLI</a><a href="../docs/deployment.html">Deploy</a></nav>
     <div class="topbar__spacer"></div>
     <button class="searchbtn" type="button" data-search-root="../" aria-label="Search the documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="searchbtn__label">Search</span><kbd class="searchbtn__kbd"><span class="searchbtn__mod">Ctrl</span>K</kbd></button>
-    <a class="iconbtn" href="https://github.com/prashanth-sams/test-hub" rel="noopener" title="Source on GitHub"
+    <a class="iconbtn" href="https://github.com/prashanth-sams/test-base" rel="noopener" title="Source on GitHub"
        aria-label="Source on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></a>
     <button class="iconbtn themetoggle" type="button" aria-label="Switch theme"
             aria-pressed="false" title="Switch theme">
@@ -106,7 +106,7 @@
 <header class="dochero">
   <span class="eyebrow">Operating it</span>
   <h1>CI integrations</h1>
-  <p class="lede">There is no Test Hub plugin to install. Every CI system here uses curl or the test-hub CLI against the same REST API, so the pattern transfers to whichever one you actually use.</p>
+  <p class="lede">There is no Test Base plugin to install. Every CI system here uses curl or the test-base CLI against the same REST API, so the pattern transfers to whichever one you actually use.</p>
 </header>
 <h2 id="the-shape">The shape of it</h2>
 
@@ -125,15 +125,15 @@
 
 <h2 id="token">First, a token</h2>
 
-<p>On any machine with Test Hub installed:</p>
+<p>On any machine with Test Base installed:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ test-hub token create --label ci</code></pre>
+<pre><code>$ test-base token create --label ci</code></pre>
 </div>
 
 <p>It prints two things. The <strong>token</strong> goes into your CI system's secret
 store. The <strong>hash</strong> goes into the server's
-<code>TEST_HUB_API_TOKEN_HASHES</code>. The server never sees the token, and nothing can
+<code>TEST_BASE_API_TOKEN_HASHES</code>. The server never sees the token, and nothing can
 recover it from the server if you lose it — create another and remove the old hash.</p>
 
 <h2 id="on-finish">Publish when the suite finishes</h2>
@@ -147,11 +147,11 @@ recover it from the server if you lose it — create another and remove the old 
       - name: Publish results
         if: always()
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
-          TEST_HUB_URL: https://test-hub.internal
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
+          TEST_BASE_URL: https://test-base.internal
         run: |
-          curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/imports" \
-            -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+          curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/imports" \
+            -H "Authorization: Bearer $TEST_BASE_TOKEN" \
             -F "file=@results.xml" \
             -F "project=payments-api" -F "team=payments" -F "type=component" \
             -F "environment=ci" \
@@ -173,8 +173,8 @@ failed, which is the run you most wanted to see. And
 <pre><code>pipeline {
   agent any
   environment {
-    TEST_HUB_URL   = 'https://test-hub.internal'
-    TEST_HUB_TOKEN = credentials('test-hub-token')
+    TEST_BASE_URL   = 'https://test-base.internal'
+    TEST_BASE_TOKEN = credentials('test-base-token')
   }
   stages {
     stage('Test') {
@@ -186,8 +186,8 @@ failed, which is the run you most wanted to see. And
     always {
       sh '''
         set -eu
-        curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/imports" \
-          -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+        curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/imports" \
+          -H "Authorization: Bearer $TEST_BASE_TOKEN" \
           -F "file=@results.xml" \
           -F "project=payments-api" -F "team=payments" -F "type=component" \
           -F "branch=${BRANCH_NAME:-$GIT_BRANCH}" -F "commit=${GIT_COMMIT}" \
@@ -206,12 +206,12 @@ failed, which is the run you most wanted to see. And
 <h3 id="cli-form">Or the CLI, if Python is already there</h3>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ pip install test-hub
-$ test-hub publish results.xml \
-    --url https://test-hub.internal \
+<pre><code>$ pip install test-base
+$ test-base publish results.xml \
+    --url https://test-base.internal \
     --project payments-api --team payments --type component \
     --branch "$GIT_BRANCH" --commit "$GIT_COMMIT" \
-    --token-env TEST_HUB_TOKEN</code></pre>
+    --token-env TEST_BASE_TOKEN</code></pre>
 </div>
 
 <p><code>--token-env</code> names the variable. The value never appears on the command
@@ -239,20 +239,20 @@ server turns the key into one run id, so no job has to run first to generate one
       - run: pytest --junitxml=results.xml --shard=${{ matrix.shard }}/4
       - if: always()
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
         run: |
-          test-hub publish results.xml \
-            --url https://test-hub.internal \
+          test-base publish results.xml \
+            --url https://test-base.internal \
             --project payments-api --type component \
             --run-key "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --shard ${{ matrix.shard }}/4 \
-            --token-env TEST_HUB_TOKEN</code></pre>
+            --token-env TEST_BASE_TOKEN</code></pre>
 </div>
 
 <div class="codeblock" data-lang="groovy" data-caption="Jenkins — every parallel branch, its own shard"><div class="codeblock__head"><span class="codeblock__lang">groovy</span><span class="codeblock__cap">Jenkins — every parallel branch, its own shard</span></div>
 <pre><code>sh """
-  test-hub publish ${name}.xml --url "\$TEST_HUB_URL" --project payments-api \
-    --run-key "\$BUILD_TAG" --shard ${shard} --token-env TEST_HUB_TOKEN
+  test-base publish ${name}.xml --url "\$TEST_BASE_URL" --project payments-api \
+    --run-key "\$BUILD_TAG" --shard ${shard} --token-env TEST_BASE_TOKEN
 """</code></pre>
 </div>
 
@@ -264,7 +264,7 @@ have finished. A shard with several report files passes them all to one
 <p>Re-running a shard is safe. An identical report changes nothing, and a re-run that
 turns a failure green becomes the test's second attempt, so the test shows as flaky
 instead of the failure vanishing. Keep <code>$GITHUB_RUN_ATTEMPT</code> in the key to make
-"Re-run jobs" a new Test Hub run instead.</p>
+"Re-run jobs" a new Test Base run instead.</p>
 
 <h2 id="streaming">Stream while the suite runs</h2>
 
@@ -272,21 +272,21 @@ instead of the failure vanishing. Keep <code>$GITHUB_RUN_ATTEMPT</code> in the k
 retry.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>RUN=$(curl --fail-with-body -sS -X POST "$HUB/api/v1/runs" \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+<pre><code>RUN=$(curl --fail-with-body -sS -X POST "$BASE/api/v1/runs" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"project_key":"storefront-web","test_type":"e2e"}' | jq -r .id)
 
-# … the suite POSTs to $HUB/api/v1/runs/$RUN/events as tests finish …
+# … the suite POSTs to $BASE/api/v1/runs/$RUN/events as tests finish …
 
-curl --fail-with-body -sS -X POST "$HUB/api/v1/runs/$RUN/finish" \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+curl --fail-with-body -sS -X POST "$BASE/api/v1/runs/$RUN/finish" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -H 'content-type: application/json' -d '{}'</code></pre>
 </div>
 
 <p>Results appear in every connected dashboard within a couple of seconds, with a LIVE
 badge on the run. A cancelled job that never reaches the close step leaves the run open,
-which is the honest representation: nobody told Test Hub it finished.</p>
+which is the honest representation: nobody told Test Base it finished.</p>
 
 <p>The <a href="python-sdk.html">Python SDK</a> wraps this if you are writing a framework
 plugin; the <a href="rest-api.html">REST API</a> is the whole contract if you are not.</p>
@@ -294,8 +294,8 @@ plugin; the <a href="rest-api.html">REST API</a> is the whole contract if you ar
 <h2 id="artifacts">Screenshots and traces</h2>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>curl --fail-with-body -sS -X POST "$HUB/api/v1/runs/$RUN/artifacts" \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+<pre><code>curl --fail-with-body -sS -X POST "$BASE/api/v1/runs/$RUN/artifacts" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -F "file=@test-results/failure.png" \
   -F "kind=screenshot" -F "test_id=$TEST_ID"</code></pre>
 </div>
@@ -312,10 +312,10 @@ plugin; the <a href="rest-api.html">REST API</a> is the whole contract if you ar
     <tr><td>Results only appear when tests pass</td><td>Missing <code>if: always()</code> / publishing in <code>post { success }</code>, or a failing test command aborting the stage.</td></tr>
     <tr><td>Four runs instead of one</td><td>The shards did not share a <code>--run-key</code>.</td></tr>
     <tr><td>The run never leaves <em>running</em></td><td>A shard never published — its job failed before the publish step. Close the run with <code>POST /api/v1/runs/{id}/finish</code>.</td></tr>
-    <tr><td><code>415 unknown_format</code></td><td>Not JUnit XML or Test Hub JSON. <code>GET /api/v1/adapters</code> lists what this server accepts.</td></tr>
+    <tr><td><code>415 unknown_format</code></td><td>Not JUnit XML or Test Base JSON. <code>GET /api/v1/adapters</code> lists what this server accepts.</td></tr>
     <tr><td><code>401 unauthorized</code></td><td>The secret is unset — in most CI systems a missing secret expands to an empty string rather than failing.</td></tr>
     <tr><td>Branch shows as <code>HEAD</code> or <code>&lt;n&gt;/merge</code></td><td>On a GitHub pull request <code>GITHUB_REF_NAME</code> is the merge ref; use <code>github.head_ref</code>. On Jenkins prefer <code>BRANCH_NAME</code> over <code>GIT_BRANCH</code>, which includes the remote.</td></tr>
-    <tr><td>Publish times out on a large report</td><td>Raise <code>--timeout</code>, and check <code>TEST_HUB_MAX_REPORT_BYTES</code> on the server. Gzipped reports are accepted and decompressed with their own limit.</td></tr>
+    <tr><td>Publish times out on a large report</td><td>Raise <code>--timeout</code>, and check <code>TEST_BASE_MAX_REPORT_BYTES</code> on the server. Gzipped reports are accepted and decompressed with their own limit.</td></tr>
   </tbody>
 </table>
 </div>
@@ -347,12 +347,12 @@ repository.</p>
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span></a>
       <p>One live dashboard for every test run — any team, any framework, any CI.</p>
       <p class="footer__links">
-        <a href="https://github.com/prashanth-sams/test-hub" rel="noopener">GitHub</a> ·
-        <a href="https://pypi.org/project/test-hub/" rel="noopener">PyPI</a> ·
-        <a href="https://github.com/prashanth-sams/test-hub/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/prashanth-sams/test-base" rel="noopener">GitHub</a> ·
+        <a href="https://pypi.org/project/test-base/" rel="noopener">PyPI</a> ·
+        <a href="https://github.com/prashanth-sams/test-base/issues" rel="noopener">Issues</a>
       </p>
     </div>
     <div><h2>Start here</h2><ul><li><a href="../docs/getting-started.html">Getting started</a></li><li><a href="../docs/features.html">Features</a></li><li><a href="../docs/dashboard-tour.html">Dashboard tour</a></li></ul></div><div><h2>Reference</h2><ul><li><a href="../docs/cli-reference.html">CLI reference</a></li><li><a href="../docs/configuration.html">Configuration</a></li><li><a href="../docs/rest-api.html">REST API</a></li><li><a href="../docs/python-sdk.html">Python SDK</a></li></ul></div><div><h2>Contracts</h2><ul><li><a href="../docs/adapters.html">Adapters</a></li><li><a href="../docs/canonical-schema.html">Canonical schema</a></li><li><a href="../docs/events.html">Event contract</a></li><li><a href="../docs/metrics.html">Metrics</a></li></ul></div><div><h2>Operating it</h2><ul><li><a href="../docs/security.html">Security</a></li><li><a href="../docs/deployment.html">Deployment</a></li><li><a href="../docs/ci-integrations.html">CI integrations</a></li></ul></div><div><h2>Project</h2><ul><li><a href="../docs/faq.html">FAQ</a></li><li><a href="../docs/contributing.html">Contributing</a></li></ul></div>

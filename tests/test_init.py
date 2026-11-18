@@ -1,9 +1,9 @@
-"""``test-hub init``, the settings file it saves, and the password file it can keep.
+"""``test-base init``, the settings file it saves, and the password file it can keep.
 
-Every test runs in a shell with nothing configured — no ``TEST_HUB_*`` variable,
+Every test runs in a shell with nothing configured — no ``TEST_BASE_*`` variable,
 no ``PGPASSWORD``, a settings file and a password file of its own, and a working
 directory with no ``.env`` — so what is asserted is what ``init`` itself did, and
-nothing here can touch the developer's real Test Hub.
+nothing here can touch the developer's real Test Base.
 """
 
 from __future__ import annotations
@@ -17,24 +17,24 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from test_hub.api.security import verify_token_hash
-from test_hub.cli import app as cli_app
-from test_hub.cli.commands.init import (
+from test_base.api.security import verify_token_hash
+from test_base.cli import app as cli_app
+from test_base.cli.commands.init import (
     HEADER_MARK,
     pgpass_file,
     read_settings,
     save_pgpass,
     write_settings,
 )
-from test_hub.config import Settings, default_config_file, reset_settings_cache
-from test_hub.errors import ConfigurationError
+from test_base.config import Settings, default_config_file, reset_settings_cache
+from test_base.errors import ConfigurationError
 
 POSIX = os.name == "posix"
 
 
 @pytest.fixture
 def runner() -> CliRunner:
-    from test_hub.cli import _register
+    from test_base.cli import _register
 
     _register()
     return CliRunner()
@@ -44,10 +44,10 @@ def runner() -> CliRunner:
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A shell with nothing configured, whose settings and passwords live here."""
     for key in list(os.environ):
-        if key.startswith("TEST_HUB_") and key != "TEST_HUB_TEST_DATABASE_URL":
+        if key.startswith("TEST_BASE_") and key != "TEST_BASE_TEST_DATABASE_URL":
             monkeypatch.delenv(key)
     monkeypatch.delenv("PGPASSWORD", raising=False)
-    monkeypatch.setenv("TEST_HUB_CONFIG", str(tmp_path / "config" / "config.env"))
+    monkeypatch.setenv("TEST_BASE_CONFIG", str(tmp_path / "config" / "config.env"))
     monkeypatch.setenv("PGPASSFILE", str(tmp_path / "pgpass"))
     monkeypatch.setenv("NO_COLOR", "1")
     monkeypatch.chdir(tmp_path)
@@ -81,10 +81,10 @@ def test_yes_sets_up_sqlite_and_remembers_the_data_directory(runner: CliRunner, 
     data = home / "data"
     result = invoke(runner, "init", "--yes", "--data-dir", str(data))
     assert result.exit_code == 0, said(result)
-    assert (data / "test-hub.db").is_file(), "init creates the schema, not just a file"
+    assert (data / "test-base.db").is_file(), "init creates the schema, not just a file"
     assert "0005_failure_groups" in result.output
 
-    assert read_settings(config(home)) == {"TEST_HUB_DATA_DIR": str(data.resolve())}
+    assert read_settings(config(home)) == {"TEST_BASE_DATA_DIR": str(data.resolve())}
     if POSIX:
         assert mode_of(config(home)) == 0o600
 
@@ -105,11 +105,11 @@ def test_the_platform_default_is_not_written_down(
     result = invoke(runner, "init", "--yes")
     assert result.exit_code == 0, said(result)
     assert read_settings(config(home)) == {}
-    assert list((home / "user").rglob("test-hub.db")), "the database is in the platform default"
+    assert list((home / "user").rglob("test-base.db")), "the database is in the platform default"
 
 
 def test_a_rerun_keeps_every_line_it_does_not_own(runner: CliRunner, home: Path) -> None:
-    mine = ["# my notes", "TEST_HUB_RETENTION_DAYS='30'", "export TEST_HUB_LOG_LEVEL=debug"]
+    mine = ["# my notes", "TEST_BASE_RETENTION_DAYS='30'", "export TEST_BASE_LOG_LEVEL=debug"]
     config(home).parent.mkdir(parents=True)
     config(home).write_text("\n".join(mine) + "\n", encoding="utf-8")
 
@@ -119,10 +119,10 @@ def test_a_rerun_keeps_every_line_it_does_not_own(runner: CliRunner, home: Path)
 
     text = config(home).read_text(encoding="utf-8")
     assert text.count(HEADER_MARK) == 1
-    assert text.count("TEST_HUB_DATA_DIR=") == 1
+    assert text.count("TEST_BASE_DATA_DIR=") == 1
     for line in mine:
         assert line in text
-    assert read_settings(config(home))["TEST_HUB_DATA_DIR"] == str((home / "second").resolve())
+    assert read_settings(config(home))["TEST_BASE_DATA_DIR"] == str((home / "second").resolve())
     reset_settings_cache()
     assert Settings().retention_days == 30
 
@@ -136,7 +136,7 @@ def test_notes_survive_a_rerun_that_saves_nothing(
     monkeypatch.setenv("HOME", str(home / "user"))
     monkeypatch.setenv("XDG_DATA_HOME", str(home / "user" / "share"))
     config(home).parent.mkdir(parents=True)
-    config(home).write_text("# keep me\nTEST_HUB_LOG_LEVEL='debug'\n", encoding="utf-8")
+    config(home).write_text("# keep me\nTEST_BASE_LOG_LEVEL='debug'\n", encoding="utf-8")
     for _ in range(3):
         assert invoke(runner, "init", "--yes").exit_code == 0
     text = config(home).read_text(encoding="utf-8")
@@ -151,16 +151,16 @@ def test_switching_says_what_stays_behind(runner: CliRunner, home: Path) -> None
     assert result.exit_code == 0, said(result)
     assert "runs already in" in result.output
     assert "nothing is copied across" in result.output
-    assert str((home / "old" / "test-hub.db").resolve()) in result.output
+    assert str((home / "old" / "test-base.db").resolve()) in result.output
 
 
 def test_a_setting_in_the_shell_is_named_as_the_winner(
     runner: CliRunner, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("TEST_HUB_DATABASE_URL", f"sqlite:///{home / 'elsewhere.db'}")
+    monkeypatch.setenv("TEST_BASE_DATABASE_URL", f"sqlite:///{home / 'elsewhere.db'}")
     result = invoke(runner, "init", "--yes", "--data-dir", str(home / "data"))
     assert result.exit_code == 0, said(result)
-    assert "TEST_HUB_DATABASE_URL is set in this shell" in result.output
+    assert "TEST_BASE_DATABASE_URL is set in this shell" in result.output
 
 
 # ----------------------------------------------------------------- tokens
@@ -176,7 +176,7 @@ def test_a_token_is_shown_once_and_only_its_hash_is_kept(runner: CliRunner, home
 
     text = config(home).read_text(encoding="utf-8")
     assert token not in text
-    saved = read_settings(config(home))["TEST_HUB_API_TOKEN_HASHES"]
+    saved = read_settings(config(home))["TEST_BASE_API_TOKEN_HASHES"]
     assert verify_token_hash(token, saved)
 
     # The hash is full of `$`: it has to survive the dotenv parser untouched,
@@ -187,9 +187,9 @@ def test_a_token_is_shown_once_and_only_its_hash_is_kept(runner: CliRunner, home
     assert settings.api_token_hashes == [saved]
 
     assert invoke(runner, "init", "--yes", "--data-dir", data, "--token").exit_code == 0
-    assert len(read_settings(config(home))["TEST_HUB_API_TOKEN_HASHES"].split(",")) == 2
+    assert len(read_settings(config(home))["TEST_BASE_API_TOKEN_HASHES"].split(",")) == 2
     assert invoke(runner, "init", "--yes", "--data-dir", data).exit_code == 0
-    assert len(read_settings(config(home))["TEST_HUB_API_TOKEN_HASHES"].split(",")) == 2, (
+    assert len(read_settings(config(home))["TEST_BASE_API_TOKEN_HASHES"].split(",")) == 2, (
         "a rerun without --token keeps the tokens CI already uses"
     )
 
@@ -199,7 +199,7 @@ def test_a_token_is_shown_once_and_only_its_hash_is_kept(runner: CliRunner, home
 
 def test_a_password_in_the_url_is_refused(runner: CliRunner, home: Path) -> None:
     result = invoke(
-        runner, "init", "--yes", "--database-url", "postgresql://hub:s3cret@db.internal/hub"
+        runner, "init", "--yes", "--database-url", "postgresql://base:s3cret@db.internal/base"
     )
     assert isinstance(result.exception, ConfigurationError)
     assert "must not contain a password" in result.exception.message
@@ -215,7 +215,7 @@ def test_postgresql_without_questions_needs_a_url(runner: CliRunner, home: Path)
 
 
 def test_an_unsupported_database_is_refused(runner: CliRunner, home: Path) -> None:
-    result = invoke(runner, "init", "--yes", "--database-url", "mysql://hub@db/hub")
+    result = invoke(runner, "init", "--yes", "--database-url", "mysql://base@db/base")
     assert isinstance(result.exception, ConfigurationError)
     assert "SQLite or PostgreSQL" in result.exception.message
     assert not config(home).exists()
@@ -231,7 +231,7 @@ def test_an_unreachable_postgresql_saves_nothing(runner: CliRunner, home: Path) 
         "--data-dir",
         str(home / "data"),
         "--database-url",
-        "postgresql://hub@127.0.0.1:1/hub",
+        "postgresql://base@127.0.0.1:1/base",
     )
     assert isinstance(result.exception, ConfigurationError)
     assert result.exception.exit_code == 78
@@ -247,7 +247,7 @@ def test_a_password_variable_that_is_not_set_is_named(runner: CliRunner, home: P
         "--data-dir",
         str(home / "data"),
         "--database-url",
-        "postgresql://hub@127.0.0.1:1/hub",
+        "postgresql://base@127.0.0.1:1/base",
         "--password-env",
         "NOT_SET_ANYWHERE",
     )
@@ -259,12 +259,12 @@ def test_a_password_variable_that_is_not_set_is_named(runner: CliRunner, home: P
 
 
 def test_interactive_sqlite(runner: CliRunner, home: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TEST_HUB_DATA_DIR", str(home / "data"))
+    monkeypatch.setenv("TEST_BASE_DATA_DIR", str(home / "data"))
     result = invoke(runner, "init", input="1\nn\n")  # SQLite; no token
     assert result.exit_code == 0, said(result)
     assert "Where should results be kept?" in result.output
     assert "Data directory" not in result.output, "a second free-text answer is a trap"
-    assert read_settings(config(home)) == {"TEST_HUB_DATA_DIR": str((home / "data").resolve())}
+    assert read_settings(config(home)) == {"TEST_BASE_DATA_DIR": str((home / "data").resolve())}
     assert "is set in this shell" not in result.output, "the shell and the file agree"
 
 
@@ -272,13 +272,13 @@ def test_the_summary_says_which_database_is_now_in_use(runner: CliRunner, home: 
     data = home / "data"
     result = invoke(runner, "init", "--yes", "--data-dir", str(data))
     assert result.exit_code == 0, said(result)
-    assert f"using     SQLite — {data.resolve() / 'test-hub.db'}" in result.output
+    assert f"using     SQLite — {data.resolve() / 'test-base.db'}" in result.output
 
 
 def test_a_wrong_answer_is_asked_again(
     runner: CliRunner, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("TEST_HUB_DATA_DIR", str(home / "data"))
+    monkeypatch.setenv("TEST_BASE_DATA_DIR", str(home / "data"))
     result = invoke(runner, "init", input="3\n1\nn\n")
     assert result.exit_code == 0, said(result)
     assert "type 1 for SQLite or 2 for PostgreSQL" in result.output
@@ -287,8 +287,8 @@ def test_a_wrong_answer_is_asked_again(
 def test_postgresql_can_be_chosen_by_name(
     runner: CliRunner, home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("TEST_HUB_DATA_DIR", str(home / "data"))
-    answers = ["Postgres", "127.0.0.1", "1", "hub", "hub", "", "n"]
+    monkeypatch.setenv("TEST_BASE_DATA_DIR", str(home / "data"))
+    answers = ["Postgres", "127.0.0.1", "1", "base", "base", "", "n"]
     result = invoke(runner, "init", input="\n".join(answers) + "\n")
     assert "Host [localhost]" in result.output
     assert isinstance(result.exception, ConfigurationError), "port 1 refuses"
@@ -301,14 +301,14 @@ def test_a_rerun_can_drop_the_saved_token(
     without editing the file by hand."""
     data = str(home / "data")
     assert invoke(runner, "init", "--yes", "--data-dir", data, "--token").exit_code == 0
-    assert "TEST_HUB_API_TOKEN_HASHES" in read_settings(config(home))
+    assert "TEST_BASE_API_TOKEN_HASHES" in read_settings(config(home))
 
     # SQLite; keep the token already saved? no; create one? no.
     result = invoke(runner, "init", "--data-dir", data, input="1\nn\nn\n")
     assert result.exit_code == 0, said(result)
     assert "Keep the CI token already saved?" in result.output
     assert "removed — publishing needs no token again" in result.output
-    assert "TEST_HUB_API_TOKEN_HASHES" not in read_settings(config(home))
+    assert "TEST_BASE_API_TOKEN_HASHES" not in read_settings(config(home))
     reset_settings_cache()
     assert Settings().auth_enabled is False
 
@@ -324,7 +324,7 @@ def test_keys_pressed_before_a_question_do_not_answer_it(
     import select
     import sys
 
-    from test_hub.cli.commands import init as setup
+    from test_base.cli.commands import init as setup
 
     leader, follower = pty.openpty()
     try:
@@ -344,14 +344,14 @@ def test_a_server_that_does_not_answer_can_be_retyped_or_given_up(
 ) -> None:
     """A port that is not a port is asked again; a server that refuses offers
     another try; declining it ends the setup with nothing saved."""
-    monkeypatch.setenv("TEST_HUB_DATA_DIR", str(home / "data"))
+    monkeypatch.setenv("TEST_BASE_DATA_DIR", str(home / "data"))
     answers = [
         "2",  # PostgreSQL
         "127.0.0.1",
         "not-a-port",
         "1",  # a port that refuses
-        "hub",
-        "hub",
+        "base",
+        "base",
         "",  # no password
         "n",  # do not try again
     ]
@@ -371,26 +371,29 @@ def test_a_server_that_does_not_answer_can_be_retyped_or_given_up(
             "connection failed: … failed: fe_sendauth: no password supplied",
             "type it at the Password",
         ),
-        ('FATAL:  password authentication failed for user "hub"', "the password for hub is wrong"),
-        ('FATAL:  database "results" does not exist', "CREATE DATABASE results OWNER hub;"),
-        ('FATAL:  role "hub" does not exist', "there is no user hub"),
+        (
+            'FATAL:  password authentication failed for user "base"',
+            "the password for base is wrong",
+        ),
+        ('FATAL:  database "results" does not exist', "CREATE DATABASE results OWNER base;"),
+        ('FATAL:  role "base" does not exist', "there is no user base"),
         ('could not translate host name "db.internl" to address', "db.internl does not resolve"),
         ("could not receive data from server: Connection refused", "or try 127.0.0.1"),
     ],
 )
 def test_the_hint_names_the_likely_fix(reason: str, expected: str) -> None:
-    from test_hub.cli.commands.init import _hint_for
+    from test_base.cli.commands.init import _hint_for
 
     host = "db.internl" if "translate" in reason else "localhost"
-    hint = _hint_for(reason, f"postgresql://hub@{host}:5432/results", ask=True)
+    hint = _hint_for(reason, f"postgresql://base@{host}:5432/results", ask=True)
     assert hint is not None
     assert expected in hint
 
 
 def test_an_unfamiliar_failure_gets_no_guess() -> None:
-    from test_hub.cli.commands.init import _hint_for
+    from test_base.cli.commands.init import _hint_for
 
-    assert _hint_for("SSL SYSCALL error: EOF detected", "postgresql://hub@db/x", ask=True) is None
+    assert _hint_for("SSL SYSCALL error: EOF detected", "postgresql://base@db/x", ask=True) is None
 
 
 # ---------------------------------------------------------- the file itself
@@ -413,26 +416,26 @@ def test_awkward_values_read_back_exactly(home: Path, name: str) -> None:
     """Through the same dotenv parser every command reads the file with — and
     through init's own reader, which a rerun uses to keep the tokens."""
     target = home / "dirs" / name
-    write_settings(default_config_file(), {"TEST_HUB_DATA_DIR": str(target)})
+    write_settings(default_config_file(), {"TEST_BASE_DATA_DIR": str(target)})
     reset_settings_cache()
     assert Settings().data_dir == target
-    assert read_settings(default_config_file()) == {"TEST_HUB_DATA_DIR": str(target)}
+    assert read_settings(default_config_file()) == {"TEST_BASE_DATA_DIR": str(target)}
 
 
 def test_hand_written_lines_are_read_as_dotenv_reads_them(home: Path) -> None:
     path = default_config_file()
     path.parent.mkdir(parents=True)
     path.write_text(
-        "TEST_HUB_A='quoted' # a note\n"
-        'TEST_HUB_B="double \\"quoted\\""\n'
-        "export TEST_HUB_C=bare  # another\n"
-        "# TEST_HUB_D=commented out\n",
+        "TEST_BASE_A='quoted' # a note\n"
+        'TEST_BASE_B="double \\"quoted\\""\n'
+        "export TEST_BASE_C=bare  # another\n"
+        "# TEST_BASE_D=commented out\n",
         encoding="utf-8",
     )
     assert read_settings(path) == {
-        "TEST_HUB_A": "quoted",
-        "TEST_HUB_B": 'double "quoted"',
-        "TEST_HUB_C": "bare",
+        "TEST_BASE_A": "quoted",
+        "TEST_BASE_B": 'double "quoted"',
+        "TEST_BASE_C": "bare",
     }
 
 
@@ -440,7 +443,7 @@ def test_values_that_cannot_be_written_are_refused(home: Path) -> None:
     """python-dotenv expands ${…} in every value, quoted or not, with no escape."""
     for value in ("two\nlines", "${HOME}/data"):
         with pytest.raises(ConfigurationError):
-            write_settings(default_config_file(), {"TEST_HUB_DATA_DIR": value})
+            write_settings(default_config_file(), {"TEST_BASE_DATA_DIR": value})
     assert not default_config_file().exists()
 
 
@@ -448,11 +451,11 @@ def test_the_saved_file_loses_to_the_environment_and_dotenv(
     home: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Precedence: flags, then the environment, then ./.env, then the saved file."""
-    write_settings(default_config_file(), {"TEST_HUB_RETENTION_DAYS": "30"})
+    write_settings(default_config_file(), {"TEST_BASE_RETENTION_DAYS": "30"})
     assert Settings().retention_days == 30
-    (home / ".env").write_text("TEST_HUB_RETENTION_DAYS=40\n", encoding="utf-8")
+    (home / ".env").write_text("TEST_BASE_RETENTION_DAYS=40\n", encoding="utf-8")
     assert Settings().retention_days == 40
-    monkeypatch.setenv("TEST_HUB_RETENTION_DAYS", "50")
+    monkeypatch.setenv("TEST_BASE_RETENTION_DAYS", "50")
     assert Settings().retention_days == 50
     assert Settings(retention_days=60).retention_days == 60
 
@@ -465,16 +468,16 @@ def test_the_password_file_is_escaped_replaced_and_private(home: Path) -> None:
     assert path == home / "pgpass"
     path.write_text("# kept\nother:5432:db:u:pw\n", encoding="utf-8")
 
-    save_pgpass("db.internal", 5432, "test_hub", "test_hub", "first")
-    save_pgpass("db.internal", 5432, "test_hub", "test_hub", "pa:ss\\word")
-    save_pgpass("::1", 5432, "test_hub", "test_hub", "v6")
-    save_pgpass("::1", 5432, "test_hub", "test_hub", "v6-again")
+    save_pgpass("db.internal", 5432, "test_base", "test_base", "first")
+    save_pgpass("db.internal", 5432, "test_base", "test_base", "pa:ss\\word")
+    save_pgpass("::1", 5432, "test_base", "test_base", "v6")
+    save_pgpass("::1", 5432, "test_base", "test_base", "v6-again")
 
     assert path.read_text(encoding="utf-8").splitlines() == [
         "# kept",
         "other:5432:db:u:pw",
-        "db.internal:5432:test_hub:test_hub:pa\\:ss\\\\word",
-        "\\:\\:1:5432:test_hub:test_hub:v6-again",
+        "db.internal:5432:test_base:test_base:pa\\:ss\\\\word",
+        "\\:\\:1:5432:test_base:test_base:v6-again",
     ]
     if POSIX:
         assert mode_of(path) == 0o600, "libpq ignores a password file others can read"
@@ -518,10 +521,10 @@ def test_postgresql_setup_keeps_the_password_out_of_the_settings_file(
     )
     assert result.exit_code == 0, said(result)
     # Checked by structure, not by searching for the password: CI's is
-    # "test_hub", which is also the user's name and the database's.
+    # "test_base", which is also the user's name and the database's.
     saved = read_settings(config(home))
-    assert set(saved) == {"TEST_HUB_DATABASE_URL", "TEST_HUB_DATA_DIR"}
-    assert saved["TEST_HUB_DATABASE_URL"] == bare
+    assert set(saved) == {"TEST_BASE_DATABASE_URL", "TEST_BASE_DATA_DIR"}
+    assert saved["TEST_BASE_DATABASE_URL"] == bare
     assert make_url(bare).password is None
     escaped = password.replace("\\", "\\\\").replace(":", "\\:")  # libpq's own escaping
     assert pgpass_file().read_text(encoding="utf-8").rstrip().endswith(":" + escaped)

@@ -23,8 +23,8 @@ from typing import Any
 
 import pytest
 
-from test_hub.api.app import web_root
-from test_hub.storage.repositories import SqlRunRepository
+from test_base.api.app import web_root
+from test_base.storage.repositories import SqlRunRepository
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="node is not installed")
@@ -36,7 +36,7 @@ SCRIPTS = [web_root() / "assets/js/05-windows.js", web_root() / "assets/js/10-pr
 #: needs, then runs the test's snippet with the namespaces in hand.
 HARNESS = r"""
 global.window = global;
-window.TestHub = {
+window.TestBase = {
   util: {
     toDate: function (value) {
       if (value === null || value === undefined) { return null; }
@@ -51,7 +51,7 @@ for (const file of JSON.parse(process.argv[2])) {
   vm.runInThisContext(fs.readFileSync(file, 'utf8'), { filename: file });
 }
 const body = fs.readFileSync(0, 'utf8');
-const result = new Function('W', 'P', body)(window.TestHub.windows, window.TestHub.provider);
+const result = new Function('W', 'P', body)(window.TestBase.windows, window.TestBase.provider);
 process.stdout.write(JSON.stringify(result));
 """
 

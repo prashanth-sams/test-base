@@ -1,16 +1,16 @@
 """Shared fixtures.
 
 Every fixture that touches state builds it in a temporary directory and tears it
-down afterwards, so the suite never reads or writes the developer's real Test Hub
+down afterwards, so the suite never reads or writes the developer's real Test Base
 data directory. That is not paranoia: the default data directory is a real place
 with real results in it, and a test that truncates it would be a very bad day.
 
-**Running on PostgreSQL.** Set ``TEST_HUB_TEST_DATABASE_URL`` to a database the
+**Running on PostgreSQL.** Set ``TEST_BASE_TEST_DATABASE_URL`` to a database the
 suite may create schemas in, and every test built on the ``settings`` fixture —
 the storage, service, API, concurrency and retention tests — runs against
 PostgreSQL instead of SQLite, each in a throwaway schema of its own::
 
-    TEST_HUB_TEST_DATABASE_URL=postgresql://test_hub:test_hub@localhost/test_hub pytest
+    TEST_BASE_TEST_DATABASE_URL=postgresql://test_base:test_base@localhost/test_base pytest
 
 Tests marked ``postgres`` exercise behaviour only PostgreSQL has, and are skipped
 when the variable is unset.
@@ -29,8 +29,8 @@ from typing import Any
 
 import pytest
 
-from test_hub.config import Settings, reset_settings_cache
-from test_hub.domain.events import (
+from test_base.config import Settings, reset_settings_cache
+from test_base.domain.events import (
     EventType,
     RunFinishedData,
     RunQueuedData,
@@ -39,22 +39,22 @@ from test_hub.domain.events import (
     TestFinishedData,
     make_event,
 )
-from test_hub.domain.identity import suite_id as derive_suite_id
-from test_hub.domain.identity import test_identity
-from test_hub.domain.models import FailureDetail, RunContext, TestType, utcnow
-from test_hub.domain.status import TestStatus
+from test_base.domain.identity import suite_id as derive_suite_id
+from test_base.domain.identity import test_identity
+from test_base.domain.models import FailureDetail, RunContext, TestType, utcnow
+from test_base.domain.status import TestStatus
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
 #: The PostgreSQL server the suite may use, or None to stay on SQLite.
-POSTGRES_TEST_URL = os.environ.get("TEST_HUB_TEST_DATABASE_URL", "").strip() or None
+POSTGRES_TEST_URL = os.environ.get("TEST_BASE_TEST_DATABASE_URL", "").strip() or None
 
 
 def pytest_collection_modifyitems(config: Any, items: list[Any]) -> None:
     """Skip PostgreSQL-only tests, visibly, when no server was configured."""
     if POSTGRES_TEST_URL:
         return
-    skip = pytest.mark.skip(reason="set TEST_HUB_TEST_DATABASE_URL to run PostgreSQL tests")
+    skip = pytest.mark.skip(reason="set TEST_BASE_TEST_DATABASE_URL to run PostgreSQL tests")
     for item in items:
         if "postgres" in item.keywords:
             item.add_marker(skip)
@@ -72,7 +72,7 @@ def postgres_schema(base_url: str) -> Iterator[str]:
     from sqlalchemy.engine import make_url
     from sqlalchemy.pool import NullPool
 
-    from test_hub.config import normalize_database_url
+    from test_base.config import normalize_database_url
 
     schema = f"th_test_{uuid.uuid4().hex[:12]}"
     url = make_url(normalize_database_url(base_url))
@@ -95,19 +95,19 @@ def postgres_schema(base_url: str) -> Iterator[str]:
 def _isolate_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
     """Never let a cached Settings — or a developer's saved one — leak into a test.
 
-    ``test-hub init`` saves settings in the user's config directory, and every
+    ``test-base init`` saves settings in the user's config directory, and every
     Settings reads that file. Pointed at a file that does not exist, a machine
     where someone has run ``init`` against their PostgreSQL behaves like CI.
     """
-    previous = os.environ.get("TEST_HUB_CONFIG")
-    os.environ["TEST_HUB_CONFIG"] = str(tmp_path_factory.mktemp("config") / "absent.env")
+    previous = os.environ.get("TEST_BASE_CONFIG")
+    os.environ["TEST_BASE_CONFIG"] = str(tmp_path_factory.mktemp("config") / "absent.env")
     reset_settings_cache()
     yield
     reset_settings_cache()
     if previous is None:
-        os.environ.pop("TEST_HUB_CONFIG", None)
+        os.environ.pop("TEST_BASE_CONFIG", None)
     else:
-        os.environ["TEST_HUB_CONFIG"] = previous
+        os.environ["TEST_BASE_CONFIG"] = previous
 
 
 @pytest.fixture
@@ -124,7 +124,7 @@ def database_url() -> Iterator[str | None]:
 def postgres_url() -> Iterator[str]:
     """A throwaway PostgreSQL schema, for tests of PostgreSQL-only behaviour."""
     if POSTGRES_TEST_URL is None:  # pragma: no cover - the marker skips first
-        pytest.skip("set TEST_HUB_TEST_DATABASE_URL to run PostgreSQL tests")
+        pytest.skip("set TEST_BASE_TEST_DATABASE_URL to run PostgreSQL tests")
     with postgres_schema(POSTGRES_TEST_URL) as url:
         yield url
 
@@ -145,7 +145,7 @@ def settings(tmp_path: Path, database_url: str | None) -> Settings:
 @pytest.fixture
 def context(settings: Settings) -> Iterator[Any]:
     """A fully wired AppContext on a temporary database."""
-    from test_hub.service.runtime import create_context
+    from test_base.service.runtime import create_context
 
     ctx = create_context(settings, configure_logs=False)
     try:
@@ -159,7 +159,7 @@ def client(context: Any) -> Iterator[Any]:
     """A TestClient bound to the temporary context."""
     from fastapi.testclient import TestClient
 
-    from test_hub.api.app import create_app
+    from test_base.api.app import create_app
 
     app = create_app(context.settings, context=context)
     with TestClient(app) as test_client:
@@ -199,7 +199,7 @@ def live_server(context: Any) -> Iterator[LiveServer]:
 
     import uvicorn
 
-    from test_hub.api.app import create_app
+    from test_base.api.app import create_app
 
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -248,7 +248,7 @@ class EventFactory:
             run_id=self.run_id,
             workspace_id=self.workspace_id,
             sequence=self._next(),
-            source=kwargs.pop("source", "urn:test-hub:tests"),
+            source=kwargs.pop("source", "urn:test-base:tests"),
             data=data,
             **kwargs,
         )

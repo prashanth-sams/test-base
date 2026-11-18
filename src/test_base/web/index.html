@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Test Base — every team, framework and test run in one place.">
+<title>Test Base</title>
+
+<!--
+  The CSP this page is served under is `default-src 'none'; script-src 'self';
+  style-src 'self'` (test_base.config.Settings.csp), so there is not a single
+  inline script or inline style below — including the theme bootstrap, which
+  lives at the top of assets/js/00-util.js instead.
+
+  That is also why the scripts are in <head> WITHOUT `defer`: they must execute
+  before the first paint so that `data-theme` is already on <html> when the
+  browser paints, and so the charts can read their palette back out of CSS.
+  These are local files served from the same origin; the parse cost is a few
+  milliseconds and the alternative is a white flash on every load in dark mode.
+
+  The load order below is the order in assets/manifest.json, and the two must
+  not drift: tests/test_frontend_assets.py fails the build if they do.
+-->
+
+<link rel="stylesheet" href="assets/css/app.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+
+<script src="assets/js/00-util.js"></script>
+<script src="assets/js/05-windows.js"></script>
+<script src="assets/js/10-provider.js"></script>
+<script src="assets/js/12-live-provider.js"></script>
+<script src="assets/js/20-charts.js"></script>
+<script src="assets/js/30-store.js"></script>
+<script src="assets/js/40-components.js"></script>
+<script src="assets/js/42-timeline.js"></script>
+<script src="assets/js/50-view-overview.js"></script>
+<script src="assets/js/52-view-analytics.js"></script>
+<script src="assets/js/53-view-suites.js"></script>
+<script src="assets/js/54-view-metrics.js"></script>
+<script src="assets/js/55-view-runs.js"></script>
+<script src="assets/js/56-view-evidence.js"></script>
+<script src="assets/js/57-view-failures.js"></script>
+<script src="assets/js/60-view-run.js"></script>
+<script src="assets/js/65-view-test.js"></script>
+<script src="assets/js/70-view-settings.js"></script>
+<script src="assets/js/75-view-help.js"></script>
+<script src="assets/js/80-settings.js"></script>
+<script src="assets/js/85-activity.js"></script>
+<script src="assets/js/90-app.js"></script>
+</head>
+<body>
+<a class="sr-only skiplink" href="#tb-view">Skip to content</a>
+
+<div class="shell">
+  <!-- The primary navigation is a left rail rather than a row of tabs in the
+       header. Two things sit better here than they did up there: the brand,
+       which was competing with the nav for the same corner, and the route list
+       itself, which can grow downwards without pushing the connection pill off
+       the end of a narrow header. Below 860px the rail turns back into a
+       horizontal bar (see the responsive block in app.css) — a phone has no
+       width to spare for a permanent column.
+
+       The icons are attached in 90-app.js from `data-icon`, not written out
+       here: the path data lives once, in the icon set in 40-components.js. -->
+  <aside class="sidebar" id="tb-rail">
+    <!-- The brand shares its row with the rail's collapse toggle, which 90-app.js
+         builds into this head (`ui.railToggle`). Collapsed, the rail is a strip of
+         icons like VS Code's activity bar: the head stacks the mark over the
+         toggle, every word goes visually hidden but stays in the accessibility
+         tree, and each icon names itself in a tooltip. The state is on <html> as
+         `data-rail`, set before first paint by the bootstrap in 00-util.js. -->
+    <div class="sidebar__head" id="tb-rail-head">
+      <a class="brand" href="#/overview" data-tip="Test Base">
+        <!-- The mark is drawn into this box at boot, like the icons below. The
+             box is sized in app.css, so drawing it moves nothing. -->
+        <span class="brand__mark" id="tb-brand-mark" aria-hidden="true"></span>
+        <span class="brand__name">Test Base</span>
+        <span class="brand__sub" id="tb-brand-sub"></span>
+      </a>
+    </div>
+
+    <!-- Nine routes, in three groups. The grouping is the point: "where things
+         stand", "what ran", and "what the run left behind" are three different
+         questions, and a flat list of nine links makes the reader re-read all
+         nine every time to find which one they are in.
+
+         Three of these routes — Test Steps, API Logs and Test Coverage — have
+         no model behind them yet. They are in the rail deliberately and each
+         one says what it is waiting for rather than pretending to be empty;
+         see the header comment in assets/js/56-view-evidence.js. -->
+    <nav class="nav" aria-label="Primary">
+      <div class="nav__group">
+        <a class="nav__link" data-route="overview" data-icon="home" href="#/overview">Overview</a>
+        <a class="nav__link" data-route="analytics" data-icon="line-chart" href="#/analytics">Analytics</a>
+      </div>
+
+      <div class="nav__group" role="group" aria-labelledby="tb-nav-results">
+        <div class="nav__label" id="tb-nav-results">Results</div>
+        <a class="nav__link" data-route="runs" data-icon="history" href="#/runs">Runs</a>
+        <a class="nav__link" data-route="failures" data-icon="bug" href="#/failures">Failures</a>
+        <a class="nav__link" data-route="suites" data-icon="briefcase" href="#/suites">Test Suites</a>
+        <a class="nav__link" data-route="metrics" data-icon="server" href="#/metrics">Test Metrics</a>
+        <a class="nav__link" data-route="steps" data-icon="list-ol" href="#/steps">Test Steps</a>
+      </div>
+
+      <div class="nav__group" role="group" aria-labelledby="tb-nav-evidence">
+        <div class="nav__label" id="tb-nav-evidence">Evidence</div>
+        <a class="nav__link" data-route="screenshots" data-icon="camera" href="#/screenshots">Screenshots</a>
+        <a class="nav__link" data-route="logs" data-icon="exchange" href="#/logs">API Logs</a>
+        <a class="nav__link" data-route="coverage" data-icon="shield" href="#/coverage">Test Coverage</a>
+      </div>
+
+      <!-- Help stands apart from the three groups: it is about Test Base, not
+           about any run. Settings is in the header menu instead, beside the
+           server's About block. -->
+      <div class="nav__group">
+        <a class="nav__link" data-route="help" data-icon="question-circle" href="#/help">Help</a>
+      </div>
+    </nav>
+
+    <!-- The dark-mode switch mounts here, at the foot of the rail: a display
+         preference is flipped in passing, so it should not be two clicks deep
+         inside a menu. Built in JS because it carries state — see
+         `ui.themeSwitch` in assets/js/40-components.js. -->
+    <div class="sidebar__foot" id="tb-appearance"></div>
+  </aside>
+
+  <div class="shell__body">
+    <header class="topbar">
+      <div class="container topbar__inner">
+        <!-- The page's heading: its title, the line under it, its actions, and
+             the breadcrumbs on a detail page. Each view still builds these at
+             the top of itself and keeps updating them; 90-app.js lifts them
+             into this slot the moment they appear, so the title stays in view
+             while the page scrolls and the page opens on its content. -->
+        <div class="topbar__title" id="tb-page-title"></div>
+
+        <div class="topbar__meta">
+          <!-- The connection status: a pill in a slot as wide as its longest
+               label, so a dropped stream changes the pill and nothing else.
+               First in the row, so the room it keeps for "Reconnecting" is
+               empty header to its left rather than a gap beside the clock.
+               90-app.js lays the labels into the slot and hangs the details —
+               and "Retry now" — off the pill in a popover. -->
+          <span class="conn-slot" id="tb-conn-slot">
+            <button class="conn" id="tb-conn" type="button" data-status="connecting">
+              <span class="conn__dot" aria-hidden="true"></span>
+              <span id="tb-conn-label">Connecting</span>
+            </button>
+          </span>
+          <span class="sr-only" id="tb-conn-announce" role="status" aria-live="polite"></span>
+
+          <span class="updated" id="tb-updated"></span>
+
+          <!-- The settings menu mounts here. Its trigger is built in JS rather
+               than written out below, because the panel it controls has to be
+               built there anyway and a half-static, half-dynamic control is the
+               kind that drifts. The theme itself is already resolved before this
+               point by the bootstrap in assets/js/00-util.js. -->
+          <div id="tb-settings"></div>
+
+          <!-- The activity panel's show / hide button, at the end of the row
+               nearest the panel it controls. Built in 85-activity.js: what it
+               does depends on the width — a column, or a sheet over the page. -->
+          <div id="tb-activity-toggle"></div>
+        </div>
+      </div>
+    </header>
+
+    <main class="main">
+      <div class="container">
+        <div id="tb-view" tabindex="-1">
+          <noscript>
+            <div class="banner banner--warn">
+              <div>
+                <div class="banner__title">Test Base needs JavaScript</div>
+                <div>This dashboard renders entirely in the browser — including the offline
+                  export, which has no server to render it instead.</div>
+              </div>
+            </div>
+          </noscript>
+          <div class="card">
+            <div class="card__body">
+              <div class="skeleton skeleton--text skeleton--title"></div>
+              <div class="skeleton skeleton--chart"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer__inner">
+        <span id="tb-footer-meta"></span>
+        <span>Test Base — universal test observability.</span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- The activity panel: what is running, what just ran and the last 24
+       hours, beside every page. A column of the shell like the rail — after
+       the page in the source, so the page comes first in reading and tab
+       order — and a sheet over the page below the width a third column fits
+       (see app.css). 85-activity.js fills it; the box is here so the column's
+       width is in the first paint. -->
+  <aside class="activity" id="tb-activity" aria-label="Activity"></aside>
+</div>
+</body>
+</html>

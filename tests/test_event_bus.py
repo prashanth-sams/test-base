@@ -7,9 +7,9 @@ import uuid
 
 import pytest
 
-from test_hub.domain.events import EventType, RunStartedData, make_event
-from test_hub.domain.models import utcnow
-from test_hub.service.bus import InMemoryEventBus
+from test_base.domain.events import EventType, RunStartedData, make_event
+from test_base.domain.models import utcnow
+from test_base.service.bus import InMemoryEventBus
 
 pytestmark = pytest.mark.asyncio
 

@@ -1,5 +1,5 @@
 name: Feature request
-description: Something Test Hub should do and does not.
+description: Something Test Base should do and does not.
 title: "feat: "
 labels: [enhancement, triage]
 body:
@@ -60,7 +60,7 @@ body:
         Adapters are entry-point plugins — they do not have to live in this
         repository, and shipping one as its own package means it releases on
         your schedule rather than ours. `docs/adapters.md` is the guide, and
-        `src/test_hub/adapters/junit_xml.py` is a complete worked example.
+        `src/test_base/adapters/junit_xml.py` is a complete worked example.
 
         We are still glad to hear about formats we should support in core. What
         makes that case is a **real report file** (anonymised) plus which tool

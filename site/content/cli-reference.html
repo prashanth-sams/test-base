@@ -1,4 +1,4 @@
-<!--META {"title": "CLI reference", "eyebrow": "Reference", "description": "Every test-hub command, every option, what it exits with, and why there is no --token flag.", "lede": "Nine commands, two of which have sub-commands of their own. None of them holds any logic of its own — each is a thin wrapper over the same service layer the HTTP API calls, which is why anything you can do here you can also do over HTTP. Everything below was run against test-hub 0.1.0; the outputs are copied out of a terminal, not paraphrased."} -->
+<!--META {"title": "CLI reference", "eyebrow": "Reference", "description": "Every test-base command, every option, what it exits with, and why there is no --token flag.", "lede": "Nine commands, two of which have sub-commands of their own. None of them holds any logic of its own — each is a thin wrapper over the same service layer the HTTP API calls, which is why anything you can do here you can also do over HTTP. Everything below was run against test-base 0.1.0; the outputs are copied out of a terminal, not paraphrased."} -->
 
 <h2 id="shape">The shape of the command line</h2>
 
@@ -7,15 +7,15 @@
 independently: the package version, and the canonical schema version that every payload carries.</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub --version
-test-hub 0.1.1 (canonical schema v1)</code></pre>
+<pre><code>$ test-base --version
+test-base 0.1.1 (canonical schema v1)</code></pre>
 </div>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub --help, commands only">
-<pre><code>  init     Set up Test Hub: choose SQLite or PostgreSQL, check it, save the choice.
+<div class="codeblock" data-lang="output" data-caption="test-base --help, commands only">
+<pre><code>  init     Set up Test Base: choose SQLite or PostgreSQL, check it, save the choice.
   serve    Start the API and serve the dashboard.
   ingest   Import a report file into the local store.
-  publish  Send a report to a remote Test Hub server.
+  publish  Send a report to a remote Test Base server.
   demo     Populate the store with realistic sample data.
   prune    Delete runs older than a retention cutoff.
   formats  List the installed report adapters.
@@ -23,7 +23,7 @@ test-hub 0.1.1 (canonical schema v1)</code></pre>
   db       Check the configured database and migrate it.</code></pre>
 </div>
 
-<p>Sub-commands are registered lazily, inside a function, so <code>test-hub --help</code> does not
+<p>Sub-commands are registered lazily, inside a function, so <code>test-base --help</code> does not
 import FastAPI, SQLAlchemy and every adapter to print nine lines. That is the difference between
 a help screen that feels instant and one that does not, and it is the reason each command imports
 its own service module in its first line of body rather than at module scope.</p>
@@ -55,10 +55,10 @@ touches a credential.</p>
 <div class="tablewrap"><table>
   <thead><tr><th>Option</th><th>Default</th><th>Behaviour</th></tr></thead>
   <tbody>
-    <tr><td><code>--token-env NAME</code></td><td><code>TEST_HUB_TOKEN</code></td>
+    <tr><td><code>--token-env NAME</code></td><td><code>TEST_BASE_TOKEN</code></td>
     <td>Reads <code>$NAME</code> and strips whitespace. If you name a variable explicitly and it
     is unset or empty, that is an error. If you leave the default and
-    <code>TEST_HUB_TOKEN</code> happens to be unset, the publish goes ahead unauthenticated —
+    <code>TEST_BASE_TOKEN</code> happens to be unset, the publish goes ahead unauthenticated —
     which is the normal case against a local, unauthenticated server.</td></tr>
     <tr><td><code>--token-file PATH</code></td><td>—</td>
     <td>Reads the file and strips whitespace. A missing or empty file is always an error. This is
@@ -70,18 +70,18 @@ touches a credential.</p>
 environment is consulted.</p>
 
 <div class="codeblock" data-lang="shell" data-caption="Both failure modes, with their real messages">
-<pre><code>$ test-hub publish results.xml --project p --url http://127.0.0.1:8811 --token-env MY_MISSING_VAR
+<pre><code>$ test-base publish results.xml --project p --url http://127.0.0.1:8811 --token-env MY_MISSING_VAR
 error: environment variable MY_MISSING_VAR is not set or is empty; export it before running, or use --token-file
 # exit 78
 
-$ test-hub publish results.xml --project p --url http://127.0.0.1:8811 --token-file /tmp/empty.token
+$ test-base publish results.xml --project p --url http://127.0.0.1:8811 --token-file /tmp/empty.token
 error: token file /tmp/empty.token is empty
 # exit 78</code></pre>
 </div>
 
 <div class="note note--tip"><span class="note__title">Tip</span>If you must inline a token in a
 one-off command, do it through the environment of that single command —
-<code>TEST_HUB_TOKEN="$SECRET" test-hub publish …</code> — rather than through a flag. The value
+<code>TEST_BASE_TOKEN="$SECRET" test-base publish …</code> — rather than through a flag. The value
 still reaches the process, but it never appears in the argument vector that <code>ps</code>
 shows.</div>
 
@@ -117,8 +117,8 @@ switch; nothing is copied between databases, and it names the one whose runs sta
   </tbody>
 </table></div>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub init, choosing PostgreSQL">
-<pre><code>  Test Hub setup — saves /home/you/.config/test-hub/config.env
+<div class="codeblock" data-lang="output" data-caption="test-base init, choosing PostgreSQL">
+<pre><code>  Test Base setup — saves /home/you/.config/test-base/config.env
 
   Where should results be kept?
     1  SQLite      a file on this machine, nothing to install
@@ -127,20 +127,20 @@ switch; nothing is copied between databases, and it names the one whose runs sta
 
   Host [localhost]: db.internal
   Port [5432]:
-  Database [test_hub]:
-  User [test_hub]:
+  Database [test_base]:
+  User [test_base]:
   Password (empty if ~/.pgpass has it, or the server needs none):
-  database  postgresql+psycopg://test_hub@db.internal:5432/test_hub
+  database  postgresql+psycopg://test_base@db.internal:5432/test_base
   server    PostgreSQL 17.11
   schema    empty
-  Create Test Hub's tables now? [Y/n]:
+  Create Test Base's tables now? [Y/n]:
   schema    empty → 0005_failure_groups
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you</code></pre>
 </div>
 
 <div class="codeblock" data-lang="shell" data-caption="The same, without questions">
-<pre><code>$ test-hub init --yes --database-url postgresql://test_hub@db.internal:5432/test_hub \
+<pre><code>$ test-base init --yes --database-url postgresql://test_base@db.internal:5432/test_base \
     --password-env DB_PASSWORD --save-password</code></pre>
 </div>
 
@@ -163,7 +163,7 @@ half the connected dashboards would miss half the events.</p>
     <tr><td><code>--port</code></td><td><code>8000</code></td><td>Port to listen on.</td></tr>
     <tr><td><code>--data-dir</code></td><td>platform default</td><td>Where the SQLite file and the
     artifact directory live. This is the one option on <code>serve</code> that also reads its
-    environment variable, <code>TEST_HUB_DATA_DIR</code>.</td></tr>
+    environment variable, <code>TEST_BASE_DATA_DIR</code>.</td></tr>
     <tr><td><code>--reload</code></td><td>off</td><td>Restart on code changes. Rebuilds the app,
     and therefore the application context, on every change.</td></tr>
     <tr><td><code>--insecure-no-auth</code></td><td>off</td><td>Permit a non-loopback bind with no
@@ -176,32 +176,32 @@ half the connected dashboards would miss half the events.</p>
 </table></div>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub serve --port 8811</code></pre>
+<pre><code>$ test-base serve --port 8811</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output" data-caption="Loopback, no tokens configured">
-<pre><code>  Test Hub  http://127.0.0.1:8811
+<pre><code>  Test Base  http://127.0.0.1:8811
   dashboard http://127.0.0.1:8811/
   API docs  http://127.0.0.1:8811/api/docs
-  data      /private/tmp/th-site-serve</code></pre>
+  data      /private/tmp/tb-site-serve</code></pre>
 </div>
 
 <p>Configure token hashes and a fifth line appears, so you can tell from the terminal alone which
 mode you are in:</p>
 
-<div class="codeblock" data-lang="output" data-caption="With TEST_HUB_API_TOKEN_HASHES set">
-<pre><code>  Test Hub  http://127.0.0.1:8811
+<div class="codeblock" data-lang="output" data-caption="With TEST_BASE_API_TOKEN_HASHES set">
+<pre><code>  Test Base  http://127.0.0.1:8811
   dashboard http://127.0.0.1:8811/
   API docs  http://127.0.0.1:8811/api/docs
-  data      /private/tmp/th-site-serve
+  data      /private/tmp/tb-site-serve
   auth      bearer token required for writes</code></pre>
 </div>
 
 <p>Bind somewhere the network can reach and the gate runs <em>before</em> the socket is opened, so
 what arrives is an error rather than a listening port:</p>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub serve --host 0.0.0.0 --port 8123">
-<pre><code>error: refusing to bind 0.0.0.0:8123 with no authentication. Create a token with `test-hub token create`, set TEST_HUB_API_TOKEN_HASHES, or pass --insecure-no-auth if this really is a throwaway development host.
+<div class="codeblock" data-lang="output" data-caption="test-base serve --host 0.0.0.0 --port 8123">
+<pre><code>error: refusing to bind 0.0.0.0:8123 with no authentication. Create a token with `test-base token create`, set TEST_BASE_API_TOKEN_HASHES, or pass --insecure-no-auth if this really is a throwaway development host.
   host: 0.0.0.0
   port: 8123
 # exit 78</code></pre>
@@ -211,15 +211,15 @@ what arrives is an error rather than a listening port:</p>
 <code>DISABLED</code>, and the URL printed is the loopback name because
 <code>http://0.0.0.0:8123</code> is neither clickable nor reachable:</p>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub serve --host 0.0.0.0 --port 8877 --insecure-no-auth">
-<pre><code>07:34:25 WARNING test_hub.cli.commands.serve  AUTHENTICATION IS DISABLED and Test Hub is bound to 0.0.0.0:8877. Anyone who can reach this port can read and write every test result.
-  Test Hub  http://localhost:8877
+<div class="codeblock" data-lang="output" data-caption="test-base serve --host 0.0.0.0 --port 8877 --insecure-no-auth">
+<pre><code>07:34:25 WARNING test_base.cli.commands.serve  AUTHENTICATION IS DISABLED and Test Base is bound to 0.0.0.0:8877. Anyone who can reach this port can read and write every test result.
+  Test Base  http://localhost:8877
   dashboard http://localhost:8877/
   API docs  http://localhost:8877/api/docs
-  data      /private/tmp/th-site-serve
+  data      /private/tmp/tb-site-serve
   auth      DISABLED on a public interface
 
-07:34:25 WARNING test_hub.api.app             AUTHENTICATION IS DISABLED and Test Hub is bound to 0.0.0.0:8877. Anyone who can reach this port can read and write every test result.</code></pre>
+07:34:25 WARNING test_base.api.app             AUTHENTICATION IS DISABLED and Test Base is bound to 0.0.0.0:8877. Anyone who can reach this port can read and write every test result.</code></pre>
 </div>
 
 <p>The warning appears twice because it is raised in two places: by the CLI before it binds, and
@@ -230,10 +230,10 @@ built in a subprocess on every restart, and the CLI's copy is printed once or no
 <div class="note note--warn"><span class="note__title">The environment does not reach these
 flags</span><code>--host</code>, <code>--port</code> and <code>--log-level</code> always send a
 value to the settings overlay, including their defaults, and a supplied value beats the
-environment. So <code>TEST_HUB_HOST=0.0.0.0 TEST_HUB_PORT=9999 test-hub serve</code> binds
+environment. So <code>TEST_BASE_HOST=0.0.0.0 TEST_BASE_PORT=9999 test-base serve</code> binds
 <code>127.0.0.1:8000</code> — verified, not theoretical. Pass the flags. Only
 <code>--data-dir</code> declares an environment variable, and
-<code>TEST_HUB_INSECURE_NO_AUTH</code> works because the flag maps its <code>False</code> to
+<code>TEST_BASE_INSECURE_NO_AUTH</code> works because the flag maps its <code>False</code> to
 "unset". More on that on the <a href="configuration.html#precedence">configuration</a>
 page.</div>
 
@@ -290,16 +290,16 @@ from a laptop into CI is a one-word change.</p>
     <code>INDEX/TOTAL</code> — <code>2/4</code>. The run stays running until every shard is
     in.</td></tr>
     <tr><td><code>--format</code>, <code>-f</code></td><td>auto-detect</td><td>Force an adapter by
-    name. Names come from <code>test-hub formats</code>.</td></tr>
+    name. Names come from <code>test-base formats</code>.</td></tr>
     <tr><td><code>--data-dir</code></td><td>platform default</td><td>Also
-    <code>TEST_HUB_DATA_DIR</code>.</td></tr>
+    <code>TEST_BASE_DATA_DIR</code>.</td></tr>
     <tr><td><code>--json</code></td><td>off</td><td>Print the <code>ImportResult</code> as JSON
     instead of the summary.</td></tr>
   </tbody>
 </table></div>
 
 <div class="codeblock" data-lang="shell" data-caption="A six-case Surefire file with one flakyFailure in it">
-<pre><code>$ test-hub ingest results.xml \
+<pre><code>$ test-base ingest results.xml \
     --project payments-api \
     --team payments \
     --component checkout \
@@ -313,17 +313,17 @@ from a laptop into CI is a one-word change.</p>
 <pre><code>  imported run b8009e5c-a94e-48dd-925f-7f9325612dfc
   adapter   junit-xml (detected, 90% confident)
   project   payments-api
-  stored in /private/tmp/th-site-cli
+  stored in /private/tmp/tb-site-cli
   6 tests  3 passed  1 failed  1 error  1 skipped  1 flaky  60.0% pass
 
   2 parser warning(s):
     naive_timestamp [testsuite[CheckoutIT]]: timestamps in this report carry no UTC offset; they are read as UTC
-    counts_mismatch [CheckoutIT]: suite 'CheckoutIT' declares errors=1, failures=1, skipped=1, tests=5 but errors=1, failures=1, skipped=1, tests=6 were parsed; the parsed numbers are the ones Test Hub keeps</code></pre>
+    counts_mismatch [CheckoutIT]: suite 'CheckoutIT' declares errors=1, failures=1, skipped=1, tests=5 but errors=1, failures=1, skipped=1, tests=6 were parsed; the parsed numbers are the ones Test Base keeps</code></pre>
 </div>
 
 <p>That <code>counts_mismatch</code> is the file being caught in a small lie: its
 <code>&lt;testsuite&gt;</code> element declares <code>tests="5"</code> while the element actually
-contains six <code>&lt;testcase&gt;</code> children. Test Hub keeps what it parsed and says so,
+contains six <code>&lt;testcase&gt;</code> children. Test Base keeps what it parsed and says so,
 rather than trusting an attribute that the writer computed separately from the cases. Warnings are
 printed ten at a time, then summarised as <code>… and N more</code>, so a pathological file cannot
 flood the terminal.</p>
@@ -334,14 +334,14 @@ flood the terminal.</p>
 or — if one cannot be parsed — not at all, with the bad file named:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub ingest build/test-results/test/*.xml --project payments-api</code></pre>
+<pre><code>$ test-base ingest build/test-results/test/*.xml --project payments-api</code></pre>
 </div>
 
 <p>A CI matrix adds <code>--run-key</code> and <code>--shard</code>, and every shard finds the
 same run on its own; the summary says which shard it was:</p>
 
 <div class="codeblock" data-lang="output">
-<pre><code>$ test-hub publish shard3.xml shard3b.xml --project web --run-key ci-42 --shard 3/3
+<pre><code>$ test-base publish shard3.xml shard3b.xml --project web --run-key ci-42 --shard 3/3
 
   updated run 7d2d51be-96fe-5937-8e70-b053a07a5b31
   adapter   junit-xml (detected, 90% confident)
@@ -367,7 +367,7 @@ are recognised as already applied, while a <em>different</em> file never is:</p>
 <pre><code>  updated run a7be9e5c-4e76-4341-890f-ba7538fc2b40
   adapter   junit-xml (detected, 90% confident)
   project   payments-api
-  stored in /private/tmp/th-site-cli
+  stored in /private/tmp/tb-site-cli
   6 tests  3 passed  1 failed  1 error  1 skipped  1 flaky  60.0% pass
   12 event(s) had already been applied and were ignored</code></pre>
 </div>
@@ -382,7 +382,7 @@ re-running a suite is a new run, not a correction to the old one.</p>
 <pre><code>error: no installed adapter recognised this input (filename='notes.txt').
 Installed adapters:
   junit-xml        .xml, .junit, .junit.xml JUnit/xUnit XML from pytest, Surefire, Gradle, Jest, Playwright and friends.
-  testhub-json     .json                  Test Hub's own report and raw event JSON (kind: test-hub-report/-events).
+  testbase-json     .json                  Test Base's own report and raw event JSON (kind: test-base-report/-events).
 Pass --format &lt;name&gt; to skip detection and force one of these.</code></pre>
 </div>
 
@@ -405,8 +405,8 @@ do; that is a design constraint on the API, not a coincidence.</p>
   <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
   <tbody>
     <tr><td><code>--url</code></td><td><code>http://127.0.0.1:8000</code></td><td>Base URL of the
-    server. Also reads <code>TEST_HUB_URL</code>.</td></tr>
-    <tr><td><code>--token-env</code></td><td><code>TEST_HUB_TOKEN</code></td><td>Name of the
+    server. Also reads <code>TEST_BASE_URL</code>.</td></tr>
+    <tr><td><code>--token-env</code></td><td><code>TEST_BASE_TOKEN</code></td><td>Name of the
     variable holding the token. See <a href="#tokens">above</a>.</td></tr>
     <tr><td><code>--token-file</code></td><td>—</td><td>File holding the token.</td></tr>
     <tr><td><code>--timeout</code></td><td><code>60.0</code></td><td>Seconds, per request.</td></tr>
@@ -422,15 +422,15 @@ do; that is a design constraint on the API, not a coincidence.</p>
 </table></div>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ export TEST_HUB_TOKEN='ths_…'        # from `test-hub token create`
-$ test-hub publish results.xml \
+<pre><code>$ export TEST_BASE_TOKEN='ths_…'        # from `test-base token create`
+$ test-base publish results.xml \
     --url http://127.0.0.1:8811 \
     --project payments-api \
     --team payments \
     --type integration \
     --branch "$GIT_BRANCH" \
     --commit "$GIT_COMMIT" \
-    --token-env TEST_HUB_TOKEN</code></pre>
+    --token-env TEST_BASE_TOKEN</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output">
@@ -451,14 +451,14 @@ produce a second run.</p>
 
 <div class="note note--warn"><span class="note__title">Server-side failures surface as exit
 1</span>A rejected token, an unreachable host or a 5xx comes back as
-<code>TestHubClientError</code>, which is a <code>RuntimeError</code> rather than one of Test Hub's
+<code>TestBaseClientError</code>, which is a <code>RuntimeError</code> rather than one of Test Base's
 own error classes — so it escapes the CLI's error handler and prints a Python traceback with exit
 code <b>1</b>, not the exit 5 the taxonomy would suggest. The message on the last line is accurate
 (<code>a valid bearer token is required; send it as `Authorization: Bearer &lt;token&gt;` or
 `X-API-Key: &lt;token&gt;`</code>); the presentation is not. Branch on 0-vs-non-zero for publish,
 not on the specific code.</div>
 
-<p>You do not need Test Hub installed on the build agent at all. The equivalent
+<p>You do not need Test Base installed on the build agent at all. The equivalent
 <code>curl</code>, with the same authentication, is on the
 <a href="getting-started.html#publish-from-ci">getting started</a> page.</p>
 
@@ -478,27 +478,27 @@ live indicator has something to show.</p>
     <tr><td><code>--live</code> / <code>--no-live</code></td><td><code>--live</code></td><td>Include
     one run that is still going.</td></tr>
     <tr><td><code>--data-dir</code></td><td>platform default</td><td>Which store to seed.</td></tr>
-    <tr><td><code>--reset</code></td><td>off</td><td>Delete <code>test-hub.db</code> and its
+    <tr><td><code>--reset</code></td><td>off</td><td>Delete <code>test-base.db</code> and its
     <code>-wal</code>/<code>-shm</code> siblings first.</td></tr>
   </tbody>
 </table></div>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub demo, log lines trimmed">
+<div class="codeblock" data-lang="output" data-caption="test-base demo, log lines trimmed">
 <pre><code>  seeding sample data…
 
   sample data created
   5 projects, 31 runs, 258 test results, 270 attempts
   23 failures and 12 flaky retries, so the red and amber states have something to show
   one run is still open: 975fa3df-3260-4444-ac7c-c65957c82513
-  stored in /private/tmp/th-site-demo
+  stored in /private/tmp/tb-site-demo
 
-  next:  test-hub serve</code></pre>
+  next:  test-base serve</code></pre>
 </div>
 
 <p>The counts follow the flags. <code>--days 7 --runs 3 --no-live</code> produces a smaller,
 fully-closed dataset, and <code>--reset</code> says what it removed before it starts:</p>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub demo --reset --days 7 --runs 3 --no-live">
+<div class="codeblock" data-lang="output" data-caption="test-base demo --reset --days 7 --runs 3 --no-live">
 <pre><code>  removed the existing database (1 file(s))
 
   seeding sample data…
@@ -506,15 +506,15 @@ fully-closed dataset, and <code>--reset</code> says what it removed before it st
   sample data created
   5 projects, 15 runs, 129 test results, 138 attempts
   13 failures and 9 flaky retries, so the red and amber states have something to show
-  stored in /private/tmp/th-site-demo
+  stored in /private/tmp/tb-site-demo
 
-  next:  test-hub serve</code></pre>
+  next:  test-base serve</code></pre>
 </div>
 
 <div class="note note--warn"><span class="note__title">--reset deletes the database it is pointed
-at</span>It removes <code>test-hub.db</code> from whatever <code>--data-dir</code> /
-<code>TEST_HUB_DATA_DIR</code> resolves to, which by default is your real store — not a demo one.
-Point <code>TEST_HUB_DATA_DIR</code> at a scratch directory before you experiment. Everything on
+at</span>It removes <code>test-base.db</code> from whatever <code>--data-dir</code> /
+<code>TEST_BASE_DATA_DIR</code> resolves to, which by default is your real store — not a demo one.
+Point <code>TEST_BASE_DATA_DIR</code> at a scratch directory before you experiment. Everything on
 this page was produced under <code>/private/tmp</code> for exactly that reason.</div>
 
 <h2 id="formats">formats</h2>
@@ -532,21 +532,21 @@ installed.</p>
   </tbody>
 </table></div>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub formats">
+<div class="codeblock" data-lang="output" data-caption="test-base formats">
 <pre><code>  2 adapter(s) installed
 
   junit-xml  JUnit XML
       JUnit/xUnit XML from pytest, Surefire, Gradle, Jest, Playwright and friends.
       extensions: .xml, .junit, .junit.xml
 
-  testhub-json  Test Hub JSON
-      Test Hub's own report and raw event JSON (kind: test-hub-report/-events).
+  testbase-json  Test Base JSON
+      Test Base's own report and raw event JSON (kind: test-base-report/-events).
       extensions: .json
 
   Force one with --format &lt;name&gt;. Add more by installing an adapter package.</code></pre>
 </div>
 
-<div class="codeblock" data-lang="json" data-caption="test-hub formats --json, first entry">
+<div class="codeblock" data-lang="json" data-caption="test-base formats --json, first entry">
 <pre><code>{
   "name": "junit-xml",
   "display_name": "JUnit XML",
@@ -558,15 +558,15 @@ installed.</p>
 </div>
 
 <p><code>priority</code> is the tie-break when two adapters both claim an input;
-<code>testhub-json</code> sits at 100 and <code>junit-xml</code> at 50. The <code>name</code> field
+<code>testbase-json</code> sits at 100 and <code>junit-xml</code> at 50. The <code>name</code> field
 is what <code>--format</code> expects. Adapters are discovered through the
-<code>test_hub.adapters</code> entry-point group — the two in the box use exactly the mechanism a
+<code>test_base.adapters</code> entry-point group — the two in the box use exactly the mechanism a
 third-party package would, so installing another one makes it appear here with no further
 configuration. <a href="adapters.html">Writing one.</a></p>
 
 <h2 id="token">token</h2>
 
-<p>Two sub-commands, both of which exist because Test Hub stores only PBKDF2 digests. Nothing on
+<p>Two sub-commands, both of which exist because Test Base stores only PBKDF2 digests. Nothing on
 the server can recover a token; the plaintext exists in exactly one place, for as long as your
 terminal scrollback keeps it.</p>
 
@@ -581,18 +581,18 @@ terminal scrollback keeps it.</p>
   </tbody>
 </table></div>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub token create --label ci-github">
+<div class="codeblock" data-lang="output" data-caption="test-base token create --label ci-github">
 <pre><code>  Token (shown once — copy it now)
   ths_Itl-rN2xWt77MMFWbio3kn8OqyNelvebooRMFnD6p2E
 
   Configure the server with the hash, not the token:
-  export TEST_HUB_API_TOKEN_HASHES="pbkdf2_sha256$120000$2c78b65c9fb65300c908c68af1250978$7a9b282ed5a62cdfe0a53dfba669a5967131fb58c160e5f92bbc961ba1a22b85"
+  export TEST_BASE_API_TOKEN_HASHES="pbkdf2_sha256$120000$2c78b65c9fb65300c908c68af1250978$7a9b282ed5a62cdfe0a53dfba669a5967131fb58c160e5f92bbc961ba1a22b85"
 
   Publishers use the token itself:
-  export TEST_HUB_TOKEN="ths_Itl-rN2xWt77MMFWbio3kn8OqyNelvebooRMFnD6p2E"   # label: ci-github
-  test-hub publish results.xml --url https://… --project p --token-env TEST_HUB_TOKEN
+  export TEST_BASE_TOKEN="ths_Itl-rN2xWt77MMFWbio3kn8OqyNelvebooRMFnD6p2E"   # label: ci-github
+  test-base publish results.xml --url https://… --project p --token-env TEST_BASE_TOKEN
 
-  Test Hub keeps only the hash. Nothing can recover this token from the server.</code></pre>
+  Test Base keeps only the hash. Nothing can recover this token from the server.</code></pre>
 </div>
 
 <p>The token is 256 bits of <code>secrets.token_urlsafe</code> behind a <code>ths_</code> prefix.
@@ -618,14 +618,14 @@ token to every publisher, or for hashing a token that came out of a password man
 <div class="tablewrap"><table>
   <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>--token-env</code></td><td><code>TEST_HUB_TOKEN</code></td><td>Name of the
+    <tr><td><code>--token-env</code></td><td><code>TEST_BASE_TOKEN</code></td><td>Name of the
     environment variable holding the token to hash. There is no argument form, for the same reason
     <code>publish</code> has none.</td></tr>
   </tbody>
 </table></div>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ TEST_HUB_TOKEN='ths_…' test-hub token hash
+<pre><code>$ TEST_BASE_TOKEN='ths_…' test-base token hash
 pbkdf2_sha256$120000$84cf00d22b1abb3857b796badcfb460d$266c36495c2a60ff1ebc6d6c67821e9bcfd60e231d8390bde1914c659541cee3</code></pre>
 </div>
 
@@ -635,15 +635,15 @@ Unlike every other failure on this page, an unset variable here exits <b>2</b> t
 than through the error taxonomy:</p>
 
 <div class="codeblock" data-lang="output">
-<pre><code>  environment variable TEST_HUB_TOKEN is not set or is empty
+<pre><code>  environment variable TEST_BASE_TOKEN is not set or is empty
 # exit 2</code></pre>
 </div>
 
 <h2 id="exit-codes">Exit codes</h2>
 
-<p>Every deliberate failure in Test Hub is one of a small set of error classes, and each class
+<p>Every deliberate failure in Test Base is one of a small set of error classes, and each class
 carries both an HTTP status and an exit code. They are mapped to HTTP in one place and to an exit
-code in one place, so <code>test-hub ingest</code> and <code>POST /api/v1/imports</code> disagree
+code in one place, so <code>test-base ingest</code> and <code>POST /api/v1/imports</code> disagree
 about nothing except the transport. A CI step can therefore branch on <em>why</em> it failed rather
 than only on the fact that it did.</p>
 
@@ -651,7 +651,7 @@ than only on the fact that it did.</p>
   <thead><tr><th>Exit</th><th>Error class</th><th><code>error</code> code</th><th>HTTP</th><th>Means</th></tr></thead>
   <tbody>
     <tr><td><code>0</code></td><td>—</td><td>—</td><td>—</td><td>Success.</td></tr>
-    <tr><td><code>1</code></td><td><code>TestHubError</code></td><td><code>test_hub_error</code></td><td>500</td>
+    <tr><td><code>1</code></td><td><code>TestBaseError</code></td><td><code>test_base_error</code></td><td>500</td>
     <td>The base class, and also where anything unanticipated lands — including a failed
     <code>publish</code> and an invalid setting value.</td></tr>
     <tr><td><code>2</code></td><td><code>ValidationError</code></td><td><code>validation_error</code></td><td>422</td>
@@ -673,7 +673,7 @@ than only on the fact that it did.</p>
     <tr><td><code>6</code></td><td><code>PayloadTooLargeError</code></td><td><code>payload_too_large</code></td><td>413</td>
     <td>A report, an artifact or a decompressed upload past its configured ceiling.</td></tr>
     <tr><td><code>78</code></td><td><code>ConfigurationError</code></td><td><code>configuration_error</code></td><td>500</td>
-    <td><code>EX_CONFIG</code>. Test Hub was asked to start, or to run, in a state that is not safe
+    <td><code>EX_CONFIG</code>. Test Base was asked to start, or to run, in a state that is not safe
     or not coherent.</td></tr>
     <tr><td><code>130</code></td><td>—</td><td>—</td><td>—</td><td>Ctrl-C. Prints
     <code>interrupted</code> and stops.</td></tr>
@@ -685,8 +685,8 @@ Kubernetes, a Compose healthcheck — can tell "you configured this wrong" apart
 and stop restarting something that will never come up.</p>
 
 <div class="codeblock" data-lang="shell" data-caption="Branching on the reason, verified against a 1 KB limit">
-<pre><code>$ TEST_HUB_MAX_REPORT_BYTES=1024 test-hub ingest results.xml --project payments-api
-error: report exceeds the 1024 byte limit (TEST_HUB_MAX_REPORT_BYTES); split the upload or raise the limit
+<pre><code>$ TEST_BASE_MAX_REPORT_BYTES=1024 test-base ingest results.xml --project payments-api
+error: report exceeds the 1024 byte limit (TEST_BASE_MAX_REPORT_BYTES); split the upload or raise the limit
   limit_bytes: 1024
 
 $ echo $?
@@ -699,8 +699,8 @@ along with the message itself. Standard output stays clean, so <code>--json</cod
 
 <div class="note note--info"><span class="note__title">Two honest gaps</span>Codes 3, 4 and 5 are
 defined and are what the HTTP API returns, but the CLI does not currently reach them: the SDK
-client raises its own <code>TestHubClientError</code>, which is not part of the taxonomy, so an
+client raises its own <code>TestBaseClientError</code>, which is not part of the taxonomy, so an
 authentication failure during <code>publish</code> exits 1 with a traceback. Likewise an invalid
-value for a <code>TEST_HUB_*</code> variable surfaces as a Pydantic
+value for a <code>TEST_BASE_*</code> variable surfaces as a Pydantic
 <code>ValidationError</code> traceback and exit 1 rather than exit 78. Both were verified against
 0.1.0.</div>

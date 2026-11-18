@@ -1,6 +1,6 @@
 """Read-only units of work, and why they exist.
 
-SQLite serializes writers. Test Hub takes the write lock up front
+SQLite serializes writers. Test Base takes the write lock up front
 (``BEGIN IMMEDIATE``) so two publishers queue instead of deadlocking on a lock
 upgrade — but that means *any* transaction holds the write lock for its whole
 life, including one that only ever reads. A retention plan walks every run in
@@ -16,8 +16,8 @@ from typing import Any
 
 import pytest
 
-from test_hub.service.imports import ImportRequest, ImportService
-from test_hub.storage.base import RunFilter
+from test_base.service.imports import ImportRequest, ImportService
+from test_base.storage.base import RunFilter
 from tests.paths import junit
 
 pytestmark = pytest.mark.slow
@@ -103,8 +103,8 @@ def test_the_longest_read_uses_a_read_only_scope(context: Any) -> None:
     seed(context)
     from datetime import timedelta
 
-    from test_hub.domain.models import utcnow
-    from test_hub.service.retention import RetentionPolicy, RetentionService
+    from test_base.domain.models import utcnow
+    from test_base.service.retention import RetentionPolicy, RetentionService
 
     opened: list[bool] = []
     original = context.uow_factory

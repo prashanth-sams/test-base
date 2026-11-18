@@ -1,31 +1,31 @@
-# The `test-hub-report` JSON format
+# The `test-base-report` JSON format
 
-Test Hub's own report format, for when your framework has no JUnit writer or
+Test Base's own report format, for when your framework has no JUnit writer or
 when JUnit XML would lose something you care about. It is the reference
 publisher contract: everything the canonical model can hold is expressible here,
 which is not true of JUnit XML.
 
-Implemented in [`adapters/canonical_json.py`](../../src/test_hub/adapters/canonical_json.py).
+Implemented in [`adapters/canonical_json.py`](../../src/test_base/adapters/canonical_json.py).
 The [event contract](../events.md) is the lower-level alternative.
 
 ## The rule about `kind`
 
-Every document **must** declare `"kind": "test-hub-report"` (or
-`"test-hub-events"`). This is not ceremony. A format that claimed "any JSON
+Every document **must** declare `"kind": "test-base-report"` (or
+`"test-base-events"`). This is not ceremony. A format that claimed "any JSON
 object with a `tests` key" would happily swallow a coverage report, ESLint
 output or half of a `package.json`, and each of those would arrive as a silently
-wrong run with a plausible-looking pass rate. Test Hub does not advertise support
+wrong run with a plausible-looking pass rate. Test Base does not advertise support
 for arbitrary JSON, so it does not accept it: input without a recognised `kind`
 is a `415` listing what the server does accept.
 
 ## A complete example
 
-Everything below was imported with `test-hub ingest`; the output further down is
+Everything below was imported with `test-base ingest`; the output further down is
 that import's real result.
 
 ```json
 {
-  "kind": "test-hub-report",
+  "kind": "test-base-report",
   "schema_version": 1,
   "run": {
     "name": "nightly e2e #418",
@@ -96,12 +96,12 @@ that import's real result.
 ```
 
 ```shell
-$ test-hub ingest report.json --project storefront-web
+$ test-base ingest report.json --project storefront-web
 ```
 
 ```
   imported run 3f2a91c4-6d0b-4e17-9a55-1c0d2b4e77a8
-  adapter   testhub-json (detected, 100% confident)
+  adapter   testbase-json (detected, 100% confident)
   project   storefront-web
   4 tests  2 passed  1 failed  1 skipped  1 flaky  66.7% pass
 ```
@@ -157,11 +157,11 @@ implicitly. Declare suites when you want a nested tree or per-suite timings.
 | `suite_path` | **Required.** Ties the test to a suite and forms part of its identity. |
 | `class_name` | Class, describe block or feature. Part of the identity. |
 | `params` | An object, an array, or a pre-rendered string. Object keys are sorted, so `{b,a}` and `{a,b}` are one test. |
-| `status` | Any word [`normalize_status`](../../src/test_hub/domain/status.py) knows — `passed`, `failed`, `error`, `skipped`, `xfailed`, `xpassed`, and dozens of dialect spellings. Unrecognised words become `unknown` **and raise a warning**; they never quietly become a pass. |
+| `status` | Any word [`normalize_status`](../../src/test_base/domain/status.py) knows — `passed`, `failed`, `error`, `skipped`, `xfailed`, `xpassed`, and dozens of dialect spellings. Unrecognised words become `unknown` **and raise a warning**; they never quietly become a pass. |
 | `duration_ms` | Integer milliseconds. |
 | `file`, `owner`, `tags`, `markers`, `worker` | Optional metadata. |
 | `failure` | `{type, message, stack_trace, expected, actual}` — all optional. |
-| `stdout`, `stderr`, `logs` | Captured output. Truncated past `TEST_HUB_MAX_TEXT_FIELD_BYTES`, and flagged when truncated rather than silently cut. |
+| `stdout`, `stderr`, `logs` | Captured output. Truncated past `TEST_BASE_MAX_TEXT_FIELD_BYTES`, and flagged when truncated rather than silently cut. |
 | `skip_reason` | Why it was skipped. |
 | `attempts` | Retries — see below. |
 | `attempt_number` | The other way to express retries. |
@@ -206,8 +206,8 @@ as two tests inflates the count and makes the pass rate wrong.
 
 ## Identity
 
-Suite and test identities are **derived, never carried**. Test Hub computes them
-with [`test_hub.domain.identity`](../../src/test_hub/domain/identity.py) from
+Suite and test identities are **derived, never carried**. Test Base computes them
+with [`test_base.domain.identity`](../../src/test_base/domain/identity.py) from
 project, suite path, class name, test name and normalized parameters — never from
 timestamps, line numbers, shard ids or run ids.
 
@@ -241,7 +241,7 @@ Importing the same file twice against the same `run.id` therefore applies **zero
 new events rather than doubling the run:
 
 ```shell
-$ test-hub ingest report.json --project storefront-web --run-id 3f2a91c4-... --json | jq '{events_applied, events_ignored}'
+$ test-base ingest report.json --project storefront-web --run-id 3f2a91c4-... --json | jq '{events_applied, events_ignored}'
 { "events_applied": 0, "events_ignored": 12 }
 ```
 
@@ -251,7 +251,7 @@ executions of the same suite are two runs.
 ## Versioning
 
 `schema_version` is **refused**, not coerced, when this build does not speak it.
-An older Test Hub reading a newer document cannot know which fields changed
+An older Test Base reading a newer document cannot know which fields changed
 meaning, and a wrong pass rate is worse than a failed import.
 
 ## The raw alternative
@@ -259,7 +259,7 @@ meaning, and a wrong pass rate is worse than a failed import.
 If you already speak the [event contract](../events.md), send events directly:
 
 ```json
-{"kind": "test-hub-events", "schema_version": 1, "events": [ /* CloudEvents envelopes */ ]}
+{"kind": "test-base-events", "schema_version": 1, "events": [ /* CloudEvents envelopes */ ]}
 ```
 
 Sequence numbers are preserved — they are the file's statement about ordering,

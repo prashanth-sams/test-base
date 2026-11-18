@@ -1,5 +1,5 @@
 {
-  "kind": "test-hub-report",
+  "kind": "test-base-report",
   "schema_version": 1,
   "run": {
     "id": "4f9a2c11-8b3d-4e77-9c0a-2d5e6f7a8b90",

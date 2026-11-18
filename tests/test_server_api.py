@@ -14,10 +14,10 @@ from typing import Any
 
 import pytest
 
-from test_hub.api.app import create_app
-from test_hub.api.security import hash_token
-from test_hub.config import Settings
-from test_hub.service.runtime import create_context
+from test_base.api.app import create_app
+from test_base.api.security import hash_token
+from test_base.config import Settings
+from test_base.service.runtime import create_context
 
 SERVER = "/api/v1/server"
 
@@ -51,15 +51,15 @@ def test_the_local_dashboard_sees_where_its_data_lives(client: Any, context: Any
     assert database["location"] == context.database.location
     assert database["server"].startswith(database["label"] + " ")
     assert body["artifacts_dir"] == str(context.settings.resolved_artifacts_dir)
-    assert body["settings_file"] is None, "conftest points TEST_HUB_CONFIG at no file"
+    assert body["settings_file"] is None, "conftest points TEST_BASE_CONFIG at no file"
 
 
 def test_the_settings_file_is_named_once_init_has_saved_one(
     client: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     saved = tmp_path / "config.env"
-    saved.write_text("# saved by test-hub init\n", encoding="utf-8")
-    monkeypatch.setenv("TEST_HUB_CONFIG", str(saved))
+    saved.write_text("# saved by test-base init\n", encoding="utf-8")
+    monkeypatch.setenv("TEST_BASE_CONFIG", str(saved))
     assert client.get(SERVER).json()["settings_file"] == str(saved)
 
 
@@ -91,7 +91,7 @@ def test_an_admin_token_sees_the_details(tmp_path: Path) -> None:
         with test_client as api:
             body = api.get(SERVER, headers={"X-API-Key": "ths_admin"}).json()
             assert body["admin"] is True
-            assert body["database"]["location"] == str(tmp_path / "data" / "test-hub.db")
+            assert body["database"]["location"] == str(tmp_path / "data" / "test-base.db")
     finally:
         context.close()
 

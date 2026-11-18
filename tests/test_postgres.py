@@ -1,6 +1,6 @@
 """PostgreSQL-only behaviour: what replaced SQLite's single write lock.
 
-Skipped unless ``TEST_HUB_TEST_DATABASE_URL`` points at a server. The rest of
+Skipped unless ``TEST_BASE_TEST_DATABASE_URL`` points at a server. The rest of
 the suite already runs against PostgreSQL in that mode; these tests cover what
 only PostgreSQL has — writers that genuinely run in parallel, the per-run lock
 that keeps the fold correct anyway, and the startup race between two containers.
@@ -19,10 +19,10 @@ import pytest
 import sqlalchemy as sa
 from typer.testing import CliRunner
 
-from test_hub.config import Settings
-from test_hub.service.runtime import create_context
-from test_hub.storage import create_database
-from test_hub.storage.base import RunFilter
+from test_base.config import Settings
+from test_base.service.runtime import create_context
+from test_base.storage import create_database
+from test_base.storage.base import RunFilter
 from tests.conftest import EventFactory
 
 pytestmark = [pytest.mark.postgres, pytest.mark.slow]
@@ -127,7 +127,7 @@ def test_counters_are_bigint(context: Any) -> None:
     assert {key: widths[key] for key in COUNTERS} == dict.fromkeys(COUNTERS, "BIGINT")
 
 
-def test_reset_drops_only_test_hubs_own_tables(postgres_url: str, tmp_path: Path) -> None:
+def test_reset_drops_only_test_bases_own_tables(postgres_url: str, tmp_path: Path) -> None:
     """`demo --reset` on a server must not take someone else's table with it."""
     database = create_database(Settings(data_dir=tmp_path, database_url=postgres_url))
     try:
@@ -146,14 +146,14 @@ def test_reset_drops_only_test_hubs_own_tables(postgres_url: str, tmp_path: Path
 
 
 def test_db_check_reports_postgresql(postgres_url: str, tmp_path: Path) -> None:
-    from test_hub.cli import _register
-    from test_hub.cli import app as cli_app
+    from test_base.cli import _register
+    from test_base.cli import app as cli_app
 
     _register()
-    env = {key: value for key, value in os.environ.items() if not key.startswith("TEST_HUB_")}
+    env = {key: value for key, value in os.environ.items() if not key.startswith("TEST_BASE_")}
     env |= {
-        "TEST_HUB_DATA_DIR": str(tmp_path / "data"),
-        "TEST_HUB_DATABASE_URL": postgres_url,
+        "TEST_BASE_DATA_DIR": str(tmp_path / "data"),
+        "TEST_BASE_DATABASE_URL": postgres_url,
         "NO_COLOR": "1",
     }
     runner = CliRunner()

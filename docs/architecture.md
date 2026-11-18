@@ -1,6 +1,6 @@
 # Architecture
 
-How Test Hub is put together, and why. The decisions and the alternatives that
+How Test Base is put together, and why. The decisions and the alternatives that
 were rejected are in [ADR-0001](adr/0001-architecture.md); this document
 describes the system as it actually exists, with file paths, so that a reader can
 go and check.
@@ -9,8 +9,8 @@ go and check.
 
 ```
                     ┌─────────────────────────────────────────┐
-  JUnit XML ──┐     │              test_hub.adapters          │
-  Test Hub    ├────▶│   detect() → parse() → DomainEvent[]     │
+  JUnit XML ──┐     │              test_base.adapters          │
+  Test Base    ├────▶│   detect() → parse() → DomainEvent[]     │
   JSON      ──┘     └───────────────────┬─────────────────────┘
                                         │
   REST publisher ───────────────────────┤   (same events, different origin)
@@ -45,7 +45,7 @@ cli ──▶ api ──▶ service ──▶ storage ──▶ (sqlite / filesy
  └──▶ sdk ─(http)─▶ api
 ```
 
-`test_hub.domain` imports nothing else from the package. That is not tidiness for
+`test_base.domain` imports nothing else from the package. That is not tidiness for
 its own sake: it means an adapter, a publisher or a test can depend on the
 contract without pulling in FastAPI, SQLAlchemy or a database, and it means a
 cycle shows up immediately as an `ImportError` rather than as a slow build.
@@ -55,12 +55,12 @@ logic wants to reach across those lines, it belongs in `service`.
 
 ## The write path
 
-There is exactly one, and everything funnels into it. `test-hub ingest`,
+There is exactly one, and everything funnels into it. `test-base ingest`,
 `POST /api/v1/imports`, `POST /api/v1/runs/{id}/events` and the SDK all end at
 `EventRepository.apply_events`.
 
 1. **Parse.** An adapter turns bytes into
-   [`DomainEvent`](../src/test_hub/domain/events.py) objects — a CloudEvents 1.0
+   [`DomainEvent`](../src/test_base/domain/events.py) objects — a CloudEvents 1.0
    envelope with `workspaceid`, `runid` and a per-run `sequence`. The adapter
    never touches the database, which is what makes it unit-testable against a
    fixture file and what makes a file import and a live publisher literally the
@@ -89,7 +89,7 @@ test that failed and then passed is green *and* flaky, and both facts survive.
 
 `RunRepository` returns canonical Pydantic models, never ORM objects. The
 database's shape will change long before the wire contract should, so nothing
-outside `test_hub.storage` ever sees a `RunRow`.
+outside `test_base.storage` ever sees a `RunRow`.
 
 Two altitudes, kept deliberately apart:
 
@@ -101,7 +101,7 @@ Two altitudes, kept deliberately apart:
 
 ### Read transactions do not take the write lock
 
-SQLite serializes writers, and Test Hub takes the write lock up front
+SQLite serializes writers, and Test Base takes the write lock up front
 (`BEGIN IMMEDIATE`) so that two publishers *queue* rather than deadlocking on a
 lock upgrade. The cost is that any transaction holds that lock for its whole
 life — including one that only reads.
@@ -141,7 +141,7 @@ The seam earns its keep twice over:
 - **The browser-side arithmetic has one home.** When a filter the API cannot
   express forces the client to fetch runs and refine them, the counts have to be
   recomputed — and they have to agree, to the decimal, with
-  `test_hub.domain.metrics`. Every formula in `10-provider.js` is a transcription
+  `test_base.domain.metrics`. Every formula in `10-provider.js` is a transcription
   of that module, and says which one.
 
 ### What the detail pages cost
@@ -180,7 +180,7 @@ a page's, because a page's window and filters are the reader's question about
 that page, and the panel answering it too would change every time a filter did.
 It is one `GET /overview?window_hours=24`: that answer already carries the live
 runs, the newest runs and an hourly trend, and the server computes it once per
-change however many dashboards ask (`test_hub.service.coalesce`). The store's
+change however many dashboards ask (`test_base.service.coalesce`). The store's
 `activity` section loads it only while the panel is on screen, and reloads it
 on a live change through the same one-at-a-time guard as every other section,
 so a burst of results costs a handful of requests, not one per result. The
@@ -196,17 +196,17 @@ rather than going missing:
 |---|---|---|
 | Screenshots | `ArtifactKind.SCREENSHOT` / `.VIDEO` | Real. A gallery, images served from `/api/v1/artifacts/{id}` under the existing `img-src 'self'`; video is linked, never embedded, because `media-src` is not in the CSP. |
 | API Logs | `ArtifactKind.LOG` / `.TRACE`, and `stdout` / `stderr` / `logs` per attempt | Shows those, and states in a banner that there is **no request/response object** in the schema — nothing can be filtered by status code or endpoint. |
-| Test Coverage | `ArtifactKind.COVERAGE` | Lists the stored reports. Test Hub does not parse a percentage out of them, so the page prints no coverage figure and draws no trend. |
+| Test Coverage | `ArtifactKind.COVERAGE` | Lists the stored reports. Test Base does not parse a percentage out of them, so the page prints no coverage figure and draws no trend. |
 | Test Steps | nothing | The finest grain recorded is the attempt. The page renders `attempt.metadata.steps` when a publisher supplies it — an interim convention, not a model — and otherwise says how many attempts it checked and found none. |
 
 The rule they follow: an empty page names what would fill it. "No screenshots in
 the last five runs" is a fact about the suite, and it is the fact somebody
 clicked the link to find out.
 
-`test-hub demo` publishes a sample of each kind — screenshots for the browser
+`test-base demo` publishes a sample of each kind — screenshots for the browser
 suite's failures, a request log, a coverage report, a trace — so the three pages
 can be judged without wiring up a publisher first. Every byte of it is generated
-by `test_hub.demo.evidence`, including the PNGs.
+by `test_base.demo.evidence`, including the PNGs.
 
 ## The SSE bus
 
@@ -247,7 +247,7 @@ dashboard ever hears about them.
 `storage/base.py` declares four protocols — `RunRepository`, `EventRepository`,
 `ArtifactStore`, `EventBus` — plus `UnitOfWork` to group them into a transaction.
 The shipped implementations are SQLite or PostgreSQL, chosen by
-`TEST_HUB_DATABASE_URL`, and a local filesystem.
+`TEST_BASE_DATABASE_URL`, and a local filesystem.
 
 | Protocol | Today | Where it would go next |
 |---|---|---|
@@ -269,7 +269,7 @@ populated events table later is the migration nobody wants to write.
 ## Frontend
 
 No framework, no bundler, no CDN, no Node at build or run time. Classic scripts
-sharing one namespace on `window.TestHub`, with the load order recorded once in
+sharing one namespace on `window.TestBase`, with the load order recorded once in
 `web/assets/manifest.json` and asserted against `index.html` by the test suite.
 Nothing is fetched from a remote origin, so an air-gapped install renders exactly
 like a connected one.

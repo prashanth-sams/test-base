@@ -1,4 +1,4 @@
-<!--META {"title": "CI integrations", "eyebrow": "Operating it", "description": "Publishing results from GitHub Actions, Jenkins or anything else that can make an HTTP request.", "lede": "There is no Test Hub plugin to install. Every CI system here uses curl or the test-hub CLI against the same REST API, so the pattern transfers to whichever one you actually use."} -->
+<!--META {"title": "CI integrations", "eyebrow": "Operating it", "description": "Publishing results from GitHub Actions, Jenkins or anything else that can make an HTTP request.", "lede": "There is no Test Base plugin to install. Every CI system here uses curl or the test-base CLI against the same REST API, so the pattern transfers to whichever one you actually use."} -->
 
 <h2 id="the-shape">The shape of it</h2>
 
@@ -17,15 +17,15 @@
 
 <h2 id="token">First, a token</h2>
 
-<p>On any machine with Test Hub installed:</p>
+<p>On any machine with Test Base installed:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub token create --label ci</code></pre>
+<pre><code>$ test-base token create --label ci</code></pre>
 </div>
 
 <p>It prints two things. The <strong>token</strong> goes into your CI system's secret
 store. The <strong>hash</strong> goes into the server's
-<code>TEST_HUB_API_TOKEN_HASHES</code>. The server never sees the token, and nothing can
+<code>TEST_BASE_API_TOKEN_HASHES</code>. The server never sees the token, and nothing can
 recover it from the server if you lose it — create another and remove the old hash.</p>
 
 <h2 id="on-finish">Publish when the suite finishes</h2>
@@ -39,11 +39,11 @@ recover it from the server if you lose it — create another and remove the old 
       - name: Publish results
         if: always()
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
-          TEST_HUB_URL: https://test-hub.internal
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
+          TEST_BASE_URL: https://test-base.internal
         run: |
-          curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/imports" \
-            -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+          curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/imports" \
+            -H "Authorization: Bearer $TEST_BASE_TOKEN" \
             -F "file=@results.xml" \
             -F "project=payments-api" -F "team=payments" -F "type=component" \
             -F "environment=ci" \
@@ -65,8 +65,8 @@ failed, which is the run you most wanted to see. And
 <pre><code>pipeline {
   agent any
   environment {
-    TEST_HUB_URL   = 'https://test-hub.internal'
-    TEST_HUB_TOKEN = credentials('test-hub-token')
+    TEST_BASE_URL   = 'https://test-base.internal'
+    TEST_BASE_TOKEN = credentials('test-base-token')
   }
   stages {
     stage('Test') {
@@ -78,8 +78,8 @@ failed, which is the run you most wanted to see. And
     always {
       sh '''
         set -eu
-        curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/imports" \
-          -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+        curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/imports" \
+          -H "Authorization: Bearer $TEST_BASE_TOKEN" \
           -F "file=@results.xml" \
           -F "project=payments-api" -F "team=payments" -F "type=component" \
           -F "branch=${BRANCH_NAME:-$GIT_BRANCH}" -F "commit=${GIT_COMMIT}" \
@@ -98,12 +98,12 @@ failed, which is the run you most wanted to see. And
 <h3 id="cli-form">Or the CLI, if Python is already there</h3>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ pip install test-hub
-$ test-hub publish results.xml \
-    --url https://test-hub.internal \
+<pre><code>$ pip install test-base
+$ test-base publish results.xml \
+    --url https://test-base.internal \
     --project payments-api --team payments --type component \
     --branch "$GIT_BRANCH" --commit "$GIT_COMMIT" \
-    --token-env TEST_HUB_TOKEN</code></pre>
+    --token-env TEST_BASE_TOKEN</code></pre>
 </div>
 
 <p><code>--token-env</code> names the variable. The value never appears on the command
@@ -131,20 +131,20 @@ server turns the key into one run id, so no job has to run first to generate one
       - run: pytest --junitxml=results.xml --shard=${{ matrix.shard }}/4
       - if: always()
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
         run: |
-          test-hub publish results.xml \
-            --url https://test-hub.internal \
+          test-base publish results.xml \
+            --url https://test-base.internal \
             --project payments-api --type component \
             --run-key "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --shard ${{ matrix.shard }}/4 \
-            --token-env TEST_HUB_TOKEN</code></pre>
+            --token-env TEST_BASE_TOKEN</code></pre>
 </div>
 
 <div class="codeblock" data-lang="groovy" data-caption="Jenkins — every parallel branch, its own shard">
 <pre><code>sh """
-  test-hub publish ${name}.xml --url "\$TEST_HUB_URL" --project payments-api \
-    --run-key "\$BUILD_TAG" --shard ${shard} --token-env TEST_HUB_TOKEN
+  test-base publish ${name}.xml --url "\$TEST_BASE_URL" --project payments-api \
+    --run-key "\$BUILD_TAG" --shard ${shard} --token-env TEST_BASE_TOKEN
 """</code></pre>
 </div>
 
@@ -156,7 +156,7 @@ have finished. A shard with several report files passes them all to one
 <p>Re-running a shard is safe. An identical report changes nothing, and a re-run that
 turns a failure green becomes the test's second attempt, so the test shows as flaky
 instead of the failure vanishing. Keep <code>$GITHUB_RUN_ATTEMPT</code> in the key to make
-"Re-run jobs" a new Test Hub run instead.</p>
+"Re-run jobs" a new Test Base run instead.</p>
 
 <h2 id="streaming">Stream while the suite runs</h2>
 
@@ -164,21 +164,21 @@ instead of the failure vanishing. Keep <code>$GITHUB_RUN_ATTEMPT</code> in the k
 retry.</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>RUN=$(curl --fail-with-body -sS -X POST "$HUB/api/v1/runs" \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+<pre><code>RUN=$(curl --fail-with-body -sS -X POST "$BASE/api/v1/runs" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -H 'content-type: application/json' \
   -d '{"project_key":"storefront-web","test_type":"e2e"}' | jq -r .id)
 
-# … the suite POSTs to $HUB/api/v1/runs/$RUN/events as tests finish …
+# … the suite POSTs to $BASE/api/v1/runs/$RUN/events as tests finish …
 
-curl --fail-with-body -sS -X POST "$HUB/api/v1/runs/$RUN/finish" \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+curl --fail-with-body -sS -X POST "$BASE/api/v1/runs/$RUN/finish" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -H 'content-type: application/json' -d '{}'</code></pre>
 </div>
 
 <p>Results appear in every connected dashboard within a couple of seconds, with a LIVE
 badge on the run. A cancelled job that never reaches the close step leaves the run open,
-which is the honest representation: nobody told Test Hub it finished.</p>
+which is the honest representation: nobody told Test Base it finished.</p>
 
 <p>The <a href="python-sdk.html">Python SDK</a> wraps this if you are writing a framework
 plugin; the <a href="rest-api.html">REST API</a> is the whole contract if you are not.</p>
@@ -186,8 +186,8 @@ plugin; the <a href="rest-api.html">REST API</a> is the whole contract if you ar
 <h2 id="artifacts">Screenshots and traces</h2>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>curl --fail-with-body -sS -X POST "$HUB/api/v1/runs/$RUN/artifacts" \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+<pre><code>curl --fail-with-body -sS -X POST "$BASE/api/v1/runs/$RUN/artifacts" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -F "file=@test-results/failure.png" \
   -F "kind=screenshot" -F "test_id=$TEST_ID"</code></pre>
 </div>
@@ -204,10 +204,10 @@ plugin; the <a href="rest-api.html">REST API</a> is the whole contract if you ar
     <tr><td>Results only appear when tests pass</td><td>Missing <code>if: always()</code> / publishing in <code>post { success }</code>, or a failing test command aborting the stage.</td></tr>
     <tr><td>Four runs instead of one</td><td>The shards did not share a <code>--run-key</code>.</td></tr>
     <tr><td>The run never leaves <em>running</em></td><td>A shard never published — its job failed before the publish step. Close the run with <code>POST /api/v1/runs/{id}/finish</code>.</td></tr>
-    <tr><td><code>415 unknown_format</code></td><td>Not JUnit XML or Test Hub JSON. <code>GET /api/v1/adapters</code> lists what this server accepts.</td></tr>
+    <tr><td><code>415 unknown_format</code></td><td>Not JUnit XML or Test Base JSON. <code>GET /api/v1/adapters</code> lists what this server accepts.</td></tr>
     <tr><td><code>401 unauthorized</code></td><td>The secret is unset — in most CI systems a missing secret expands to an empty string rather than failing.</td></tr>
     <tr><td>Branch shows as <code>HEAD</code> or <code>&lt;n&gt;/merge</code></td><td>On a GitHub pull request <code>GITHUB_REF_NAME</code> is the merge ref; use <code>github.head_ref</code>. On Jenkins prefer <code>BRANCH_NAME</code> over <code>GIT_BRANCH</code>, which includes the remote.</td></tr>
-    <tr><td>Publish times out on a large report</td><td>Raise <code>--timeout</code>, and check <code>TEST_HUB_MAX_REPORT_BYTES</code> on the server. Gzipped reports are accepted and decompressed with their own limit.</td></tr>
+    <tr><td>Publish times out on a large report</td><td>Raise <code>--timeout</code>, and check <code>TEST_BASE_MAX_REPORT_BYTES</code> on the server. Gzipped reports are accepted and decompressed with their own limit.</td></tr>
   </tbody>
 </table>
 </div>

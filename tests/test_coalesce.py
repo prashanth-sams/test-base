@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from test_hub.service.coalesce import Coalescer
+from test_base.service.coalesce import Coalescer
 
 
 class Gate:

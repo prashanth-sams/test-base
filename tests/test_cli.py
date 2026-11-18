@@ -11,15 +11,15 @@ from typing import Any
 import pytest
 from typer.testing import CliRunner
 
-from test_hub.cli import app as cli_app
-from test_hub.config import reset_settings_cache
-from test_hub.version import __version__
+from test_base.cli import app as cli_app
+from test_base.config import reset_settings_cache
+from test_base.version import __version__
 from tests.paths import junit
 
 
 @pytest.fixture
 def runner() -> CliRunner:
-    from test_hub.cli import _register
+    from test_base.cli import _register
 
     _register()
     return CliRunner()
@@ -28,9 +28,9 @@ def runner() -> CliRunner:
 @pytest.fixture
 def cli_env(tmp_path: Path) -> dict[str, str]:
     """A clean environment pointed at a throwaway data directory."""
-    env = {key: value for key, value in os.environ.items() if not key.startswith("TEST_HUB_")}
-    env["TEST_HUB_DATA_DIR"] = str(tmp_path / "data")
-    env["TEST_HUB_STORE_RAW_REPORTS"] = "false"
+    env = {key: value for key, value in os.environ.items() if not key.startswith("TEST_BASE_")}
+    env["TEST_BASE_DATA_DIR"] = str(tmp_path / "data")
+    env["TEST_BASE_STORE_RAW_REPORTS"] = "false"
     return env
 
 
@@ -55,13 +55,13 @@ def test_formats_lists_the_installed_adapters(runner: CliRunner, cli_env: dict[s
     result = run(runner, cli_env, "formats")
     assert result.exit_code == 0
     assert "junit-xml" in result.stdout
-    assert "testhub-json" in result.stdout
+    assert "testbase-json" in result.stdout
 
 
 def test_formats_json_is_machine_readable(runner: CliRunner, cli_env: dict[str, str]) -> None:
     result = run(runner, cli_env, "formats", "--json")
     rows = json.loads(result.stdout)
-    assert {row["name"] for row in rows} >= {"junit-xml", "testhub-json"}
+    assert {row["name"] for row in rows} >= {"junit-xml", "testbase-json"}
 
 
 def test_ingest_imports_a_report(runner: CliRunner, cli_env: dict[str, str]) -> None:
@@ -129,9 +129,9 @@ def test_demo_is_deterministic(runner: CliRunner, tmp_path: Path) -> None:
     """A fixed seed keeps documentation screenshots matching the product."""
     outputs = []
     for index in range(2):
-        env = {k: v for k, v in os.environ.items() if not k.startswith("TEST_HUB_")}
-        env["TEST_HUB_DATA_DIR"] = str(tmp_path / f"run{index}")
-        from test_hub.cli import _register
+        env = {k: v for k, v in os.environ.items() if not k.startswith("TEST_BASE_")}
+        env["TEST_BASE_DATA_DIR"] = str(tmp_path / f"run{index}")
+        from test_base.cli import _register
 
         _register()
         result = CliRunner().invoke(
@@ -148,16 +148,16 @@ def test_token_create_prints_a_token_and_its_hash(
     assert result.exit_code == 0
     assert "ths_" in result.stdout
     assert "pbkdf2_sha256$" in result.stdout
-    assert "TEST_HUB_API_TOKEN_HASHES" in result.stdout
+    assert "TEST_BASE_API_TOKEN_HASHES" in result.stdout
 
 
 def test_token_hash_reads_the_environment_never_an_argument(
     runner: CliRunner, cli_env: dict[str, str]
 ) -> None:
     """A token in argv is world-readable in `ps` and lands in shell history."""
-    from test_hub.api.security import verify_token_hash
+    from test_base.api.security import verify_token_hash
 
-    cli_env["TEST_HUB_TOKEN"] = "a-secret-token"
+    cli_env["TEST_BASE_TOKEN"] = "a-secret-token"
     result = run(runner, cli_env, "token", "hash")
     assert result.exit_code == 0
     digest = result.stdout.strip()
@@ -171,7 +171,7 @@ def test_token_hash_reads_the_environment_never_an_argument(
 def test_token_hash_without_the_variable_set_fails_clearly(
     runner: CliRunner, cli_env: dict[str, str]
 ) -> None:
-    cli_env.pop("TEST_HUB_TOKEN", None)
+    cli_env.pop("TEST_BASE_TOKEN", None)
     result = runner.invoke(cli_app, ["token", "hash"], env=cli_env)
     assert result.exit_code == 2
 
@@ -202,7 +202,7 @@ def seed_old_run(runner: CliRunner, env: dict[str, str], project: str = "p") -> 
 def everything_said(result: Any) -> str:
     """All the ways a Typer run can report a failure, in one string.
 
-    A `TestHubError` reaches the console script through `main()`, which the
+    A `TestBaseError` reaches the console script through `main()`, which the
     runner does not call, so it arrives here as `result.exception`; a usage
     error goes to stderr; ordinary output goes to stdout.
     """
@@ -239,14 +239,14 @@ def test_prune_deletes_with_yes(runner: CliRunner, cli_env: dict[str, str]) -> N
 def test_prune_without_a_cutoff_explains_itself(runner: CliRunner, cli_env: dict[str, str]) -> None:
     result = runner.invoke(cli_app, ["prune"], env=cli_env)
     assert result.exit_code != 0
-    assert "TEST_HUB_RETENTION_DAYS" in everything_said(result)
+    assert "TEST_BASE_RETENTION_DAYS" in everything_said(result)
 
 
 def test_prune_reads_the_default_cutoff_from_the_setting(
     runner: CliRunner, cli_env: dict[str, str]
 ) -> None:
     seed_old_run(runner, cli_env)
-    env = {**cli_env, "TEST_HUB_RETENTION_DAYS": "1"}
+    env = {**cli_env, "TEST_BASE_RETENTION_DAYS": "1"}
     result = run(runner, env, "prune", "--keep-min", "0", "--dry-run")
     assert result.exit_code == 0
     assert "1 run(s) would be removed" in result.stdout

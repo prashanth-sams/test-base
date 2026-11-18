@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from test_hub.api.app import create_app
-from test_hub.api.security import generate_token, hash_token
-from test_hub.config import Settings
+from test_base.api.app import create_app
+from test_base.api.security import generate_token, hash_token
+from test_base.config import Settings
 from tests.paths import junit
 
 
@@ -36,7 +36,7 @@ def test_healthz_reports_version_schema_and_database(client: Any) -> None:
 
 def test_openapi_is_published_and_versioned(client: Any) -> None:
     spec = client.get("/api/openapi.json").json()
-    assert spec["info"]["title"] == "Test Hub"
+    assert spec["info"]["title"] == "Test Base"
     paths = spec["paths"]
     for required in (
         "/api/v1/imports",
@@ -71,7 +71,7 @@ def test_importing_a_report_returns_the_documented_shape(client: Any) -> None:
 
 def test_the_import_response_round_trips_into_the_domain_model(client: Any) -> None:
     """A client that reads a response and validates it must not be rejected."""
-    from test_hub.domain.models import ImportResult
+    from test_base.domain.models import ImportResult
 
     body = upload(client).json()
     assert ImportResult.model_validate(body).counts.pass_rate == body["counts"]["pass_rate"]
@@ -250,7 +250,7 @@ def test_runs_can_be_windowed_by_when_they_started(client: Any, context: Any) ->
     runs that started inside its span, and nothing older."""
     from datetime import timedelta
 
-    from test_hub.domain.models import utcnow
+    from test_base.domain.models import utcnow
     from tests.conftest import EventFactory
 
     def run_started(hours_ago: float) -> str:
@@ -336,7 +336,7 @@ def test_cors_is_off_by_default(client: Any) -> None:
 def secured(tmp_path: Any) -> Any:
     from fastapi.testclient import TestClient
 
-    from test_hub.service.runtime import create_context
+    from test_base.service.runtime import create_context
 
     token = generate_token()
     settings = Settings(
