@@ -9,7 +9,7 @@ build-backend = "hatchling.build"
 # the console script (`test-hub`) are unaffected by that change.
 name = "test-hub"
 dynamic = ["version"]
-description = "Universal test observability — every team, framework and test run in one place."
+description = "One live dashboard for every test run — any team, any framework, any CI."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"

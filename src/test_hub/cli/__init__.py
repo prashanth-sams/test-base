@@ -39,7 +39,7 @@ __all__ = ["app", "main"]
 
 app = typer.Typer(
     name="test-hub",
-    help="Universal test observability — every team, framework and test run in one place.",
+    help="One live dashboard for every test run — any team, any framework, any CI.",
     no_args_is_help=True,
     add_completion=True,
     rich_markup_mode="rich",

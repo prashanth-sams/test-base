@@ -59,7 +59,7 @@ logger = get_logger(__name__)
 API_PREFIX = "/api/v1"
 
 DESCRIPTION = """
-Universal test observability — every team, framework and test run in one place.
+One live dashboard for every test run — any team, any framework, any CI.
 
 Test Hub accepts test results from any language and any framework over plain
 HTTP. There is no required client library: `curl` is a first-class publisher.
@@ -246,7 +246,7 @@ def create_app(
         title="Test Hub",
         version=__version__,
         description=DESCRIPTION,
-        summary="Universal test observability — every team, framework and test run in one place.",
+        summary="One live dashboard for every test run — any team, any framework, any CI.",
         license_info={"name": "Apache-2.0", "identifier": "Apache-2.0"},
         lifespan=lifespan,
         root_path=settings.root_path,

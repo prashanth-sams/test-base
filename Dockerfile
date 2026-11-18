@@ -82,7 +82,7 @@ RUN python -m build --wheel --outdir /dist .
 FROM python:3.12-slim AS runtime
 
 LABEL org.opencontainers.image.title="Test Hub" \
-      org.opencontainers.image.description="Universal test observability — every team, framework and test run in one place." \
+      org.opencontainers.image.description="One live dashboard for every test run — any team, any framework, any CI." \
       org.opencontainers.image.source="https://github.com/prashanth-sams/test-hub" \
       org.opencontainers.image.documentation="https://prashanth-sams.github.io/test-hub/" \
       org.opencontainers.image.licenses="Apache-2.0"

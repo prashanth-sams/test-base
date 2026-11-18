@@ -33,7 +33,7 @@ CONTENT = ROOT / "content"
 OUT = ROOT / "docs"
 
 SITE_TITLE = "Test Hub"
-TAGLINE = "Universal test observability — every team, framework and test run in one place."
+TAGLINE = "One live dashboard for every test run — any team, any framework, any CI."
 REPO = "https://github.com/prashanth-sams/test-hub"
 PYPI = "https://pypi.org/project/test-hub/"
 
