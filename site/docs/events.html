@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Event contract · Test Hub</title>
+<title>Event contract · Test Base</title>
 <meta name="description" content="The CloudEvents 1.0 envelope, the eight event types and their payloads, sequence-number semantics, and the two independent idempotency mechanisms.">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
-<meta property="og:title" content="Event contract · Test Hub">
+<meta name="generator" content="test-base site/tools/build.py">
+<meta property="og:title" content="Event contract · Test Base">
 <meta property="og:description" content="The CloudEvents 1.0 envelope, the eight event types and their payloads, sequence-number semantics, and the two independent idempotency mechanisms.">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Test Hub">
+<meta property="og:site_name" content="Test Base">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script>
@@ -19,7 +19,7 @@
    localStorage throws outright in a browser configured to block site data. */
 (function () {
   var theme = null;
-  try { theme = localStorage.getItem('testHubDocsTheme'); } catch (e) { theme = null; }
+  try { theme = localStorage.getItem('testBaseDocsTheme'); } catch (e) { theme = null; }
   if (theme !== 'light' && theme !== 'dark') {
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,13 +40,13 @@
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="../index.html">
-      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span>
+      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections"><a href="../docs/getting-started.html">Docs</a><a href="../docs/dashboard-tour.html">Dashboard</a><a href="../docs/rest-api.html">API</a><a href="../docs/cli-reference.html">CLI</a><a href="../docs/deployment.html">Deploy</a></nav>
     <div class="topbar__spacer"></div>
     <button class="searchbtn" type="button" data-search-root="../" aria-label="Search the documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="searchbtn__label">Search</span><kbd class="searchbtn__kbd"><span class="searchbtn__mod">Ctrl</span>K</kbd></button>
-    <a class="iconbtn" href="https://github.com/prashanth-sams/test-hub" rel="noopener" title="Source on GitHub"
+    <a class="iconbtn" href="https://github.com/prashanth-sams/test-base" rel="noopener" title="Source on GitHub"
        aria-label="Source on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></a>
     <button class="iconbtn themetoggle" type="button" aria-label="Switch theme"
             aria-pressed="false" title="Switch theme">
@@ -106,7 +106,7 @@
 <header class="dochero">
   <span class="eyebrow">Contracts</span>
   <h1>Event contract</h1>
-  <p class="lede">Every write into Test Hub becomes a domain event, and events are the only thing that changes state. This page is the wire contract: what the envelope looks like on the network, what each of the eight types carries, and exactly what happens when you post the same thing twice.</p>
+  <p class="lede">Every write into Test Base becomes a domain event, and events are the only thing that changes state. This page is the wire contract: what the envelope looks like on the network, what each of the eight types carries, and exactly what happens when you post the same thing twice.</p>
 </header>
 <p>A JUnit XML file dropped on the CLI, a <code>POST /api/v1/imports</code> from a Jenkins
 job and a live publisher streaming results as they happen all converge on the same list of
@@ -115,13 +115,13 @@ run, a test or an attempt. That is what makes reposting safe, what makes a retry
 rather than an overwrite, and what makes the counts recomputable from the log at any time.</p>
 
 <p>The types are declared and validated in
-<code>src/test_hub/domain/events.py</code>, so everything below is enforced at the boundary
+<code>src/test_base/domain/events.py</code>, so everything below is enforced at the boundary
 rather than merely documented. A publisher in any language only has to produce this JSON.</p>
 
 <h2 id="envelope">The envelope</h2>
 
 <p>The outer shape is CloudEvents 1.0 in structured JSON mode — the seven core attributes —
-plus four Test Hub extension attributes and the typed <code>data</code> payload.</p>
+plus four Test Base extension attributes and the typed <code>data</code> payload.</p>
 
 <div class="tablewrap"><table>
   <thead><tr><th>Attribute</th><th>Type</th><th>Required</th><th>What it means</th></tr></thead>
@@ -131,7 +131,7 @@ plus four Test Hub extension attributes and the typed <code>data</code> payload.
     <tr><td><code>id</code></td><td>UUID</td><td>generated</td>
       <td>Unique <em>within a source</em>. With <code>source</code> it is the idempotency key of one event.</td></tr>
     <tr><td><code>source</code></td><td>string, 1–512</td><td>defaulted</td>
-      <td>Who produced it. Test Hub's own producers use <code>urn:test-hub:cli-ingest</code>, <code>urn:test-hub:api-import</code> and <code>urn:test-hub:api</code>; the default is <code>https://test-hub.dev/source/unknown</code>.</td></tr>
+      <td>Who produced it. Test Base's own producers use <code>urn:test-base:cli-ingest</code>, <code>urn:test-base:api-import</code> and <code>urn:test-base:api</code>; the default is <code>https://test-base.dev/source/unknown</code>.</td></tr>
     <tr><td><code>type</code></td><td>enum</td><td><b>yes</b></td>
       <td>One of the eight types below. The set is closed.</td></tr>
     <tr><td><code>time</code></td><td>RFC 3339, aware</td><td>defaults to now</td>
@@ -168,7 +168,7 @@ validation aliases: either form parses, and only the lowercase form is ever emit
 <pre><code>&gt;&gt;&gt; event = DomainEvent.model_validate({
 ...     "specversion": "1.0",
 ...     "id": "22222222-3333-4444-8555-666666666666",
-...     "source": "urn:test-hub:ci",
+...     "source": "urn:test-base:ci",
 ...     "type": "run.started",
 ...     "time": "2026-09-08T01:15:00Z",
 ...     "workspace_id": "4f9c1b2e-6a7d-5c3b-8e1f-2d3a4b5c6d7e",
@@ -188,7 +188,7 @@ the extension fields. The one place the raw spelling matters is when you are wri
 a language that has no such helper — and there, either spelling works.</p>
 
 <div class="note note--warn"><span class="note__title">Aliases, not synonyms</span>The aliases
-are accepted, not preserved. If you round-trip an event through Test Hub and compare it byte
+are accepted, not preserved. If you round-trip an event through Test Base and compare it byte
 for byte with what you sent, the extension keys will have changed spelling. Compare on
 <code>(source, id)</code> instead — that is the pair the store treats as identity.</div>
 
@@ -218,7 +218,7 @@ dashboard:</p>
 
 <p>This is the single most useful property of the contract during a first integration, and it
 is worth not loosening. The cost is real and worth stating: a publisher written against a
-future Test Hub that adds a field cannot send that field to an older server. That is the
+future Test Base that adds a field cannot send that field to an older server. That is the
 trade — a loud failure on the new field instead of a quiet loss of it.</p>
 
 <p>A <code>schemaversion</code> this build does not speak is refused for the same reason:</p>
@@ -230,7 +230,7 @@ schemaversion
   [type=value_error, input_value=2, input_type=int]</code></pre>
 </div>
 
-<p>An older Test Hub reading a newer event cannot know which fields changed meaning. A failed
+<p>An older Test Base reading a newer event cannot know which fields changed meaning. A failed
 import is recoverable by re-running the step; a wrong pass rate that nobody questions is not.
 Two more envelope-level rejections worth knowing, both real:
 <code>"time": "2026-09-08T01:15:00"</code> (no offset) gives <em>Input should have timezone
@@ -252,7 +252,7 @@ way in: <b>server, allocate one for me</b>. <code>RunService._assign_sequences</
 high-water mark, inside the same transaction that applies the batch, so two publishers posting
 concurrently receive disjoint blocks rather than both starting at 1.</p>
 
-<div class="codeblock" data-lang="python" data-caption="src/test_hub/service/runs.py, abridged"><div class="codeblock__head"><span class="codeblock__lang">python</span><span class="codeblock__cap">src/test_hub/service/runs.py, abridged</span></div>
+<div class="codeblock" data-lang="python" data-caption="src/test_base/service/runs.py, abridged"><div class="codeblock__head"><span class="codeblock__lang">python</span><span class="codeblock__cap">src/test_base/service/runs.py, abridged</span></div>
 <pre><code>if all(event.sequence &gt; 0 for event in events):
     return events                              # nothing to do
 cursor = uow.events.next_sequence(run_id)      # max(sequence) + 1, or 1
@@ -319,11 +319,11 @@ first event <code>1</code>. <code>DomainEvent.dedupe_key()</code> renders the pa
 <code>f"{source}\x1f{id}"</code> — a unit separator, because it cannot occur in either half.</p>
 
 <p>The canonical-JSON and JUnit adapters lean on this deliberately. They derive event ids as
-<code>uuid5(TEST_HUB_NAMESPACE, f"{source}\x1f{run_id}\x1f{sequence}\x1f{type}")</code> rather
+<code>uuid5(TEST_BASE_NAMESPACE, f"{source}\x1f{run_id}\x1f{sequence}\x1f{type}")</code> rather
 than randomly, so importing the same file twice against the same run applies zero events:</p>
 
 <div class="codeblock" data-lang="shell" data-caption="tests/fixtures/canonical/report.json, whose run block declares an id"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">tests/fixtures/canonical/report.json, whose run block declares an id</span></div>
-<pre><code>$ test-hub ingest tests/fixtures/canonical/report.json --project checkout-service --json</code></pre>
+<pre><code>$ test-base ingest tests/fixtures/canonical/report.json --project checkout-service --json</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output" data-caption="First import, then the identical command again"><div class="codeblock__head"><span class="codeblock__lang">output</span><span class="codeblock__cap">First import, then the identical command again</span></div>
@@ -356,7 +356,7 @@ returns <code>applied: 0</code> with <code>ignored</code> equal to the size of t
 handed.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ curl -sX POST "$HUB/api/v1/runs/$RUN/events" \
+<pre><code>$ curl -sX POST "$BASE/api/v1/runs/$RUN/events" \
     -H 'content-type: application/json' \
     -H 'X-Idempotency-Key: doc-batch-1' \
     -d @events.json</code></pre>
@@ -387,7 +387,7 @@ under a key that has been used before silently discards the batch.</div>
 <pre><code>run1 batch A (X-Idempotency-Key: pipeline-42-batch-1)  -&gt;  applied 5  ignored 0
 run2 batch B (X-Idempotency-Key: pipeline-42-batch-1)  -&gt;  applied 0  ignored 5
 
-$ curl -s "$HUB/api/v1/runs/$run2" | jq .counts.total
+$ curl -s "$BASE/api/v1/runs/$run2" | jq .counts.total
 0</code></pre>
 </div>
 
@@ -448,7 +448,7 @@ empty.</p>
 <pre><code>{
   "specversion": "1.0",
   "id": "e761b928-f70c-40bc-aaeb-92e976a6bde8",
-  "source": "urn:test-hub:api",
+  "source": "urn:test-base:api",
   "type": "run.queued",
   "time": "2026-09-09T03:28:35.117041Z",
   "datacontenttype": "application/json",
@@ -499,7 +499,7 @@ empty.</p>
 <pre><code>{
   "specversion": "1.0",
   "id": "5c036ec8-eaf1-42cb-8d73-87a42a26011f",
-  "source": "urn:test-hub:api",
+  "source": "urn:test-base:api",
   "type": "run.started",
   "time": "2026-09-09T03:28:35.117041Z",
   "datacontenttype": "application/json",
@@ -534,7 +534,7 @@ empty.</p>
 <pre><code>{
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000001",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "suite.started",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -580,7 +580,7 @@ rather than creating a second one — matched on
 <pre><code>{
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000002",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "test.started",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -628,7 +628,7 @@ outcome.</p>
 <pre><code>{
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000003",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "test.finished",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -661,7 +661,7 @@ incremented, a fresh event <code>id</code>:</p>
 <pre><code>{
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000004",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "test.finished",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -709,7 +709,7 @@ the text survives and the fact that it was moved is visible.</p>
 <pre><code>{
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000005",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "suite.finished",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -761,7 +761,7 @@ nothing; compare the <code>sha256</code> instead, which is correct in both respo
 <pre><code>{
   "specversion": "1.0",
   "id": "5b287064-273d-4ff6-b693-3a4d0e782fdd",
-  "source": "https://test-hub.dev/source/unknown",
+  "source": "https://test-base.dev/source/unknown",
   "type": "artifact.published",
   "time": "2026-09-09T03:29:01.356457Z",
   "datacontenttype": "application/json",
@@ -786,7 +786,7 @@ nothing; compare the <code>sha256</code> instead, which is correct in both respo
 </div>
 
 <p>Note that <code>source</code>: it is the default
-<code>https://test-hub.dev/source/unknown</code>, not <code>urn:test-hub:api</code> like the
+<code>https://test-base.dev/source/unknown</code>, not <code>urn:test-base:api</code> like the
 other server-generated events in the same run, because
 <code>RunService.add_artifact</code> builds its event without passing a source. It is cosmetic
 — dedupe is on the pair, and the pair is still unique — but it does mean a single run's log can
@@ -838,7 +838,7 @@ results either way. <code>duration_ms</code> is ignored the same way: a run fini
 <pre><code>{
   "specversion": "1.0",
   "id": "a386daec-e56c-4489-93b3-d65c1298f4a8",
-  "source": "urn:test-hub:api",
+  "source": "urn:test-base:api",
   "type": "run.finished",
   "time": "2026-09-09T03:29:01.343247Z",
   "datacontenttype": "application/json",
@@ -891,10 +891,10 @@ event: hello
 id: 0
 data: {"workspace_id":"b037a4b3-53f8-5326-a5d5-f5fad3c31052","replaying":false}
 
-event: test-hub
+event: test-base
 id: 3
 data: {"event":{"specversion":"1.0","id":"cccccccc-0000-4000-8000-000000000001",
-       "source":"urn:test-hub:ci","type":"suite.started", … },
+       "source":"urn:test-base:ci","type":"suite.started", … },
        "received_at":"2026-09-09T03:28:54.321659+00:00"}
 
 : heartbeat</code></pre>
@@ -934,13 +934,13 @@ data: {"reason":"cursor_expired","oldest_available":1204}</code></pre>
 <h2 id="worked-run">A full run, end to end</h2>
 
 <p>Everything below was executed against a local server on port 8931 with
-<code>TEST_HUB_DATA_DIR</code> pointed at a scratch directory. The ids are the real ones.</p>
+<code>TEST_BASE_DATA_DIR</code> pointed at a scratch directory. The ids are the real ones.</p>
 
 <ol class="steps">
   <li>
     <h3>Open the run</h3>
     <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ RUN=$(curl -sX POST "$HUB/api/v1/runs" -H 'content-type: application/json' \
+<pre><code>$ RUN=$(curl -sX POST "$BASE/api/v1/runs" -H 'content-type: application/json' \
     -d '{"project_key":"storefront-web","test_type":"e2e","team":"payments",
          "component":"checkout",
          "context":{"branch":"main","environment":"staging","framework":"playwright"}}' \
@@ -954,7 +954,7 @@ data: {"reason":"cursor_expired","oldest_available":1204}</code></pre>
   <li>
     <h3>Stream the results</h3>
     <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ curl -sX POST "$HUB/api/v1/runs/$RUN/events" \
+<pre><code>$ curl -sX POST "$BASE/api/v1/runs/$RUN/events" \
     -H 'content-type: application/json' -H 'X-Idempotency-Key: doc-batch-1' \
     -d @events.json</code></pre>
     </div>
@@ -977,7 +977,7 @@ data: {"reason":"cursor_expired","oldest_available":1204}</code></pre>
   <li>
     <h3>Close it</h3>
     <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ curl -sX POST "$HUB/api/v1/runs/$RUN/finish" \
+<pre><code>$ curl -sX POST "$BASE/api/v1/runs/$RUN/finish" \
     -H 'content-type: application/json' -d '{}'</code></pre>
     </div>
     <div class="codeblock" data-lang="output"><div class="codeblock__head"><span class="codeblock__lang">output</span></div>
@@ -998,7 +998,7 @@ data: {"reason":"cursor_expired","oldest_available":1204}</code></pre>
   <li>
     <h3>Attach a screenshot</h3>
     <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ curl -sX POST "$HUB/api/v1/runs/$RUN/artifacts" \
+<pre><code>$ curl -sX POST "$BASE/api/v1/runs/$RUN/artifacts" \
     -F "file=@shot.png" -F "kind=screenshot" \
     -F "test_id=72b4ac40-333b-50f2-9519-7b0bad62c78c"</code></pre>
     </div>
@@ -1021,15 +1021,15 @@ cursor each SSE <code>id:</code> line carried:</p>
 <div class="tablewrap"><table>
   <thead><tr><th>SSE <code>id:</code></th><th><code>sequence</code></th><th><code>type</code></th><th><code>source</code></th></tr></thead>
   <tbody>
-    <tr><td>1</td><td>1</td><td><code>run.queued</code></td><td><code>urn:test-hub:api</code></td></tr>
-    <tr><td>2</td><td>2</td><td><code>run.started</code></td><td><code>urn:test-hub:api</code></td></tr>
-    <tr><td>3</td><td>3</td><td><code>suite.started</code></td><td><code>urn:test-hub:ci</code></td></tr>
-    <tr><td>4</td><td>4</td><td><code>test.started</code></td><td><code>urn:test-hub:ci</code></td></tr>
-    <tr><td>5</td><td>5</td><td><code>test.finished</code> — attempt 1, failed</td><td><code>urn:test-hub:ci</code></td></tr>
-    <tr><td>6</td><td>6</td><td><code>test.finished</code> — attempt 2, passed</td><td><code>urn:test-hub:ci</code></td></tr>
-    <tr><td>7</td><td>7</td><td><code>suite.finished</code></td><td><code>urn:test-hub:ci</code></td></tr>
-    <tr><td>8</td><td>8</td><td><code>run.finished</code></td><td><code>urn:test-hub:api</code></td></tr>
-    <tr><td>9</td><td>9</td><td><code>artifact.published</code></td><td><code>https://test-hub.dev/source/unknown</code></td></tr>
+    <tr><td>1</td><td>1</td><td><code>run.queued</code></td><td><code>urn:test-base:api</code></td></tr>
+    <tr><td>2</td><td>2</td><td><code>run.started</code></td><td><code>urn:test-base:api</code></td></tr>
+    <tr><td>3</td><td>3</td><td><code>suite.started</code></td><td><code>urn:test-base:ci</code></td></tr>
+    <tr><td>4</td><td>4</td><td><code>test.started</code></td><td><code>urn:test-base:ci</code></td></tr>
+    <tr><td>5</td><td>5</td><td><code>test.finished</code> — attempt 1, failed</td><td><code>urn:test-base:ci</code></td></tr>
+    <tr><td>6</td><td>6</td><td><code>test.finished</code> — attempt 2, passed</td><td><code>urn:test-base:ci</code></td></tr>
+    <tr><td>7</td><td>7</td><td><code>suite.finished</code></td><td><code>urn:test-base:ci</code></td></tr>
+    <tr><td>8</td><td>8</td><td><code>run.finished</code></td><td><code>urn:test-base:api</code></td></tr>
+    <tr><td>9</td><td>9</td><td><code>artifact.published</code></td><td><code>https://test-base.dev/source/unknown</code></td></tr>
   </tbody>
 </table></div>
 
@@ -1043,22 +1043,22 @@ generated some of these events and my <code>curl</code> supplied the rest.</p>
 raw stream in a file and import it:</p>
 
 <div class="codeblock" data-lang="json" data-caption="tests/fixtures/canonical/events.json is a complete worked example"><div class="codeblock__head"><span class="codeblock__lang">json</span><span class="codeblock__cap">tests/fixtures/canonical/events.json is a complete worked example</span></div>
-<pre><code>{"kind": "test-hub-events", "schema_version": 1, "events": [ …CloudEvents envelopes… ]}</code></pre>
+<pre><code>{"kind": "test-base-events", "schema_version": 1, "events": [ …CloudEvents envelopes… ]}</code></pre>
 </div>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ test-hub ingest events.json --project ledger-worker --json</code></pre>
+<pre><code>$ test-base ingest events.json --project ledger-worker --json</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output" data-caption="The shipped fixture: seven events, two tests, one of them failing"><div class="codeblock__head"><span class="codeblock__lang">output</span><span class="codeblock__cap">The shipped fixture: seven events, two tests, one of them failing</span></div>
-<pre><code>  "adapter": "testhub-json", "created": true,
+<pre><code>  "adapter": "testbase-json", "created": true,
   "events_applied": 7, "events_ignored": 0,
   "tests_imported": 2, "attempts_imported": 2,
   "counts": {"total": 2, "passed": 1, "failed": 1, "completed": 2, "executed": 2,
              "pass_rate": 50.0, "failure_rate": 50.0}</code></pre>
 </div>
 
-<p>The <code>testhub-json</code> adapter validates each envelope and passes it through
+<p>The <code>testbase-json</code> adapter validates each envelope and passes it through
 unchanged, <b>preserving sequence numbers</b> — they are the file's own statement about
 ordering and the adapter has no better information. Missing <code>run_id</code>,
 <code>workspace_id</code> and <code>source</code> are filled in from the import request.</p>
@@ -1130,12 +1130,12 @@ loudly:</p>
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span></a>
       <p>One live dashboard for every test run — any team, any framework, any CI.</p>
       <p class="footer__links">
-        <a href="https://github.com/prashanth-sams/test-hub" rel="noopener">GitHub</a> ·
-        <a href="https://pypi.org/project/test-hub/" rel="noopener">PyPI</a> ·
-        <a href="https://github.com/prashanth-sams/test-hub/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/prashanth-sams/test-base" rel="noopener">GitHub</a> ·
+        <a href="https://pypi.org/project/test-base/" rel="noopener">PyPI</a> ·
+        <a href="https://github.com/prashanth-sams/test-base/issues" rel="noopener">Issues</a>
       </p>
     </div>
     <div><h2>Start here</h2><ul><li><a href="../docs/getting-started.html">Getting started</a></li><li><a href="../docs/features.html">Features</a></li><li><a href="../docs/dashboard-tour.html">Dashboard tour</a></li></ul></div><div><h2>Reference</h2><ul><li><a href="../docs/cli-reference.html">CLI reference</a></li><li><a href="../docs/configuration.html">Configuration</a></li><li><a href="../docs/rest-api.html">REST API</a></li><li><a href="../docs/python-sdk.html">Python SDK</a></li></ul></div><div><h2>Contracts</h2><ul><li><a href="../docs/adapters.html">Adapters</a></li><li><a href="../docs/canonical-schema.html">Canonical schema</a></li><li><a href="../docs/events.html">Event contract</a></li><li><a href="../docs/metrics.html">Metrics</a></li></ul></div><div><h2>Operating it</h2><ul><li><a href="../docs/security.html">Security</a></li><li><a href="../docs/deployment.html">Deployment</a></li><li><a href="../docs/ci-integrations.html">CI integrations</a></li></ul></div><div><h2>Project</h2><ul><li><a href="../docs/faq.html">FAQ</a></li><li><a href="../docs/contributing.html">Contributing</a></li></ul></div>

@@ -19,5 +19,5 @@ def junit(name: str) -> Path:
 
 
 def canonical(name: str) -> Path:
-    """A Test Hub canonical JSON fixture."""
+    """A Test Base canonical JSON fixture."""
     return FIXTURES / "canonical" / name

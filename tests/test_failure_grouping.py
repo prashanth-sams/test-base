@@ -25,18 +25,18 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
-from test_hub.api.app import create_app, web_root
-from test_hub.api.security import generate_token, hash_token
-from test_hub.config import Settings
-from test_hub.domain.failures import (
+from test_base.api.app import create_app, web_root
+from test_base.api.security import generate_token, hash_token
+from test_base.config import Settings
+from test_base.domain.failures import (
     MAX_SIGNATURE,
     case_location,
     fingerprint_of,
     signature_of,
     title_of,
 )
-from test_hub.domain.models import FailureDetail, utcnow
-from test_hub.domain.status import TestStatus
+from test_base.domain.models import FailureDetail, utcnow
+from test_base.domain.status import TestStatus
 from tests.conftest import EventFactory
 
 PROJECT = "payments-api"
@@ -512,7 +512,7 @@ def test_an_unknown_group_or_filter_says_so(client: Any, context: Any) -> None:
 def fixed_at(context: Any, fingerprint: str, moment: datetime) -> None:
     """Pretend the fix was recorded at ``moment``, so a run can start after it
     without starting in the future."""
-    from test_hub.storage.models import FailureGroupRow
+    from test_base.storage.models import FailureGroupRow
 
     with context.uow_factory() as uow:
         uow.session.get(FailureGroupRow, fingerprint).resolved_at = moment
@@ -601,8 +601,8 @@ def test_the_run_page_says_which_failures_are_new(client: Any, context: Any) -> 
 
 
 def test_triage_outlives_the_runs_it_was_made_on(client: Any, context: Any) -> None:
-    from test_hub.service.retention import RetentionPolicy, RetentionService
-    from test_hub.storage.models import RunRow
+    from test_base.service.retention import RetentionPolicy, RetentionService
+    from test_base.storage.models import RunRow
 
     old = failing_run(context, [("test_pay", timeout(3000))])
     fingerprint = only_group(client)["fingerprint"]
@@ -639,7 +639,7 @@ def guarded(tmp_path: Path) -> Iterator[Any]:
     """A server with an API token, built per test with or without open triage."""
     from fastapi.testclient import TestClient
 
-    from test_hub.service.runtime import create_context
+    from test_base.service.runtime import create_context
 
     token = generate_token()
     opened: list[Any] = []
@@ -699,9 +699,9 @@ def test_the_upgrade_groups_the_failures_already_recorded(tmp_path: Path) -> Non
     from alembic import command
     from alembic.config import Config
 
-    from test_hub.service.runtime import create_context
-    from test_hub.storage import create_database, migrations_path
-    from test_hub.storage.models import AttemptRow, FailureGroupRow
+    from test_base.service.runtime import create_context
+    from test_base.storage import create_database, migrations_path
+    from test_base.storage.models import AttemptRow, FailureGroupRow
 
     settings = Settings(data_dir=tmp_path / "data", store_raw_reports=False)
     context = create_context(settings, configure_logs=False)
@@ -801,7 +801,7 @@ const provider = {
     return Promise.resolve({ fingerprint: fingerprint });
   }
 };
-const store = window.TestHub.store.create(provider);
+const store = window.TestBase.store.create(provider);
 const steps = JSON.parse(process.argv[3]);
 (async function () {
   for (const step of steps) {

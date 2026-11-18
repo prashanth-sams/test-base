@@ -1,18 +1,18 @@
-<!--META {"title": "Security", "eyebrow": "Operating it", "description": "The threat model Test Hub is built against, where each defence lives in the code, how to verify it on your own instance, and what this release deliberately does not protect against.", "lede": "Test Hub's primary input is untrusted text that it renders in a browser. Almost every decision on this page follows from that one sentence — including the last section, which is the honest list of what is missing."} -->
+<!--META {"title": "Security", "eyebrow": "Operating it", "description": "The threat model Test Base is built against, where each defence lives in the code, how to verify it on your own instance, and what this release deliberately does not protect against.", "lede": "Test Base's primary input is untrusted text that it renders in a browser. Almost every decision on this page follows from that one sentence — including the last section, which is the honest list of what is missing."} -->
 
 <h2 id="threat-model">The shape of the problem</h2>
 
 <p>Two facts drive everything below.</p>
 
-<p><b>Test Hub's primary input is untrusted text that it renders in a browser.</b> A failure
+<p><b>Test Base's primary input is untrusted text that it renders in a browser.</b> A failure
 message is whatever the test printed: an assertion diff, an HTTP response body, a stack
 trace, a fragment of HTML the code under test produced, the connection string it failed to
-connect with. It arrives from CI, often from repositories nobody on the Test Hub side
+connect with. It arrives from CI, often from repositories nobody on the Test Base side
 reviews, and it is stored, indexed, shown to humans, and written into exported HTML files
 that get attached to tickets.</p>
 
 <p><b>The default deployment is unauthenticated and bound to loopback, and that pairing is
-load-bearing.</b> There is no configuration in which Test Hub silently listens on a network
+load-bearing.</b> There is no configuration in which Test Base silently listens on a network
 with no authentication. Opening it up is a separate step that has to be taken on purpose.</p>
 
 <div class="tablewrap"><table>
@@ -23,27 +23,27 @@ with no authentication. Opening it up is a separate step that has to be taken on
     <tr><td>Resource exhaustion</td><td>A 4&nbsp;GB report, a single 40&nbsp;MB text node, an upload that fills the disk.</td></tr>
     <tr><td>Path traversal</td><td>An artifact named <code>../../../../etc/cron.d/evil</code>, or <code>CON.png</code> on Windows.</td></tr>
     <tr><td>Credential leakage</td><td>A failing HTTP client test printing the <code>Authorization</code> header it sent, or a database test printing its DSN with the password in it.</td></tr>
-    <tr><td>Unauthenticated exposure</td><td>A Test Hub on <code>0.0.0.0</code>, put there by somebody who was not thinking about it.</td></tr>
+    <tr><td>Unauthenticated exposure</td><td>A Test Base on <code>0.0.0.0</code>, put there by somebody who was not thinking about it.</td></tr>
   </tbody>
 </table></div>
 
-<p>Everything shown on this page was run against Test Hub 0.1.0. The repository's
+<p>Everything shown on this page was run against Test Base 0.1.0. The repository's
 <code>SECURITY.md</code> is the policy — how to report something, what is in scope, what to
 expect. This page is the engineering companion.</p>
 
 <h2 id="binding">Binding, and why it refuses</h2>
 
-<p><code>Settings.check_bind_safety()</code> in <code>src/test_hub/config.py</code> is the
+<p><code>Settings.check_bind_safety()</code> in <code>src/test_base/config.py</code> is the
 single gate. <code>serve</code> calls it before the socket is opened, and the app calls it
 again in its lifespan. It refuses rather than warns:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub serve --host 0.0.0.0 --port 8199</code></pre>
+<pre><code>$ test-base serve --host 0.0.0.0 --port 8199</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output" data-caption="Real output, and the process never opened a socket">
 <pre><code>error: refusing to bind 0.0.0.0:8199 with no authentication. Create a token with
-`test-hub token create`, set TEST_HUB_API_TOKEN_HASHES, or pass --insecure-no-auth if
+`test-base token create`, set TEST_BASE_API_TOKEN_HASHES, or pass --insecure-no-auth if
 this really is a throwaway development host.
   host: 0.0.0.0
   port: 8199
@@ -65,16 +65,16 @@ range counts, not only <code>127.0.0.1</code>.</p>
 on every start and it says so twice — once from the CLI before the server comes up, once
 from the app itself:</p>
 
-<div class="codeblock" data-lang="output" data-caption="test-hub serve --host 0.0.0.0 --port 8298 --insecure-no-auth">
-<pre><code>07:43:39 WARNING test_hub.cli.commands.serve  AUTHENTICATION IS DISABLED and Test Hub is
+<div class="codeblock" data-lang="output" data-caption="test-base serve --host 0.0.0.0 --port 8298 --insecure-no-auth">
+<pre><code>07:43:39 WARNING test_base.cli.commands.serve  AUTHENTICATION IS DISABLED and Test Base is
     bound to 0.0.0.0:8298. Anyone who can reach this port can read and write every test result.
-  Test Hub  http://localhost:8298
+  Test Base  http://localhost:8298
   dashboard http://localhost:8298/
   API docs  http://localhost:8298/api/docs
-  data      /private/tmp/th-site-nn
+  data      /private/tmp/tb-site-nn
   auth      DISABLED on a public interface
 …
-07:43:40 WARNING test_hub.api.app             AUTHENTICATION IS DISABLED and Test Hub is
+07:43:40 WARNING test_base.api.app             AUTHENTICATION IS DISABLED and Test Base is
     bound to 0.0.0.0:8298. …</code></pre>
 </div>
 
@@ -121,7 +121,7 @@ point of rendering, not the point of parsing.</p>
 <h3 id="csp">A Content-Security-Policy it can actually keep</h3>
 
 <p>Sent on every response, including the static dashboard and the OpenAPI docs, by raw-ASGI
-middleware in <code>src/test_hub/api/app.py</code>. Read off the wire:</p>
+middleware in <code>src/test_base/api/app.py</code>. Read off the wire:</p>
 
 <div class="codeblock" data-lang="output" data-caption="curl -sI http://127.0.0.1:8241/">
 <pre><code>x-content-type-options: nosniff
@@ -151,9 +151,9 @@ rather than defending against it: the byte sequence <code>&lt;/script</code> in 
 is just text inside a JSON response, and the response is parsed by
 <code>JSON.parse</code>, never by an HTML parser.</p>
 
-<p>Test Hub used to ship an offline HTML export that embedded its entire data set inside a
+<p>Test Base used to ship an offline HTML export that embedded its entire data set inside a
 <code>&lt;script&gt;</code> element, which needed careful escaping on the way in — that export
-was removed (<a href="https://github.com/prashanth-sams/test-hub/blob/main/docs/adr/0003-drop-the-offline-export.md">ADR-0003</a>),
+was removed (<a href="https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0003-drop-the-offline-export.md">ADR-0003</a>),
 and the escaping problem went with it.</p>
 
 <p>What remains is the rule inside the browser: no <code>innerHTML</code> with interpolated
@@ -164,7 +164,7 @@ renders as those characters everywhere it appears.</p>
 
 <h3 id="artifacts-serving">Artifacts are always downloads</h3>
 
-<p>An artifact is attacker-supplied content served from Test Hub's own origin. Rendering it
+<p>An artifact is attacker-supplied content served from Test Base's own origin. Rendering it
 inline would hand any publisher a stored XSS on the dashboard's domain. Downloads are
 therefore always an attachment, always the content type that was <em>stored</em> rather than
 one sniffed from the bytes, and always <code>nosniff</code>:</p>
@@ -184,14 +184,14 @@ distinction matters, because expanding first is the attack. Two fixtures keep it
 and both produce the same refusal:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ curl -s -X POST $HUB/api/v1/imports -H "Authorization: Bearer $TOK" \
+<pre><code>$ curl -s -X POST $BASE/api/v1/imports -H "Authorization: Bearer $TOK" \
     -F file=@tests/fixtures/junit/billion-laughs.xml -F project=sec</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output" data-caption="HTTP 422 — identical for tests/fixtures/junit/xxe.xml">
 <pre><code>{"error":"adapter_error","message":"this XML declares a DTD or entities and was refused
 before it was expanded. Entity expansion is how an 'XML bomb' turns a 200-byte upload into
-gigabytes of memory, and how an XXE reads files off the server, so Test Hub never processes
+gigabytes of memory, and how an XXE reads files off the server, so Test Base never processes
 it. Re-export the report without a DOCTYPE.","detail":{"reason":"DTDForbidden"}}</code></pre>
 </div>
 
@@ -216,7 +216,7 @@ an XML adapter, see <a href="adapters.html#defusedxml">Adapters</a>.</div>
 <p>Every limit is enforced <em>while streaming</em>, never after buffering. Checking
 <code>Content-Length</code> is advisory — a client can lie — and reading a file first and
 measuring it afterwards is precisely the denial of service the limit exists to prevent.
-<code>read_bounded()</code> in <code>src/test_hub/service/imports.py</code> counts bytes as
+<code>read_bounded()</code> in <code>src/test_base/service/imports.py</code> counts bytes as
 they arrive and aborts the moment the count is exceeded;
 <code>FilesystemArtifactStore.put()</code> does the same and unlinks its partial temp file on
 the way out.</p>
@@ -224,23 +224,23 @@ the way out.</p>
 <div class="tablewrap"><table>
   <thead><tr><th>Setting</th><th>Default</th><th>Guards</th></tr></thead>
   <tbody>
-    <tr><td><code>TEST_HUB_MAX_REPORT_BYTES</code></td><td>64 MiB</td><td>The uploaded report, before any decompression.</td></tr>
-    <tr><td><code>TEST_HUB_MAX_DECOMPRESSED_BYTES</code></td><td>512 MiB</td><td>What a compressed upload may expand to — and, for a multi-file import, what all its files may add up to.</td></tr>
-    <tr><td><code>TEST_HUB_MAX_IMPORT_FILES</code></td><td>1000</td><td>Report files in one import.</td></tr>
-    <tr><td><code>TEST_HUB_MAX_ARTIFACT_BYTES</code></td><td>128 MiB</td><td>One attached artifact.</td></tr>
-    <tr><td><code>TEST_HUB_MAX_TEXT_FIELD_BYTES</code></td><td>256 KiB</td><td>One stack trace or log body. Longer text is truncated <em>and the attempt is flagged</em>, never silently cut.</td></tr>
-    <tr><td><code>TEST_HUB_MAX_EVENTS_PER_BATCH</code></td><td>5000</td><td>One <code>POST /runs/{id}/events</code> batch.</td></tr>
+    <tr><td><code>TEST_BASE_MAX_REPORT_BYTES</code></td><td>64 MiB</td><td>The uploaded report, before any decompression.</td></tr>
+    <tr><td><code>TEST_BASE_MAX_DECOMPRESSED_BYTES</code></td><td>512 MiB</td><td>What a compressed upload may expand to — and, for a multi-file import, what all its files may add up to.</td></tr>
+    <tr><td><code>TEST_BASE_MAX_IMPORT_FILES</code></td><td>1000</td><td>Report files in one import.</td></tr>
+    <tr><td><code>TEST_BASE_MAX_ARTIFACT_BYTES</code></td><td>128 MiB</td><td>One attached artifact.</td></tr>
+    <tr><td><code>TEST_BASE_MAX_TEXT_FIELD_BYTES</code></td><td>256 KiB</td><td>One stack trace or log body. Longer text is truncated <em>and the attempt is flagged</em>, never silently cut.</td></tr>
+    <tr><td><code>TEST_BASE_MAX_EVENTS_PER_BATCH</code></td><td>5000</td><td>One <code>POST /runs/{id}/events</code> batch.</td></tr>
   </tbody>
 </table></div>
 
-<div class="codeblock" data-lang="shell" data-caption="A server started with TEST_HUB_MAX_REPORT_BYTES=2048, against a 2496-byte file">
-<pre><code>$ curl -s -X POST $HUB/api/v1/imports -F file=@tests/fixtures/junit/simple.xml -F project=p
+<div class="codeblock" data-lang="shell" data-caption="A server started with TEST_BASE_MAX_REPORT_BYTES=2048, against a 2496-byte file">
+<pre><code>$ curl -s -X POST $BASE/api/v1/imports -F file=@tests/fixtures/junit/simple.xml -F project=p
 {"error":"payload_too_large","message":"report exceeds the 2048 byte limit
-(TEST_HUB_MAX_REPORT_BYTES); split the upload or raise the limit","detail":{"limit_bytes":2048}}</code></pre>
+(TEST_BASE_MAX_REPORT_BYTES); split the upload or raise the limit","detail":{"limit_bytes":2048}}</code></pre>
 </div>
 
 <p>That is a 413, and it arrives after 2049 bytes have been read, not after 2496. The
-<code>WarningCollector</code> in <code>src/test_hub/adapters/base.py</code> applies the same
+<code>WarningCollector</code> in <code>src/test_base/adapters/base.py</code> applies the same
 idea to the <em>response</em>: 500 warnings maximum, then a count of what was dropped, so a
 pathological file produces a bounded reply rather than a megabyte of JSON.</p>
 
@@ -251,11 +251,11 @@ accepted at all — so today that setting is a promise to a future adapter rathe
 active control. Do not plan around gzipped uploads working. Second, the report is read into
 memory as a bounded <code>BytesIO</code>, because auto-detection has to rewind the stream;
 with the default limit that is up to 64&nbsp;MiB per concurrent import. If you raise
-<code>TEST_HUB_MAX_REPORT_BYTES</code>, raise it knowing that.</div>
+<code>TEST_BASE_MAX_REPORT_BYTES</code>, raise it knowing that.</div>
 
 <h2 id="paths">Artifact paths</h2>
 
-<p>In <code>src/test_hub/storage/artifacts.py</code>, the only value ever allowed to become a
+<p>In <code>src/test_base/storage/artifacts.py</code>, the only value ever allowed to become a
 path is a validated digest:</p>
 
 <div class="codeblock" data-lang="python">
@@ -291,11 +291,11 @@ first, so the API answers 201 with a mangled label rather than 422 — losing a 
 because somebody's filename was odd is the wrong trade:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ curl -sX POST "$HUB/api/v1/runs/$RUN/artifacts" \
+<pre><code>$ curl -sX POST "$BASE/api/v1/runs/$RUN/artifacts" \
     -F 'file=@shot.png;filename=../../../../etc/cron.d/evil'
 "name": "____etccron.devil"
 
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/artifacts" -F 'file=@shot.png;filename=CON.png'
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/artifacts" -F 'file=@shot.png;filename=CON.png'
 "name": "_CON.png"</code></pre>
 </div>
 
@@ -309,22 +309,22 @@ this release — see the gaps below.</p>
 
 <h2 id="tokens">Tokens</h2>
 
-<p><code>src/test_hub/api/security.py</code>. Only hashes are stored, in the form
+<p><code>src/test_base/api/security.py</code>. Only hashes are stored, in the form
 <code>pbkdf2_sha256$&lt;iterations&gt;$&lt;salt-hex&gt;$&lt;hash-hex&gt;</code>: 120&nbsp;000
 iterations of PBKDF2-HMAC-SHA256 with a 16-byte salt, compared with
 <code>hmac.compare_digest</code>. A stolen database is a list of digests.</p>
 
 <p>A KDF rather than a bare SHA-256 is a deliberate choice for a specific mistake. The tokens
-Test Hub generates carry 256 bits of entropy and a plain digest would be perfectly adequate
+Test Base generates carry 256 bits of entropy and a plain digest would be perfectly adequate
 for them — but nothing stops an operator setting
-<code>TEST_HUB_API_TOKENS=letmein</code>. PBKDF2 makes that expensive to exploit instead of
+<code>TEST_BASE_API_TOKENS=letmein</code>. PBKDF2 makes that expensive to exploit instead of
 free. To keep 120&nbsp;000 iterations off the request path, a successful verification is
 memoized for the life of the process against a SHA-256 fingerprint of the presented token, so
 the KDF runs once per distinct token rather than once per request; the rejection set is
 capped at 4096 entries so a flood of bad tokens cannot grow the process without limit.</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub token create --label ci</code></pre>
+<pre><code>$ test-base token create --label ci</code></pre>
 </div>
 
 <div class="codeblock" data-lang="output" data-caption="Real output, with the token body elided">
@@ -332,20 +332,20 @@ capped at 4096 entries so a flood of bad tokens cannot grow the process without 
   ths_o1a4z1Gw9tA…RWDBku0
 
   Configure the server with the hash, not the token:
-  export TEST_HUB_API_TOKEN_HASHES="pbkdf2_sha256$120000$4f6db8b48873e1f3611aa19789ebb7ec$1f13…d214"
+  export TEST_BASE_API_TOKEN_HASHES="pbkdf2_sha256$120000$4f6db8b48873e1f3611aa19789ebb7ec$1f13…d214"
 
   Publishers use the token itself:
-  export TEST_HUB_TOKEN="ths_o1a4z1Gw9tA…RWDBku0"   # label: ci
-  test-hub publish results.xml --url https://… --project p --token-env TEST_HUB_TOKEN
+  export TEST_BASE_TOKEN="ths_o1a4z1Gw9tA…RWDBku0"   # label: ci
+  test-base publish results.xml --url https://… --project p --token-env TEST_BASE_TOKEN
 
-  Test Hub keeps only the hash. Nothing can recover this token from the server.</code></pre>
+  Test Base keeps only the hash. Nothing can recover this token from the server.</code></pre>
 </div>
 
 <p>The <code>ths_</code> prefix costs four characters and buys recognition by a secret scanner
 and by a human reading a log.</p>
 
 <p><b>A token is never accepted as a command-line argument.</b> There is no
-<code>--token</code> flag anywhere; <code>test-hub publish</code> takes
+<code>--token</code> flag anywhere; <code>test-base publish</code> takes
 <code>--token-env</code> or <code>--token-file</code>. argv is world-readable in
 <code>ps</code> to every other user on the machine, it lands in shell history, and CI systems
 routinely echo the command they are about to run.</p>
@@ -355,13 +355,13 @@ because several CI systems make it awkward to set an <code>Authorization</code> 
 generic HTTP step:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ curl -s -o /dev/null -w '%{http_code}\n' -X POST $HUB/api/v1/imports \
+<pre><code>$ curl -s -o /dev/null -w '%{http_code}\n' -X POST $BASE/api/v1/imports \
     -H "Authorization: Bearer $TOK" -F file=@results.xml -F project=p
 201
-$ curl -s -o /dev/null -w '%{http_code}\n' -X POST $HUB/api/v1/imports \
+$ curl -s -o /dev/null -w '%{http_code}\n' -X POST $BASE/api/v1/imports \
     -H "X-API-Key: $TOK" -F file=@results.xml -F project=p
 201
-$ curl -s -X POST $HUB/api/v1/imports -F file=@results.xml -F project=p
+$ curl -s -X POST $BASE/api/v1/imports -F file=@results.xml -F project=p
 {"error":"unauthorized","message":"a valid bearer token is required; send it as
 `Authorization: Bearer &lt;token&gt;` or `X-API-Key: &lt;token&gt;`"}</code></pre>
 </div>
@@ -375,37 +375,37 @@ choice.</p>
 <p>A missing, a malformed and a wrong token all produce the same 401 and the same message.
 Which of the three it was is free information for an attacker.</p>
 
-<p>Rotation is additive. <code>TEST_HUB_API_TOKEN_HASHES</code> is a list, so add the new
+<p>Rotation is additive. <code>TEST_BASE_API_TOKEN_HASHES</code> is a list, so add the new
 hash, roll the publishers, then remove the old one: no downtime and no window in which both
 are invalid. Both forms are accepted from the environment —</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ TEST_HUB_API_TOKEN_HASHES='pbkdf2_sha256$120000$aa$bb,pbkdf2_sha256$120000$cc$dd' \
-    python -c "from test_hub.config import Settings; s=Settings(); print(s.api_token_hashes, s.auth_enabled)"
+<pre><code>$ TEST_BASE_API_TOKEN_HASHES='pbkdf2_sha256$120000$aa$bb,pbkdf2_sha256$120000$cc$dd' \
+    python -c "from test_base.config import Settings; s=Settings(); print(s.api_token_hashes, s.auth_enabled)"
 ['pbkdf2_sha256$120000$aa$bb', 'pbkdf2_sha256$120000$cc$dd'] True</code></pre>
 </div>
 
 <p>— and a JSON array works identically. Note the second value in that output:
 <code>auth_enabled</code> turned itself on because a hash was configured.</p>
 
-<div class="note note--warn"><span class="note__title">A token cannot be revoked from inside Test Hub</span>
-There is no token store, no <code>test-hub token revoke</code> and no expiry. Revocation means
-editing <code>TEST_HUB_API_TOKEN_HASHES</code> and restarting the process. Plan your rotation
+<div class="note note--warn"><span class="note__title">A token cannot be revoked from inside Test Base</span>
+There is no token store, no <code>test-base token revoke</code> and no expiry. Revocation means
+editing <code>TEST_BASE_API_TOKEN_HASHES</code> and restarting the process. Plan your rotation
 around a restart, and keep the list short enough that you know what every entry is for.</div>
 
 <h2 id="redaction">Secret redaction</h2>
 
 <p>Test output is one of the great accidental secret stores. A failing HTTP client test
 prints the header it sent; a failing database test prints the URL it dialled; a CI job that
-dumps its environment on failure prints all of it. Test Hub then stores that text, indexes
+dumps its environment on failure prints all of it. Test Base then stores that text, indexes
 it, shows it in a browser, and writes it into an exported file that gets attached to a
 ticket.</p>
 
-<p><code>Redactor</code> in <code>src/test_hub/logging.py</code> is applied on the way
-<b>in</b>: to log records through a filter installed on Test Hub's handler, and to the failure
+<p><code>Redactor</code> in <code>src/test_base/logging.py</code> is applied on the way
+<b>in</b>: to log records through a filter installed on Test Base's handler, and to the failure
 text, stdout, stderr, logs and skip reason of every attempt as it is folded into a row
 (<code>_on_test_finished</code> and <code>_failure_json</code> in
-<code>src/test_hub/storage/repositories.py</code>). Redacted-in means the secret is not in
+<code>src/test_base/storage/repositories.py</code>). Redacted-in means the secret is not in
 the database, not in the API response and not in the export — rather than merely hidden in
 one view.</p>
 
@@ -425,7 +425,7 @@ config: api_key=***REDACTED***</code></pre>
 password=***REDACTED***</code></pre>
 </div>
 
-<p><code>DEFAULT_REDACTION_PATTERNS</code> in <code>src/test_hub/config.py</code> covers
+<p><code>DEFAULT_REDACTION_PATTERNS</code> in <code>src/test_base/config.py</code> covers
 <code>Bearer</code> and <code>Basic</code> credentials, PEM private-key blocks, database URLs
 with an inline password (<code>postgres</code>, <code>postgresql</code>, <code>mysql</code>,
 <code>mongodb</code>, <code>redis</code>, <code>amqp</code>, with or without a SQLAlchemy driver
@@ -446,11 +446,11 @@ less safe.</p>
 <h3 id="adding-your-own">Adding your own patterns</h3>
 
 <p>Every organisation has one secret shape the defaults have never seen.
-<code>TEST_HUB_REDACTION_PATTERNS</code> <b>replaces</b> the defaults rather than extending
+<code>TEST_BASE_REDACTION_PATTERNS</code> <b>replaces</b> the defaults rather than extending
 them, so include the ones you still want.</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ TEST_HUB_REDACTION_PATTERNS='(?i)\bacme_([A-Za-z0-9]+)' test-hub serve</code></pre>
+<pre><code>$ TEST_BASE_REDACTION_PATTERNS='(?i)\bacme_([A-Za-z0-9]+)' test-base serve</code></pre>
 </div>
 
 <div class="note note--warn"><span class="note__title">The trap: a comma inside a pattern</span>
@@ -458,8 +458,8 @@ List-valued settings accept both <code>a,b,c</code> and a JSON array. The comma-
 form splits on <em>every</em> comma — including the one in a <code>{8,64}</code> quantifier —
 and the halves do not compile:
 <div class="codeblock" data-lang="shell">
-<pre><code>$ TEST_HUB_REDACTION_PATTERNS='(?i)tok_([A-Za-z0-9]{8,64})' \
-    python -c "from test_hub.config import Settings; Settings()"
+<pre><code>$ TEST_BASE_REDACTION_PATTERNS='(?i)tok_([A-Za-z0-9]{8,64})' \
+    python -c "from test_base.config import Settings; Settings()"
 ValidationError: 1 validation error for Settings
 redaction_patterns
   Value error, invalid redaction pattern '(?i)tok_([A-Za-z0-9]{8':
@@ -467,8 +467,8 @@ redaction_patterns
 </div>
 Use the JSON-array form for any pattern containing a comma:
 <div class="codeblock" data-lang="shell">
-<pre><code>$ TEST_HUB_REDACTION_PATTERNS='["(?i)tok_([A-Za-z0-9]{8,64})"]' python -c "
-from test_hub.config import Settings; from test_hub.logging import Redactor
+<pre><code>$ TEST_BASE_REDACTION_PATTERNS='["(?i)tok_([A-Za-z0-9]{8,64})"]' python -c "
+from test_base.config import Settings; from test_base.logging import Redactor
 print(Redactor(Settings().redaction_patterns).redact('tok_ABCDEFGHIJKL rest'))"
 tok_***REDACTED*** rest</code></pre>
 </div>
@@ -477,14 +477,14 @@ message names the regex rather than the comma, so it is worth knowing in advance
 with no capturing group is silently ignored by <code>Redactor</code> rather than applied, so
 make sure yours has one, and test it against a real failing test before you trust it.</div>
 
-<p><code>TEST_HUB_REDACTION_ENABLED=false</code> turns the whole thing off. There is one
+<p><code>TEST_BASE_REDACTION_ENABLED=false</code> turns the whole thing off. There is one
 legitimate reason to do that — you have an external scrubber in front of the ingest path —
 and several bad ones.</p>
 
 <div class="note note--danger"><span class="note__title">The honest limitation</span>
 Redaction is regular expressions over arbitrary text. It is a strong second line of defence
 and it is not a guarantee. A base64 blob with no surrounding keyword, a secret split across
-two lines, a bespoke token format — these get through. Do not treat Test Hub as a place
+two lines, a bespoke token format — these get through. Do not treat Test Base as a place
 secrets cannot reach. Treat it as a system that reduces the damage when they do, and fix the
 leak at the test.</div>
 
@@ -501,9 +501,9 @@ project, every team, every run. A token you gave to a contractor's pipeline to p
 project's results can read the whole workspace and can post results attributed to any project
 it likes. There is no per-project scope, no read-only token, no service account and no
 ownership check anywhere in the codebase. <code>AuthorizationError</code> (403) exists in the
-error taxonomy in <code>src/test_hub/errors.py</code> and is never raised from anywhere in
+error taxonomy in <code>src/test_base/errors.py</code> and is never raised from anywhere in
 <code>src/</code>. <b>If some results must not be visible to some publishers, run a second
-Test Hub.</b></p>
+Test Base.</b></p>
 
 <p>Related, and worth stating separately: publisher identity is not verified either. A run's
 <code>project_key</code>, <code>team</code>, <code>branch</code>, <code>commit</code> and
@@ -523,7 +523,7 @@ workspace at all. Treat the schema column as future-proofing, not as isolation.<
 
 <p>Nothing records which token wrote which run, when, or from where. The events table records
 <code>source</code> — a publisher-supplied string that anyone can set to anything — and
-<code>received_at</code>. Uvicorn's access log is off by default (it duplicates Test Hub's own
+<code>received_at</code>. Uvicorn's access log is off by default (it duplicates Test Base's own
 logging and is noisy in a terminal that is also showing test output), and it would not carry
 an identity anyway. If you need to know who did what, put a reverse proxy in front and keep
 <em>its</em> log; that is also the only place you will get a client IP.</p>
@@ -542,9 +542,9 @@ anything you do not control, put a rate limit in the proxy.</p>
   <tbody>
     <tr><td>No retention, expiry or deletion</td><td>No endpoint deletes a run, a project or an artifact; nothing ages data out; there is no artifact garbage collector, so a blob whose rows rolled back stays on disk forever. Storage grows monotonically. Plan a volume, or plan to <code>rm</code> the data directory.</td></tr>
     <tr><td>Nothing is encrypted at rest</td><td>The SQLite file and the artifact tree are plain files. <code>ensure_directories()</code> chmods the data directory <code>0700</code> and blobs <code>0600</code> where the platform supports it, which stops another <em>unprivileged</em> user on the same host and nothing more. Use an encrypted volume if the disk matters.</td></tr>
-    <tr><td>Test Hub speaks plain HTTP</td><td>There is no TLS listener and no plan for one. Terminate TLS in front of it. A bearer token sent over plain HTTP across a network is a token you have given away.</td></tr>
-    <tr><td>Reads are open by default</td><td>Even with authentication on, <code>require_read</code> lets reads through unless you set <code>TEST_HUB_REQUIRE_AUTH_FOR_READS=true</code>. The default assumes "anyone in the team may look, only CI may write". Decide whether that is true for you.</td></tr>
-    <tr><td>Triage, when you open it</td><td>Recording triage on a failure group is a write unless you set <code>TEST_HUB_OPEN_TRIAGE=true</code>. Then anyone who can read can mark any group <em>ignored</em> or <em>fixed</em>, or change its issue link — with no record of who did. They cannot hide a failure: counts, statuses and pass rates never read triage, and an issue link is accepted only as <code>http(s)://</code>, so it can never become a <code>javascript:</code> link in someone else's browser.</td></tr>
+    <tr><td>Test Base speaks plain HTTP</td><td>There is no TLS listener and no plan for one. Terminate TLS in front of it. A bearer token sent over plain HTTP across a network is a token you have given away.</td></tr>
+    <tr><td>Reads are open by default</td><td>Even with authentication on, <code>require_read</code> lets reads through unless you set <code>TEST_BASE_REQUIRE_AUTH_FOR_READS=true</code>. The default assumes "anyone in the team may look, only CI may write". Decide whether that is true for you.</td></tr>
+    <tr><td>Triage, when you open it</td><td>Recording triage on a failure group is a write unless you set <code>TEST_BASE_OPEN_TRIAGE=true</code>. Then anyone who can read can mark any group <em>ignored</em> or <em>fixed</em>, or change its issue link — with no record of who did. They cannot hide a failure: counts, statuses and pass rates never read triage, and an issue link is accepted only as <code>http(s)://</code>, so it can never become a <code>javascript:</code> link in someone else's browser.</td></tr>
     <tr><td><code>--insecure-no-auth</code> on a public interface</td><td>A deployment decision, not a vulnerability. It warns on every start and banners the dashboard. If you use it anyway, anyone who can reach the port can read and write every test result.</td></tr>
     <tr><td>Write access to the data dir or the environment</td><td>Anyone who has it already owns the process. Redaction patterns, token hashes and the CSP all come from configuration; a person who can change that can turn any of them off.</td></tr>
   </tbody>
@@ -557,39 +557,39 @@ anything you do not control, put a rate limit in the proxy.</p>
 
 <div class="codeblock" data-lang="shell">
 <pre><code># 1. Auth is on and writes are closed.
-curl -s -o /dev/null -w '%{http_code}\n' -X POST https://test-hub.internal/api/v1/runs \
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://test-base.internal/api/v1/runs \
   -H 'content-type: application/json' -d '{"project_key":"probe"}'      # expect 401
 
 # 2. TLS terminates in front, and the security headers survived the proxy.
-curl -sI https://test-hub.internal/ | grep -Ei 'content-security-policy|x-frame|nosniff'
+curl -sI https://test-base.internal/ | grep -Ei 'content-security-policy|x-frame|nosniff'
 
 # 3. Entity expansion is refused.
 printf '&lt;?xml version="1.0"?&gt;&lt;!DOCTYPE t [&lt;!ENTITY x SYSTEM "file:///etc/passwd"&gt;]&gt;&lt;testsuites/&gt;' \
   &gt; /tmp/xxe.xml
-curl -s -X POST https://test-hub.internal/api/v1/imports -H "Authorization: Bearer $TOK" \
+curl -s -X POST https://test-base.internal/api/v1/imports -H "Authorization: Bearer $TOK" \
   -F file=@/tmp/xxe.xml -F project=probe                               # expect DTDForbidden
 
 # 4. Reads are as open, or as closed, as you intended.
-curl -s -o /dev/null -w '%{http_code}\n' https://test-hub.internal/api/v1/runs
+curl -s -o /dev/null -w '%{http_code}\n' https://test-base.internal/api/v1/runs
 
 # 5. Your own secret shapes are redacted before storage. Publish a report whose failure
 #    text carries a dummy credential in your format, then read it back:
-curl -s "https://test-hub.internal/api/v1/runs/$RUN" | grep -c 'REDACTED'</code></pre>
+curl -s "https://test-base.internal/api/v1/runs/$RUN" | grep -c 'REDACTED'</code></pre>
 </div>
 
 <p>Step 2 is worth repeating after every proxy change. Do not add security headers at the
-proxy: Test Hub sends its own on every response, and a second, weaker set from the proxy is
+proxy: Test Base sends its own on every response, and a second, weaker set from the proxy is
 how a restrictive CSP quietly becomes a permissive one.</p>
 
 <h2 id="reporting">Reporting a vulnerability</h2>
 
 <p>Privately, through GitHub Security Advisories on
-<a href="https://github.com/prashanth-sams/test-hub">the repository</a> — not a public issue,
+<a href="https://github.com/prashanth-sams/test-base">the repository</a> — not a public issue,
 not a pull request, not a discussion thread. That form is private between you and the
 maintainers, gives somewhere to work on a fix before it is visible, and can issue a CVE and
 credit you when it is published.</p>
 
-<p>Include the version, how it is deployed, and what an attacker can concretely do. Test Hub's
+<p>Include the version, how it is deployed, and what an attacker can concretely do. Test Base's
 blast radius depends heavily on who can reach the port, so "any CI job that can POST a report
 can read every other team's results" is a very different report from "a user who can already
 edit the config can crash the server". A crafted report file is the ideal reproducer, since

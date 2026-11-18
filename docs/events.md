@@ -1,6 +1,6 @@
 # The event contract
 
-Every write into Test Hub becomes a domain event. A JUnit XML file dropped on
+Every write into Test Base becomes a domain event. A JUnit XML file dropped on
 the CLI, a `POST /api/v1/imports` from a Jenkins job and a live publisher
 streaming results as they happen all converge on the same list of events and the
 same `apply_events` call, and nothing else changes state (ADR-0001 D2). Read
@@ -8,20 +8,20 @@ same `apply_events` call, and nothing else changes state (ADR-0001 D2). Read
 document is the wire contract for the events themselves.
 
 The types are declared in
-[`test_hub/domain/events.py`](../src/test_hub/domain/events.py) and validated
+[`test_base/domain/events.py`](../src/test_base/domain/events.py) and validated
 there, so anything this document says is enforced at the boundary rather than
 merely hoped for.
 
 ## The envelope
 
 The outer shape is [CloudEvents 1.0](https://cloudevents.io) in the structured
-JSON mode, plus four Test Hub extension attributes.
+JSON mode, plus four Test Base extension attributes.
 
 | Attribute | Type | Required | Meaning |
 |---|---|---|---|
 | `specversion` | `"1.0"` | yes (defaulted) | Literal. A different value is a validation error, not a negotiation. |
 | `id` | UUID | yes (generated) | Unique *within a source*. Together with `source` this is the idempotency key of a single event. |
-| `source` | string, 1–512 chars | yes (defaulted) | Who produced it. A URI-ish identifier; Test Hub's own producers use `urn:test-hub:cli-ingest`, `urn:test-hub:api-import` and `urn:test-hub:api`. The default is `https://test-hub.dev/source/unknown`. |
+| `source` | string, 1–512 chars | yes (defaulted) | Who produced it. A URI-ish identifier; Test Base's own producers use `urn:test-base:cli-ingest`, `urn:test-base:api-import` and `urn:test-base:api`. The default is `https://test-base.dev/source/unknown`. |
 | `type` | enum | yes | One of the eight types below. |
 | `time` | RFC 3339, timezone-aware | yes (defaulted to now) | When the fact happened. A naive timestamp is rejected. |
 | `datacontenttype` | string | defaulted | `application/json`. |
@@ -46,7 +46,7 @@ either form parses, and only the lowercase form is ever emitted:
 >>> event = DomainEvent.model_validate({
 ...     "specversion": "1.0",
 ...     "id": "22222222-3333-4444-8555-666666666666",
-...     "source": "urn:test-hub:ci",
+...     "source": "urn:test-base:ci",
 ...     "type": "run.started",
 ...     "time": "2026-09-08T01:15:00Z",
 ...     "workspace_id": "4f9c1b2e-6a7d-5c3b-8e1f-2d3a4b5c6d7e",
@@ -78,7 +78,7 @@ and it is worth not loosening.
 ValidationError: Value error, unsupported schema_version 2; this build speaks 1
 ```
 
-An older Test Hub reading a newer event cannot know which fields changed
+An older Test Base reading a newer event cannot know which fields changed
 meaning. A failed import is recoverable; a wrong pass rate that nobody
 questions is not.
 
@@ -150,16 +150,16 @@ event `1`. The pair is what is unique, and `DomainEvent.dedupe_key()` renders it
 as `f"{source}\x1f{id}"`.
 
 The canonical-JSON adapter leans on this deliberately: it derives event ids as
-`uuid5(TEST_HUB_NAMESPACE, f"{source}\x1f{run_id}\x1f{sequence}\x1f{type}")`
+`uuid5(TEST_BASE_NAMESPACE, f"{source}\x1f{run_id}\x1f{sequence}\x1f{type}")`
 rather than randomly, so importing the same file twice against the same
 `run.id` applies zero events. Here is that happening, against a report whose
 `run` block declares an `id`:
 
 ```console
-$ test-hub ingest checkout-with-id.json --project storefront-web --type e2e --json   # first
+$ test-base ingest checkout-with-id.json --project storefront-web --type e2e --json   # first
 {'run_id': 'b2f4a6d8-…', 'created': True,  'events_applied': 12, 'events_ignored': 0,  'attempts_imported': 5}  total 4
 
-$ test-hub ingest checkout-with-id.json --project storefront-web --type e2e --json   # again
+$ test-base ingest checkout-with-id.json --project storefront-web --type e2e --json   # again
 {'run_id': 'b2f4a6d8-…', 'created': False, 'events_applied': 0,  'events_ignored': 12, 'attempts_imported': 0}  total 4
 ```
 
@@ -172,7 +172,7 @@ run. If you want repeatable imports, put a stable `id` in the run block or pass
 
 **Imports give every upload its own source.** The import service sets each
 file's `source` to the caller's source plus `#` and the first 32 hex digits of
-the file's SHA-256 — `urn:test-hub:api-import#3fa94c…`. The adapters number
+the file's SHA-256 — `urn:test-base:api-import#3fa94c…`. The adapters number
 every file's events from 1, so without it a second, *different* file imported
 into the same run would derive the same ids as the first and be discarded as
 duplicates. With it, two different files can never collide, and the *same*
@@ -188,7 +188,7 @@ any work and returns `applied: 0` with `ignored` equal to the size of the batch
 it was handed.
 
 ```console
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/events" \
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/events" \
     -H 'content-type: application/json' -H 'X-Idempotency-Key: doc-batch-1' \
     -d @events.json
 applied 5 ignored 0 counts.total 1 status running
@@ -256,7 +256,7 @@ branch, pipeline — while it is still empty.
 {
   "specversion": "1.0",
   "id": "6667e61e-4c3c-40fa-9fc4-83a1c4293dda",
-  "source": "urn:test-hub:api",
+  "source": "urn:test-base:api",
   "type": "run.queued",
   "time": "2026-09-08T21:33:53.575273Z",
   "datacontenttype": "application/json",
@@ -304,7 +304,7 @@ usable run.
 {
   "specversion": "1.0",
   "id": "b24cdde1-f42d-48c6-9814-daadc88b3ae0",
-  "source": "urn:test-hub:api",
+  "source": "urn:test-base:api",
   "type": "run.started",
   "time": "2026-09-08T21:33:53.575273Z",
   "datacontenttype": "application/json",
@@ -336,7 +336,7 @@ usable run.
 {
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000001",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "suite.started",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -377,7 +377,7 @@ same row rather than creating a second one.
 {
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000002",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "test.started",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -422,7 +422,7 @@ Attempt 1, failing:
 {
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000003",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "test.finished",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -454,7 +454,7 @@ Attempt 2, the retry that passed — same `test_id`, `attempt_number` 2:
 {
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000004",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "test.finished",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -496,7 +496,7 @@ the JUnit adapter works around by lifting `<system-out>` at suite level onto
 {
   "specversion": "1.0",
   "id": "cccccccc-0000-4000-8000-000000000005",
-  "source": "urn:test-hub:ci",
+  "source": "urn:test-base:ci",
   "type": "suite.finished",
   "time": "2026-09-08T21:31:00Z",
   "datacontenttype": "application/json",
@@ -535,7 +535,7 @@ screenshot uploaded from fifty shards is one stored object.
 {
   "specversion": "1.0",
   "id": "063f1393-f05b-421b-ab8a-11a6771cbbe7",
-  "source": "https://test-hub.dev/source/unknown",
+  "source": "https://test-base.dev/source/unknown",
   "type": "artifact.published",
   "time": "2026-09-08T21:34:07.264534Z",
   "datacontenttype": "application/json",
@@ -546,7 +546,7 @@ screenshot uploaded from fifty shards is one stored object.
   "sequence": 9,
   "data": {
     "artifact_id": "ce19dcb6-a455-40c0-b8eb-913928a4fd31",
-    "name": "th-shot.png",
+    "name": "tb-shot.png",
     "kind": "screenshot",
     "content_type": "image/png",
     "size_bytes": 17,
@@ -559,7 +559,7 @@ screenshot uploaded from fifty shards is one stored object.
 }
 ```
 
-That `source` is the default, not `urn:test-hub:api` like the other
+That `source` is the default, not `urn:test-base:api` like the other
 server-generated events in the same run: `RunService.add_artifact` builds its
 event without passing a source. It is cosmetic — dedupe is on the pair, and the
 pair is still unique — but it does mean a run's log has two sources in it where
@@ -579,7 +579,7 @@ you might expect one.
 {
   "specversion": "1.0",
   "id": "857d9349-b81b-4268-9a56-27a88525a64d",
-  "source": "urn:test-hub:api",
+  "source": "urn:test-base:api",
   "type": "run.finished",
   "time": "2026-09-08T21:33:53.636277Z",
   "datacontenttype": "application/json",
@@ -634,7 +634,7 @@ This is a complete run published with `curl` against a local server, including a
 retry. Every line was executed.
 
 ```console
-$ RUN=$(curl -sX POST "$HUB/api/v1/runs" -H 'content-type: application/json' \
+$ RUN=$(curl -sX POST "$BASE/api/v1/runs" -H 'content-type: application/json' \
     -d '{"project_key":"storefront-web","test_type":"e2e","team":"payments",
          "component":"checkout",
          "context":{"branch":"main","environment":"staging","framework":"playwright"}}' \
@@ -645,7 +645,7 @@ $ RUN=$(curl -sX POST "$HUB/api/v1/runs" -H 'content-type: application/json' \
 because `started` defaults to true.
 
 ```console
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/events" \
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/events" \
     -H 'content-type: application/json' -H 'X-Idempotency-Key: doc-batch-1' \
     -d @events.json
 applied 5 ignored 0 counts.total 1 status running
@@ -657,7 +657,7 @@ applied 5 ignored 0 counts.total 1 status running
 not 2 — two attempts, one test.
 
 ```console
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/finish" -H 'content-type: application/json' -d '{}'
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/finish" -H 'content-type: application/json' -d '{}'
 final status passed duration_ms 61
 counts {'total': 1, 'passed': 1, 'failed': 0, 'error': 0, 'skipped': 0,
         'xfailed': 0, 'xpassed': 0, 'cancelled': 0, 'unknown': 0,
@@ -673,7 +673,7 @@ see [metrics.md](metrics.md#durations).
 Attaching a screenshot afterwards emits `artifact.published` at sequence 9:
 
 ```console
-$ curl -sX POST "$HUB/api/v1/runs/$RUN/artifacts" \
+$ curl -sX POST "$BASE/api/v1/runs/$RUN/artifacts" \
     -F "file=@shot.png" -F "kind=screenshot" \
     -F "test_id=72b4ac40-333b-50f2-9519-7b0bad62c78c"
 {"artifact": {"id": "ce19dcb6-…", "sha256": "827be733…", "size_bytes": 17, …},
@@ -685,15 +685,15 @@ cursors the SSE `id:` lines carried:
 
 | SSE `id:` | `sequence` | `type` | `source` |
 |---|---|---|---|
-| 1 | 1 | `run.queued` | `urn:test-hub:api` |
-| 2 | 2 | `run.started` | `urn:test-hub:api` |
-| 3 | 3 | `suite.started` | `urn:test-hub:ci` |
-| 4 | 4 | `test.started` | `urn:test-hub:ci` |
-| 5 | 5 | `test.finished` (attempt 1, failed) | `urn:test-hub:ci` |
-| 6 | 6 | `test.finished` (attempt 2, passed) | `urn:test-hub:ci` |
-| 7 | 7 | `suite.finished` | `urn:test-hub:ci` |
-| 8 | 8 | `run.finished` | `urn:test-hub:api` |
-| 9 | 9 | `artifact.published` | `https://test-hub.dev/source/unknown` |
+| 1 | 1 | `run.queued` | `urn:test-base:api` |
+| 2 | 2 | `run.started` | `urn:test-base:api` |
+| 3 | 3 | `suite.started` | `urn:test-base:ci` |
+| 4 | 4 | `test.started` | `urn:test-base:ci` |
+| 5 | 5 | `test.finished` (attempt 1, failed) | `urn:test-base:ci` |
+| 6 | 6 | `test.finished` (attempt 2, passed) | `urn:test-base:ci` |
+| 7 | 7 | `suite.finished` | `urn:test-base:ci` |
+| 8 | 8 | `run.finished` | `urn:test-base:api` |
+| 9 | 9 | `artifact.published` | `https://test-base.dev/source/unknown` |
 
 The two columns line up here only because this workspace had no other traffic.
 They are different counters and on a busy server they will not.
@@ -704,10 +704,10 @@ A publisher that already speaks this contract can put a raw stream in a file and
 import it, without an HTTP session:
 
 ```json
-{"kind": "test-hub-events", "schema_version": 1, "events": [ … ]}
+{"kind": "test-base-events", "schema_version": 1, "events": [ … ]}
 ```
 
-The `testhub-json` adapter validates each envelope and passes it through
+The `testbase-json` adapter validates each envelope and passes it through
 unchanged, **preserving sequence numbers** — they are the file's statement about
 ordering and the adapter has no better information. Missing `run_id`,
 `workspace_id` and `source` are filled from the import request; a `workspace_id`

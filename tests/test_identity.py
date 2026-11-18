@@ -14,14 +14,14 @@ import pytest
 # `test_identity` is aliased on import: pytest collects any module-level name
 # beginning with `test_`, and would otherwise try to run the function under test
 # as if it were a test case.
-from test_hub.domain.identity import (
-    TEST_HUB_NAMESPACE,
+from test_base.domain.identity import (
+    TEST_BASE_NAMESPACE,
     identity_source,
     normalize_params,
     suite_id,
     workspace_id,
 )
-from test_hub.domain.identity import test_identity as compute_identity
+from test_base.domain.identity import test_identity as compute_identity
 
 
 def identity(**overrides: object) -> uuid.UUID:
@@ -47,7 +47,7 @@ def test_identity_is_stable_across_processes() -> None:
     """
     assert str(identity()) == str(
         uuid.uuid5(
-            TEST_HUB_NAMESPACE,
+            TEST_BASE_NAMESPACE,
             "payments-api\x1ftests/checkout/test_authorization.py\x1f"
             "\x1ftest_authorizes_a_valid_card\x1f",
         )

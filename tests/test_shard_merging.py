@@ -21,11 +21,11 @@ import httpx
 import pytest
 from typer.testing import CliRunner
 
-from test_hub.domain.models import ImportResult, RunDetail, ShardRef
-from test_hub.domain.status import RunStatus, TestStatus
-from test_hub.errors import AdapterError, TestHubError, ValidationError
-from test_hub.service.imports import ImportRequest, ImportService, ImportUpload
-from test_hub.service.runs import RunService
+from test_base.domain.models import ImportResult, RunDetail, ShardRef
+from test_base.domain.status import RunStatus, TestStatus
+from test_base.errors import AdapterError, TestBaseError, ValidationError
+from test_base.service.imports import ImportRequest, ImportService, ImportUpload
+from test_base.service.runs import RunService
 
 # ------------------------------------------------------------------ helpers
 
@@ -68,7 +68,7 @@ SEARCH = report(
 
 
 def ingest(context: Any, *files: tuple[str, bytes], **fields: Any) -> ImportResult:
-    request = ImportRequest(project_key="web", source="urn:test-hub:test", **fields)
+    request = ImportRequest(project_key="web", source="urn:test-base:test", **fields)
     uploads = [ImportUpload(io.BytesIO(data), filename=name) for name, data in files]
     return ImportService(context).import_files(uploads, request)
 
@@ -156,7 +156,7 @@ def test_several_files_in_one_import_land_in_one_run(context: Any) -> None:
 def test_one_unreadable_file_fails_the_whole_import(context: Any) -> None:
     """All or nothing: a half-imported shard would look like a complete one."""
     run_id = uuid.uuid4()
-    with pytest.raises(TestHubError):
+    with pytest.raises(TestBaseError):
         ingest(context, ("cart.xml", CART), ("broken.xml", b"<testsuite><testcase"), run_id=run_id)
     with context.uow_factory(read_only=True) as uow:
         assert uow.runs.get_run(run_id) is None
@@ -241,7 +241,7 @@ def test_a_run_key_lands_every_shard_in_the_same_run(context: Any) -> None:
     assert one.created is True and two.created is False
     assert detail(context, one.run_id).run.status is RunStatus.FAILED
 
-    request = ImportRequest(project_key="api", source="urn:test-hub:test", run_key="gh-1234")
+    request = ImportRequest(project_key="api", source="urn:test-base:test", run_key="gh-1234")
     elsewhere = ImportService(context).import_files(
         [ImportUpload(io.BytesIO(CART), filename="cart.xml")], request
     )
@@ -328,7 +328,7 @@ def test_live_shards_open_one_run_and_finish_it_one_shard_at_a_time(client: Any)
 
 @pytest.fixture
 def runner() -> CliRunner:
-    from test_hub.cli import _register
+    from test_base.cli import _register
 
     _register()
     return CliRunner()
@@ -338,16 +338,16 @@ def runner() -> CliRunner:
 def cli_env(tmp_path: Path) -> dict[str, str]:
     import os
 
-    env = {key: value for key, value in os.environ.items() if not key.startswith("TEST_HUB_")}
-    env["TEST_HUB_DATA_DIR"] = str(tmp_path / "data")
-    env["TEST_HUB_STORE_RAW_REPORTS"] = "false"
+    env = {key: value for key, value in os.environ.items() if not key.startswith("TEST_BASE_")}
+    env["TEST_BASE_DATA_DIR"] = str(tmp_path / "data")
+    env["TEST_BASE_STORE_RAW_REPORTS"] = "false"
     return env
 
 
 def test_ingest_takes_several_files_and_a_shard(
     runner: CliRunner, cli_env: dict[str, str], tmp_path: Path
 ) -> None:
-    from test_hub.cli import app
+    from test_base.cli import app
 
     (tmp_path / "cart.xml").write_bytes(CART)
     (tmp_path / "pay.xml").write_bytes(PAY)
@@ -373,7 +373,7 @@ def test_ingest_takes_several_files_and_a_shard(
 def test_ingest_refuses_a_contradiction_as_a_usage_error(
     runner: CliRunner, cli_env: dict[str, str], tmp_path: Path, extra: list[str], message: str
 ) -> None:
-    from test_hub.cli import app
+    from test_base.cli import app
 
     (tmp_path / "cart.xml").write_bytes(CART)
     result = runner.invoke(
@@ -388,11 +388,11 @@ def test_ingest_refuses_a_contradiction_as_a_usage_error(
 
 @pytest.mark.slow
 def test_publish_report_sends_several_files(live_server: Any, tmp_path: Path) -> None:
-    from test_hub.sdk import TestHubClient
+    from test_base.sdk import TestBaseClient
 
     (tmp_path / "cart.xml").write_bytes(CART)
     (tmp_path / "pay.xml").write_bytes(PAY)
-    with TestHubClient(live_server.url, retries=0) as sdk:
+    with TestBaseClient(live_server.url, retries=0) as sdk:
         result = sdk.publish_report(
             [tmp_path / "cart.xml", tmp_path / "pay.xml"],
             project_key="web",
@@ -406,7 +406,7 @@ def test_publish_report_sends_several_files(live_server: Any, tmp_path: Path) ->
 
 def test_a_retried_upload_sends_the_whole_file_again(tmp_path: Path) -> None:
     """A 503 from a busy server is retried — with the file rewound, not at EOF."""
-    from test_hub.sdk import TestHubClient
+    from test_base.sdk import TestBaseClient
 
     bodies: list[bytes] = []
 
@@ -420,8 +420,8 @@ def test_a_retried_upload_sends_the_whole_file_again(tmp_path: Path) -> None:
         )
 
     (tmp_path / "cart.xml").write_bytes(CART)
-    transport = httpx.Client(base_url="http://hub", transport=httpx.MockTransport(server))
-    with TestHubClient("http://hub", client=transport, retries=1) as sdk:
+    transport = httpx.Client(base_url="http://test-base", transport=httpx.MockTransport(server))
+    with TestBaseClient("http://test-base", client=transport, retries=1) as sdk:
         sdk.publish_report([tmp_path / "cart.xml"], project_key="web")
 
     assert len(bodies) == 2

@@ -1,4 +1,4 @@
-<!--META {"title": "Python SDK", "eyebrow": "Reference", "description": "TestHubClient — publishing results from Python, for framework plugins and scripts.", "lede": "A convenience over an API designed for curl, never a requirement. Everything the SDK does is a plain HTTP request you could make yourself; it exists so a framework plugin does not have to hand-roll multipart uploads and retry logic."} -->
+<!--META {"title": "Python SDK", "eyebrow": "Reference", "description": "TestBaseClient — publishing results from Python, for framework plugins and scripts.", "lede": "A convenience over an API designed for curl, never a requirement. Everything the SDK does is a plain HTTP request you could make yourself; it exists so a framework plugin does not have to hand-roll multipart uploads and retry logic."} -->
 
 <div class="note note--info"><span class="note__title">You may not need this</span>
 If your CI step can run <code>curl</code>, use <a href="rest-api.html">the REST API</a>
@@ -9,21 +9,21 @@ results as tests finish.</div>
 <h2 id="install">Install</h2>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ pip install test-hub</code></pre>
+<pre><code>$ pip install test-base</code></pre>
 </div>
 
 <p>The SDK ships in the same package as the server. If you only want to publish, that is
 still the package — it is one dependency, and the server code is never imported unless you
 start one.</p>
 
-<h2 id="client">TestHubClient</h2>
+<h2 id="client">TestBaseClient</h2>
 
 <div class="codeblock" data-lang="python">
-<pre><code>from test_hub.sdk import TestHubClient
+<pre><code>from test_base.sdk import TestBaseClient
 
-with TestHubClient(
-    "https://test-hub.internal",
-    token=os.environ["TEST_HUB_TOKEN"],
+with TestBaseClient(
+    "https://test-base.internal",
+    token=os.environ["TEST_BASE_TOKEN"],
     timeout=60.0,
     verify=True,     # False only for a self-signed internal certificate
     retries=3,
@@ -51,7 +51,7 @@ client for a whole test session.</p>
 <h2 id="publish-report">Publishing a finished report</h2>
 
 <div class="codeblock" data-lang="python">
-<pre><code>from test_hub.domain.models import RunContext
+<pre><code>from test_base.domain.models import RunContext
 
 result = client.publish_report(
     "results.xml",
@@ -143,7 +143,7 @@ will not join up with its own history.</p>
 <h3 id="failures">Reporting a failure</h3>
 
 <div class="codeblock" data-lang="python">
-<pre><code>from test_hub.domain.models import FailureDetail
+<pre><code>from test_base.domain.models import FailureDetail
 
 client.finish_test(
     run.id, suite="e2e/checkout.spec.ts", name="recovers from a declined card",
@@ -160,7 +160,7 @@ client.finish_test(
 
 <p>Status words are normalized, so whatever your framework calls it is fine —
 <code>"Success"</code>, <code>"FAILURE"</code>, <code>"expected failure"</code> all map
-correctly, and the original word is preserved. A word Test Hub does not recognise becomes
+correctly, and the original word is preserved. A word Test Base does not recognise becomes
 <code>unknown</code> and raises a warning; it never quietly becomes a pass.</p>
 
 <h3 id="retries">Reporting a retry</h3>
@@ -232,15 +232,15 @@ API</a> for the fields.</p>
 
 <h2 id="errors">Errors</h2>
 
-<p>Everything raises <code>TestHubClientError</code>, carrying the server's structured
+<p>Everything raises <code>TestBaseClientError</code>, carrying the server's structured
 error so you can branch on a code rather than parse a message:</p>
 
 <div class="codeblock" data-lang="python">
-<pre><code>from test_hub.sdk import TestHubClientError
+<pre><code>from test_base.sdk import TestBaseClientError
 
 try:
     client.publish_report("notes.txt", project_key="p")
-except TestHubClientError as error:
+except TestBaseClientError as error:
     print(error.status_code)                      # 415
     print(error.code)                             # unknown_format
     print(error.detail["installed_adapters"])     # what this server does accept</code></pre>
@@ -267,19 +267,19 @@ produce a duplicate run.</p>
 <div class="codeblock" data-lang="python" data-caption="Sketch of a pytest plugin">
 <pre><code>import os
 import pytest
-from test_hub.sdk import TestHubClient, TestHubClientError
+from test_base.sdk import TestBaseClient, TestBaseClientError
 
-PROJECT = os.environ.get("TEST_HUB_PROJECT", "unknown")
+PROJECT = os.environ.get("TEST_BASE_PROJECT", "unknown")
 
 
 def pytest_configure(config):
-    url = os.environ.get("TEST_HUB_URL")
+    url = os.environ.get("TEST_BASE_URL")
     if not url:
         return                       # no server configured: do nothing, quietly
-    config._hub = TestHubClient(url, token=os.environ.get("TEST_HUB_TOKEN"))
-    config._run = config._hub.open_run(
+    config._test_base = TestBaseClient(url, token=os.environ.get("TEST_BASE_TOKEN"))
+    config._run = config._test_base.open_run(
         project_key=PROJECT, test_type="unit",
-        run_id=os.environ.get("TEST_HUB_RUN_ID"),   # set by CI so shards merge
+        run_id=os.environ.get("TEST_BASE_RUN_ID"),   # set by CI so shards merge
     )
 
 
@@ -287,11 +287,11 @@ def pytest_configure(config):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
-    hub = getattr(item.config, "_hub", None)
-    if hub is None or report.when != "call":
+    client = getattr(item.config, "_test_base", None)
+    if client is None or report.when != "call":
         return
     try:
-        hub.finish_test(
+        client.finish_test(
             item.config._run.id,
             suite=str(item.path.relative_to(item.config.rootpath)),
             name=item.name,
@@ -299,22 +299,22 @@ def pytest_runtest_makereport(item, call):
             duration_ms=int(report.duration * 1000),
             project_key=PROJECT,
         )
-    except TestHubClientError:
+    except TestBaseClientError:
         # Never fail somebody's test run because the dashboard is unreachable.
         pass
 
 
 def pytest_sessionfinish(session):
-    hub = getattr(session.config, "_hub", None)
-    if hub is not None:
+    client = getattr(session.config, "_test_base", None)
+    if client is not None:
         try:
-            hub.close_run(session.config._run.id)
+            client.close_run(session.config._run.id)
         finally:
-            hub.close()</code></pre>
+            client.close()</code></pre>
 </div>
 
 <div class="note note--tip"><span class="note__title">Never break the build</span>
-The two <code>except</code> blocks are the important part. Test Hub being down, slow or
+The two <code>except</code> blocks are the important part. Test Base being down, slow or
 misconfigured must never turn a passing suite red — a reporting tool that can fail your
 build is a reporting tool people remove.</div>
 
@@ -323,7 +323,7 @@ build is a reporting tool people remove.</div>
 <p>You do not need the SDK, or a server, to know what a test's id will be:</p>
 
 <div class="codeblock" data-lang="python">
-<pre><code>from test_hub.domain.identity import test_identity
+<pre><code>from test_base.domain.identity import test_identity
 
 test_identity(
     project="payments-api",

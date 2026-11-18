@@ -6,15 +6,15 @@ import time
 
 import pytest
 
-from test_hub.api.security import (
+from test_base.api.security import (
     TokenVerifier,
     generate_token,
     hash_token,
     parse_authorization,
     verify_token_hash,
 )
-from test_hub.config import Settings
-from test_hub.errors import AuthenticationError, ConfigurationError
+from test_base.config import Settings
+from test_base.errors import AuthenticationError, ConfigurationError
 
 
 def test_generated_tokens_are_unique_prefixed_and_long() -> None:

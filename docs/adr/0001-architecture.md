@@ -1,8 +1,8 @@
-# ADR-0001 — Test Hub architecture
+# ADR-0001 — Test Base architecture
 
 - **Status**: Accepted, partly superseded
 - **Date**: 2026-09-08
-- **Deciders**: Test Hub maintainers
+- **Deciders**: Test Base maintainers
 - **Supersedes**: —
 - **Amended by**: [ADR-0002](0002-data-retention.md) (D4, D8),
   [ADR-0004](0004-postgresql.md) (D4 — PostgreSQL ships beside SQLite)
@@ -13,7 +13,7 @@
 
 ## Context
 
-Test Hub aggregates automated test results from any language, framework, team and
+Test Base aggregates automated test results from any language, framework, team and
 pipeline into one canonical model, and shows them in one dashboard. Two consumption
 modes are required from day one: a self-contained HTML file that works with no
 network, and a live dashboard backed by a small Python service. The first release
@@ -54,8 +54,8 @@ publisher's totals. Reposting an event is a no-op by construction.
 
 ### D3 — Public schemas are versioned and separate from ORM models
 
-`test_hub.domain.models` (Pydantic v2) is the wire contract, carrying a
-`schema_version`. `test_hub.storage.models` (SQLAlchemy 2) is private. Nothing
+`test_base.domain.models` (Pydantic v2) is the wire contract, carrying a
+`schema_version`. `test_base.storage.models` (SQLAlchemy 2) is private. Nothing
 serializes an ORM object.
 
 *Why*: the database will change shape (PostgreSQL, partitioning, a materialized
@@ -79,7 +79,7 @@ fast; it is documented as the known ceiling.
 
 `ReportAdapter` is a `Protocol` with `detect(stream, filename, content_type) -> float`
 and `parse(stream, context) -> Iterable[DomainEvent]`. Built-in adapters are
-registered through the `test_hub.adapters` entry-point group like any third-party
+registered through the `test_base.adapters` entry-point group like any third-party
 one, so the plugin path is the path we ourselves use. `--format` always wins over
 detection. Unknown input lists installed adapters and their formats.
 

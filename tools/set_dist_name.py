@@ -4,9 +4,9 @@
 Why this exists
 ---------------
 
-``test-hub`` is a good name and a risky one. PyPI rejects an upload whose name is
+``test-base`` is a good name and a risky one. PyPI rejects an upload whose name is
 "too similar to an existing project" (PEP 541 confusability: it folds runs of
-``-``, ``_`` and ``.`` together and lowercases, so ``test_hub`` and ``testhub``
+``-``, ``_`` and ``.`` together and lowercases, so ``test_base`` and ``testbase``
 are the same name to it). That rejection arrives at the worst possible moment —
 mid-release, with a tag already pushed. This script is the pre-agreed escape
 hatch: rename the *distribution*, keep everything else.
@@ -14,9 +14,9 @@ hatch: rename the *distribution*, keep everything else.
 Three names are involved and only the first one moves:
 
 =====================  =========================  =============================
- Distribution name      ``pip install test-hub``   this script rewrites it
- Import package         ``import test_hub``        never changes
- Console script         ``test-hub …``             never changes
+ Distribution name      ``pip install test-base``   this script rewrites it
+ Import package         ``import test_base``        never changes
+ Console script         ``test-base …``             never changes
 =====================  =========================  =============================
 
 So a rename is invisible to users' code and to their shell; it changes the row on
@@ -41,8 +41,8 @@ Usage
 
 ::
 
-    python tools/set_dist_name.py testhub-io          # rewrite
-    python tools/set_dist_name.py testhub-io --dry-run
+    python tools/set_dist_name.py testbase-io          # rewrite
+    python tools/set_dist_name.py testbase-io --dry-run
     python tools/set_dist_name.py --show              # print the current name
 
 Exit codes: ``0`` changed (or already correct), ``2`` invalid name or malformed
@@ -97,8 +97,8 @@ class DistNameError(Exception):
 def normalize(name: str) -> str:
     """PEP 503 normalisation — what PyPI actually compares names by.
 
-    >>> normalize("Test.Hub_IO")
-    'test-hub-io'
+    >>> normalize("Test.Base_IO")
+    'test-base-io'
     """
     return re.sub(r"[-_.]+", "-", name).lower()
 
@@ -255,7 +255,7 @@ def _build_parser() -> argparse.ArgumentParser:
         prog="set_dist_name.py",
         description="Rewrite the [project] name in pyproject.toml and nothing else.",
         epilog=(
-            "The import package (test_hub) and the console script (test-hub) are "
+            "The import package (test_base) and the console script (test-base) are "
             "unaffected. After a rename, update the PyPI Trusted Publisher to match "
             "and note it in CHANGELOG.md."
         ),
@@ -298,7 +298,7 @@ def main(argv: list[str] | None = None) -> int:
             if args.name is None and not args.show:
                 print(
                     f"\nnothing to do — pass a new name to rewrite it, e.g.\n"
-                    f"    python {Path(__file__).name} testhub-io",
+                    f"    python {Path(__file__).name} testbase-io",
                     file=sys.stderr,
                 )
             return 0

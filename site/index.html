@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Test Hub — documentation</title>
+<title>Test Base — documentation</title>
 <meta name="description" content="One live dashboard for every test run — any team, any framework, any CI.">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
-<meta property="og:title" content="Test Hub — documentation">
+<meta name="generator" content="test-base site/tools/build.py">
+<meta property="og:title" content="Test Base — documentation">
 <meta property="og:description" content="One live dashboard for every test run — any team, any framework, any CI.">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Test Hub">
+<meta property="og:site_name" content="Test Base">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="assets/css/site.css">
 <script>
@@ -19,7 +19,7 @@
    localStorage throws outright in a browser configured to block site data. */
 (function () {
   var theme = null;
-  try { theme = localStorage.getItem('testHubDocsTheme'); } catch (e) { theme = null; }
+  try { theme = localStorage.getItem('testBaseDocsTheme'); } catch (e) { theme = null; }
   if (theme !== 'light' && theme !== 'dark') {
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,13 +40,13 @@
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="index.html">
-      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span>
+      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections"><a href="docs/getting-started.html">Docs</a><a href="docs/dashboard-tour.html">Dashboard</a><a href="docs/rest-api.html">API</a><a href="docs/cli-reference.html">CLI</a><a href="docs/deployment.html">Deploy</a></nav>
     <div class="topbar__spacer"></div>
     <button class="searchbtn" type="button" data-search-root="" aria-label="Search the documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="searchbtn__label">Search</span><kbd class="searchbtn__kbd"><span class="searchbtn__mod">Ctrl</span>K</kbd></button>
-    <a class="iconbtn" href="https://github.com/prashanth-sams/test-hub" rel="noopener" title="Source on GitHub"
+    <a class="iconbtn" href="https://github.com/prashanth-sams/test-base" rel="noopener" title="Source on GitHub"
        aria-label="Source on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></a>
     <button class="iconbtn themetoggle" type="button" aria-label="Switch theme"
             aria-pressed="false" title="Switch theme">
@@ -68,20 +68,20 @@
     <div class="hero__text">
       <span class="eyebrow">Universal test observability</span>
       <h1>Every team, framework and test run<br>in one place.</h1>
-      <p class="lede">Test Hub collects results from unit, component, integration, functional and
+      <p class="lede">Test Base collects results from unit, component, integration, functional and
       end-to-end suites — whoever ran them, in whatever language — normalizes them into one
       canonical model, and shows them in one dashboard. Anything that can send an HTTP request can
       publish to it.</p>
       <p class="hero__cta">
         <a class="btn btn--primary" href="docs/getting-started.html">Get started</a>
         <a class="btn" href="docs/rest-api.html">REST API</a>
-        <a class="btn btn--ghost" href="https://github.com/prashanth-sams/test-hub" rel="noopener">Source</a>
+        <a class="btn btn--ghost" href="https://github.com/prashanth-sams/test-base" rel="noopener">Source</a>
       </p>
     </div>
     <div class="codeblock" data-lang="shell" data-caption="From nothing to a dashboard">
-<pre><code>$ pip install test-hub
-$ test-hub demo          # 5 projects, two weeks of history, real failures
-$ test-hub serve         # http://127.0.0.1:8000</code></pre>
+<pre><code>$ pip install test-base
+$ test-base demo          # 5 projects, two weeks of history, real failures
+$ test-base serve         # http://127.0.0.1:8000</code></pre>
 </div>
   </section>
 
@@ -95,7 +95,7 @@ $ test-hub serve         # http://127.0.0.1:8000</code></pre>
   </section>
 
   <section class="cardgrid">
-    <a class="card" href="docs/getting-started.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2 2 0 0 0-2.9 0z"/><path d="M12 15 9 12a11 11 0 0 1 2-6c2.2-3 5.5-3.5 8-3.5 0 2.5-.5 5.8-3.5 8a11 11 0 0 1-6 2z"/><path d="M9 12H5s.4-2.5 2-3.5c1.7-1 3.5-.5 3.5-.5M12 15v4s2.5-.4 3.5-2c1-1.7.5-3.5.5-3.5"/></svg></span><h3>Getting started</h3><p>Install it, seed it with sample data, and have a dashboard open in about a minute.</p></a><a class="card" href="docs/rest-api.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span><h3>REST API</h3><p>Every endpoint, with a <code>curl</code> for each. The API is the product; the SDK is a convenience.</p></a><a class="card" href="docs/adapters.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6M7 8h10v3a5 5 0 0 1-5 5 5 5 0 0 1-5-5z"/><path d="M12 16v6"/></svg></span><h3>Adapters</h3><p>JUnit XML and Test Hub JSON ship in the box. New formats are entry-point plugins.</p></a><a class="card" href="docs/metrics.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span><h3>Metrics</h3><p>Pass rate, failure rate, duration and flakiness — the exact formulas, and what they exclude.</p></a><a class="card" href="docs/security.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>Security</h3><p>Loopback by default, hashed tokens, entity-free XML parsing, and a CSP of <code>default-src 'none'</code>.</p></a><a class="card" href="docs/deployment.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg></span><h3>Deployment</h3><p>Docker, Compose, a reverse proxy on a sub-path, backups, and what to check before exposing it.</p></a>
+    <a class="card" href="docs/getting-started.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2.1-.1-2.9a2 2 0 0 0-2.9 0z"/><path d="M12 15 9 12a11 11 0 0 1 2-6c2.2-3 5.5-3.5 8-3.5 0 2.5-.5 5.8-3.5 8a11 11 0 0 1-6 2z"/><path d="M9 12H5s.4-2.5 2-3.5c1.7-1 3.5-.5 3.5-.5M12 15v4s2.5-.4 3.5-2c1-1.7.5-3.5.5-3.5"/></svg></span><h3>Getting started</h3><p>Install it, seed it with sample data, and have a dashboard open in about a minute.</p></a><a class="card" href="docs/rest-api.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="2" y="3" width="20" height="7" rx="2"/><rect x="2" y="14" width="20" height="7" rx="2"/><path d="M6 6.5h.01M6 17.5h.01"/></svg></span><h3>REST API</h3><p>Every endpoint, with a <code>curl</code> for each. The API is the product; the SDK is a convenience.</p></a><a class="card" href="docs/adapters.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 2v6M15 2v6M7 8h10v3a5 5 0 0 1-5 5 5 5 0 0 1-5-5z"/><path d="M12 16v6"/></svg></span><h3>Adapters</h3><p>JUnit XML and Test Base JSON ship in the box. New formats are entry-point plugins.</p></a><a class="card" href="docs/metrics.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span><h3>Metrics</h3><p>Pass rate, failure rate, duration and flakiness — the exact formulas, and what they exclude.</p></a><a class="card" href="docs/security.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span><h3>Security</h3><p>Loopback by default, hashed tokens, entity-free XML parsing, and a CSP of <code>default-src 'none'</code>.</p></a><a class="card" href="docs/deployment.html"><span class="card__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg></span><h3>Deployment</h3><p>Docker, Compose, a reverse proxy on a sub-path, backups, and what to check before exposing it.</p></a>
   </section>
 
   <section class="closing">
@@ -103,13 +103,13 @@ $ test-hub serve         # http://127.0.0.1:8000</code></pre>
     <div class="closing__grid">
       <div>
         <h3>You already have JUnit XML</h3>
-        <p>Almost every runner can write it. Point <a href="docs/cli-reference.html#ingest"><code>test-hub
+        <p>Almost every runner can write it. Point <a href="docs/cli-reference.html#ingest"><code>test-base
         ingest</code></a> at the file, or <code>POST</code> it to
         <a href="docs/rest-api.html#imports"><code>/api/v1/imports</code></a> from your pipeline.</p>
       </div>
       <div>
         <h3>Your framework writes nothing useful</h3>
-        <p>Write <a href="docs/canonical-schema.html">Test Hub's own JSON</a> from a twenty-line
+        <p>Write <a href="docs/canonical-schema.html">Test Base's own JSON</a> from a twenty-line
         script, or publish results as they happen over
         <a href="docs/events.html">the event API</a>.</p>
       </div>
@@ -124,12 +124,12 @@ $ test-hub serve         # http://127.0.0.1:8000</code></pre>
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span></a>
       <p>One live dashboard for every test run — any team, any framework, any CI.</p>
       <p class="footer__links">
-        <a href="https://github.com/prashanth-sams/test-hub" rel="noopener">GitHub</a> ·
-        <a href="https://pypi.org/project/test-hub/" rel="noopener">PyPI</a> ·
-        <a href="https://github.com/prashanth-sams/test-hub/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/prashanth-sams/test-base" rel="noopener">GitHub</a> ·
+        <a href="https://pypi.org/project/test-base/" rel="noopener">PyPI</a> ·
+        <a href="https://github.com/prashanth-sams/test-base/issues" rel="noopener">Issues</a>
       </p>
     </div>
     <div><h2>Start here</h2><ul><li><a href="docs/getting-started.html">Getting started</a></li><li><a href="docs/features.html">Features</a></li><li><a href="docs/dashboard-tour.html">Dashboard tour</a></li></ul></div><div><h2>Reference</h2><ul><li><a href="docs/cli-reference.html">CLI reference</a></li><li><a href="docs/configuration.html">Configuration</a></li><li><a href="docs/rest-api.html">REST API</a></li><li><a href="docs/python-sdk.html">Python SDK</a></li></ul></div><div><h2>Contracts</h2><ul><li><a href="docs/adapters.html">Adapters</a></li><li><a href="docs/canonical-schema.html">Canonical schema</a></li><li><a href="docs/events.html">Event contract</a></li><li><a href="docs/metrics.html">Metrics</a></li></ul></div><div><h2>Operating it</h2><ul><li><a href="docs/security.html">Security</a></li><li><a href="docs/deployment.html">Deployment</a></li><li><a href="docs/ci-integrations.html">CI integrations</a></li></ul></div><div><h2>Project</h2><ul><li><a href="docs/faq.html">FAQ</a></li><li><a href="docs/contributing.html">Contributing</a></li></ul></div>

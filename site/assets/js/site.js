@@ -1,4 +1,4 @@
-/* Test Hub documentation site — the whole client.
+/* Test Base documentation site — the whole client.
  *
  * Classic script, no modules, no dependencies, no build step. ES modules do not
  * load over `file://`, and these pages have to open identically from a cloned
@@ -24,7 +24,7 @@
 (function (window, document) {
   'use strict';
 
-  var THEME_KEY = 'testHubDocsTheme';
+  var THEME_KEY = 'testBaseDocsTheme';
   var DARK_QUERY = '(prefers-color-scheme: dark)';
 
   function storageGet(key) {
@@ -219,8 +219,8 @@
     function load() {
       if (records) { return Promise.resolve(records); }
       if (loading) { return loading; }
-      if (window.TEST_HUB_DOCS_SEARCH) {
-        records = window.TEST_HUB_DOCS_SEARCH.d || [];
+      if (window.TEST_BASE_DOCS_SEARCH) {
+        records = window.TEST_BASE_DOCS_SEARCH.d || [];
         return Promise.resolve(records);
       }
       loading = fetch(root + 'assets/search-index.json')
@@ -234,7 +234,7 @@
         })
         .catch(function () {
           return injectShim().then(function () {
-            records = (window.TEST_HUB_DOCS_SEARCH || {}).d || [];
+            records = (window.TEST_BASE_DOCS_SEARCH || {}).d || [];
             return records;
           });
         });

@@ -1,8 +1,8 @@
 {
-  "kind": "test-hub-report",
+  "kind": "test-base-report",
   "schema_version": 99,
   "run": {
-    "name": "a report from a Test Hub that has not been written yet",
+    "name": "a report from a Test Base that has not been written yet",
     "component": "payments-api"
   },
   "tests": [

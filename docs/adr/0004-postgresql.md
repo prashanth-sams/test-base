@@ -2,7 +2,7 @@
 
 - **Status**: Accepted
 - **Date**: 2026-11-03
-- **Deciders**: Test Hub maintainers
+- **Deciders**: Test Base maintainers
 - **Supersedes**: —
 - **Amends**: [ADR-0001](0001-architecture.md) D4
 
@@ -22,15 +22,15 @@ anything above them. This ADR records how it was done.
 
 ### D1 — The URL chooses the database; SQLite stays the default
 
-`TEST_HUB_DATABASE_URL` unset is SQLite in the data directory, as before.
+`TEST_BASE_DATABASE_URL` unset is SQLite in the data directory, as before.
 `postgres://…` or `postgresql://…` is PostgreSQL, given the psycopg 3 driver
 unless the URL names another. Any other backend is refused at startup by name,
 because the write path's concurrency guarantees are implemented per backend and a
 third one would run without them. The driver is an extra
-(`pip install "test-hub[postgres]"`); the Docker image installs it, so one image
+(`pip install "test-base[postgres]"`); the Docker image installs it, so one image
 runs either database.
 
-*Why not a separate `TEST_HUB_DATABASE=postgresql` switch plus host/port/user
+*Why not a separate `TEST_BASE_DATABASE=postgresql` switch plus host/port/user
 settings*: the URL already existed, every hosting provider hands one out, and a
 second way of saying the same thing is a second thing to disagree. Passwords that
 are awkward to URL-encode can stay out of the URL entirely — libpq reads
@@ -91,13 +91,13 @@ database queue instead of both creating the schema. A server that cannot be
 reached is reported in one line with the masked URL before anything binds.
 `prune` locks a batch's run rows before sweeping their events, so an import still
 writing one of them finishes first rather than leaving orphaned events; `--vacuum`
-runs `VACUUM (ANALYZE)` on Test Hub's own tables in autocommit.
+runs `VACUUM (ANALYZE)` on Test Base's own tables in autocommit.
 
 ## Consequences
 
 - Writers to different runs proceed in parallel; writers to one run queue, as
   every writer did on SQLite. Readers never block writers on either backend.
-- **One Test Hub process imports faster on SQLite than on PostgreSQL.**
+- **One Test Base process imports faster on SQLite than on PostgreSQL.**
   Measured, a 40-import burst took 1.6 s on SQLite and 2.7 s on PostgreSQL with
   the server on cores of its own ([scaling.md](../scaling.md#sqlite-or-postgresql)).
   Imports are CPU-bound in the process, and PostgreSQL adds a round trip per
@@ -105,10 +105,10 @@ runs `VACUUM (ANALYZE)` on Test Hub's own tables in autocommit.
   process. PostgreSQL is chosen for its operations and as the database half of
   scaling out — not as a speed-up on its own. Measuring this also found the fold
   issuing ~270 statements per 50-test import, now ~20, which helped both.
-- The suite runs unchanged against PostgreSQL when `TEST_HUB_TEST_DATABASE_URL`
+- The suite runs unchanged against PostgreSQL when `TEST_BASE_TEST_DATABASE_URL`
   is set, one schema per test. One SQLite-only test — the database-wide write lock
   — is skipped there, and PostgreSQL-only tests cover what replaced it.
-- It is still one Test Hub process. The live-update bus (ADR-0001 D6) is
+- It is still one Test Base process. The live-update bus (ADR-0001 D6) is
   in-process, so PostgreSQL does not make a second API worker safe; that is the
   next ceiling, along with the CPU of the one process.
 - Artifacts remain on the filesystem, so the data volume and its backup are still

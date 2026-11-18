@@ -1,6 +1,6 @@
 # Deployment
 
-Running Test Hub for a team, rather than for yourself. Everything here is about a
+Running Test Base for a team, rather than for yourself. Everything here is about a
 single instance serving a group of people and their CI — which is what the first
 release is built for. When you outgrow it, [scaling.md](scaling.md) says what
 replaces which piece.
@@ -9,9 +9,9 @@ Three decisions, in this order:
 
 1. **Where does it run?** A container, or a `pip install` under a service
    manager. Both are supported; the container is the one with a tested recipe.
-2. **How is it authenticated?** Anything not on loopback needs tokens. Test Hub
+2. **How is it authenticated?** Anything not on loopback needs tokens. Test Base
    refuses to start otherwise — see [security.md](security.md#binding).
-3. **What terminates TLS?** Test Hub speaks plain HTTP and always will. A bearer
+3. **What terminates TLS?** Test Base speaks plain HTTP and always will. A bearer
    token on plain HTTP across a network is a token you have given away.
 4. **Which database?** SQLite, the default, needs nothing installed and is the
    faster of the two for one instance. PostgreSQL is for when you want the
@@ -22,29 +22,29 @@ Three decisions, in this order:
 The [`Dockerfile`](../Dockerfile) is two stages. Stage one builds a wheel from
 the checkout; stage two installs *only* that wheel into a fresh
 `python:3.12-slim`. The runtime image therefore contains exactly what
-`pip install test-hub` gives a stranger — which makes the image a continuous test
+`pip install test-base` gives a stranger — which makes the image a continuous test
 that the wheel is installable and complete, and is why a missing data file or an
 entry point that does not resolve shows up here rather than in a bug report.
 
 ```shell
-$ docker build -t test-hub .
-$ docker run --rm -p 127.0.0.1:8000:8000 -v test-hub-data:/data \
-    -e TEST_HUB_INSECURE_NO_AUTH=true test-hub
+$ docker build -t test-base .
+$ docker run --rm -p 127.0.0.1:8000:8000 -v test-base-data:/data \
+    -e TEST_BASE_INSECURE_NO_AUTH=true test-base
 ```
 
 Things in the image worth knowing before you change them:
 
 - **It binds `0.0.0.0`**, because a container that binds `127.0.0.1` is a
   container you cannot reach. Inside its own network namespace that is still not
-  a public interface — but Test Hub cannot know that, so a bare `docker run`
+  a public interface — but Test Base cannot know that, so a bare `docker run`
   with no token configuration exits **78** with a message telling you what to do.
   That is working as designed. Give it token hashes, or opt out explicitly with
-  `TEST_HUB_INSECURE_NO_AUTH=true` *and* publish the port to loopback only.
+  `TEST_BASE_INSECURE_NO_AUTH=true` *and* publish the port to loopback only.
 - **It runs as uid 10001, gid 0**, non-system and non-root. `VOLUME ["/data"]` is
   declared *after* the `chown`, so a fresh named or anonymous volume is seeded
   with the right ownership; declared before, the volume would come up root-owned
   and the service would fail to write its database.
-- **`WORKDIR` is `/data`.** Not cosmetic: `docker compose exec test-hub test-hub
+- **`WORKDIR` is `/data`.** Not cosmetic: `docker compose exec test-base test-base
   export -o report.html` would otherwise write to `/`, which the Compose file
   mounts read-only. Landing on the volume is what lets you retrieve the file.
 - **The healthcheck uses `python -c urllib.request`**, not `curl`. The slim base
@@ -65,24 +65,24 @@ file was parsed and validated):
 
 ```shell
 $ docker compose config
-name: test-hub
+name: test-base
 services:
-  test-hub:
+  test-base:
     build:
-      context: /Users/…/test-hub
+      context: /Users/…/test-base
       dockerfile: Dockerfile
-    container_name: test-hub
+    container_name: test-base
     environment:
-      TEST_HUB_INSECURE_NO_AUTH: "true"
-      TEST_HUB_LOG_FORMAT: json
-      TEST_HUB_LOG_LEVEL: info
+      TEST_BASE_INSECURE_NO_AUTH: "true"
+      TEST_BASE_LOG_FORMAT: json
+      TEST_BASE_LOG_LEVEL: info
     healthcheck:
       test: [CMD, python, -c, "import sys, urllib.request; sys.exit(0 if …/healthz… else 1)"]
       interval: 30s
       timeout: 5s
       start_period: 15s
       retries: 3
-    image: test-hub:local
+    image: test-base:local
     ports:
       - mode: ingress
         host_ip: 127.0.0.1
@@ -100,16 +100,16 @@ Two lines carry the whole security model of that file.
 
 **`"127.0.0.1:8000:8000"`.** Written as `"8000:8000"`, Docker publishes on
 `0.0.0.0` and — because it inserts its own DNAT rules *ahead* of the host
-firewall — hands an unauthenticated Test Hub to the network, straight past
+firewall — hands an unauthenticated Test Base to the network, straight past
 `ufw` or `firewalld`. This is the single most common way a development Compose
 file becomes an incident. Only widen it once something in front terminates TLS
 and authenticates.
 
-**`TEST_HUB_INSECURE_NO_AUTH: "true"`.** Safe *only* because of the line above.
+**`TEST_BASE_INSECURE_NO_AUTH: "true"`.** Safe *only* because of the line above.
 It logs a warning on every start and banners the dashboard; that noise is
 deliberate.
 
-Also set: `read_only: true` with a 64 MB tmpfs on `/tmp` (Test Hub writes only to
+Also set: `read_only: true` with a 64 MB tmpfs on `/tmp` (Test Base writes only to
 `/data` and never shells out), `no-new-privileges`, log rotation at 10 MB × 3
 files, and a named volume rather than a bind mount so the uid-10001 ownership
 baked into the image carries over without a host-side `chown`.
@@ -118,15 +118,15 @@ baked into the image carries over without a host-side `chown`.
 
 Three changes:
 
-1. Delete `TEST_HUB_INSECURE_NO_AUTH`.
+1. Delete `TEST_BASE_INSECURE_NO_AUTH`.
 2. Generate a token and configure its **hash**:
    ```shell
-   $ docker compose exec test-hub test-hub token create --label ci
+   $ docker compose exec test-base test-base token create --label ci
    ```
    The token goes to the CI job; the `pbkdf2_sha256$…` line goes in the Compose
    file. Comma-separate several so tokens can be rotated without downtime.
 3. Widen the published port only once TLS terminates in front of it, and set
-   `TEST_HUB_ROOT_PATH` if the proxy mounts Test Hub on a sub-path.
+   `TEST_BASE_ROOT_PATH` if the proxy mounts Test Base on a sub-path.
 
 **The `$$` trap, and it is a real one.** Compose treats a single `$` as the start
 of a variable reference, so a four-field PBKDF2 hash pasted verbatim is silently
@@ -150,48 +150,48 @@ resolved to nothing. (`docker compose config` re-escapes on output, so `$$` in
 that listing means one literal `$`.) The server then rejects every token with a
 message about the *token*, and you go looking in the wrong place. Write `$$` for
 each literal `$`, and check with `docker compose config | grep
-TEST_HUB_API_TOKEN_HASHES` before you deploy. The same applies to the `.env` file
+TEST_BASE_API_TOKEN_HASHES` before you deploy. The same applies to the `.env` file
 beside the Compose file and to `env_file:` — Compose interpolates those too.
 
 ## Without Docker
 
 ```shell
-$ python -m venv /opt/test-hub
-$ /opt/test-hub/bin/pip install test-hub
-$ /opt/test-hub/bin/test-hub token create --label ci
+$ python -m venv /opt/test-base
+$ /opt/test-base/bin/pip install test-base
+$ /opt/test-base/bin/test-base token create --label ci
 ```
 
 A systemd unit, minimal and sufficient:
 
 ```ini
 [Unit]
-Description=Test Hub
+Description=Test Base
 After=network.target
 
 [Service]
 Type=exec
-User=test-hub
-Environment=TEST_HUB_DATA_DIR=/var/lib/test-hub
-Environment=TEST_HUB_HOST=127.0.0.1
-Environment=TEST_HUB_PORT=8000
-Environment=TEST_HUB_LOG_FORMAT=json
-EnvironmentFile=/etc/test-hub/tokens.env
-ExecStart=/opt/test-hub/bin/test-hub serve
+User=test-base
+Environment=TEST_BASE_DATA_DIR=/var/lib/test-base
+Environment=TEST_BASE_HOST=127.0.0.1
+Environment=TEST_BASE_PORT=8000
+Environment=TEST_BASE_LOG_FORMAT=json
+EnvironmentFile=/etc/test-base/tokens.env
+ExecStart=/opt/test-base/bin/test-base serve
 Restart=on-failure
 RestartSec=5s
 
-# Test Hub writes only to its data directory.
+# Test Base writes only to its data directory.
 ProtectSystem=strict
 ProtectHome=true
 PrivateTmp=true
 NoNewPrivileges=true
-ReadWritePaths=/var/lib/test-hub
+ReadWritePaths=/var/lib/test-base
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-`/etc/test-hub/tokens.env` holds one line — `TEST_HUB_API_TOKEN_HASHES=pbkdf2_sha256$…`
+`/etc/test-base/tokens.env` holds one line — `TEST_BASE_API_TOKEN_HASHES=pbkdf2_sha256$…`
 — and should be mode `0600`, owned by root. No `$$` doubling here: systemd's
 `EnvironmentFile` does not interpolate. That trap is Compose's alone.
 
@@ -200,7 +200,7 @@ and a supervisor that restarts a misconfiguration forever will hide it.
 
 **Do not run more than one worker.** The live-update bus is in-process; two
 workers means two buses and half the dashboards missing half the events. There is
-no `--workers` flag on `test-hub serve` for this reason.
+no `--workers` flag on `test-base serve` for this reason.
 [scaling.md](scaling.md#the-bus) explains what to replace when that bites.
 
 ## Choosing a database
@@ -209,18 +209,18 @@ no `--workers` flag on `test-hub serve` for this reason.
 
 | | SQLite (default) | PostgreSQL |
 |---|---|---|
-| Set up | Nothing. A file in the data directory. | A server, then `test-hub init` — or `TEST_HUB_DATABASE_URL`. |
-| Concurrent publishers | One write at a time, database-wide. The rest queue (`TEST_HUB_SQLITE_BUSY_TIMEOUT_MS`). | Writes to different runs run in parallel; only writes to the **same** run take turns. |
+| Set up | Nothing. A file in the data directory. | A server, then `test-base init` — or `TEST_BASE_DATABASE_URL`. |
+| Concurrent publishers | One write at a time, database-wide. The rest queue (`TEST_BASE_SQLITE_BUSY_TIMEOUT_MS`). | Writes to different runs run in parallel; only writes to the **same** run take turns. |
 | Readers vs writers | Never block each other (WAL). | Never block each other (MVCC). |
 | Backups | Copy three files the right way — [Backups](#backups). | `pg_dump`, plus the artifacts directory. |
-| Imports, one Test Hub process | Faster: no round trip per statement. | Slower — the process's CPU is the limit either way, and each statement crosses a socket. [Measured](scaling.md#sqlite-or-postgresql). |
-| Choose it when | One Test Hub instance, which is what Test Hub runs as today. | You want the database on a server: managed backups, replication, other tools querying it, storage that is not a local disk. |
+| Imports, one Test Base process | Faster: no round trip per statement. | Slower — the process's CPU is the limit either way, and each statement crosses a socket. [Measured](scaling.md#sqlite-or-postgresql). |
+| Choose it when | One Test Base instance, which is what Test Base runs as today. | You want the database on a server: managed backups, replication, other tools querying it, storage that is not a local disk. |
 
-**SQLite** needs no configuration at all: leave `TEST_HUB_DATABASE_URL` unset.
+**SQLite** needs no configuration at all: leave `TEST_BASE_DATABASE_URL` unset.
 
-**PostgreSQL** is selected by pointing Test Hub at a server: with `test-hub init`,
+**PostgreSQL** is selected by pointing Test Base at a server: with `test-base init`,
 which asks, checks the server answers and remembers the choice, or with
-`TEST_HUB_DATABASE_URL`. Nothing else changes — the API, the CLI, the dashboard
+`TEST_BASE_DATABASE_URL`. Nothing else changes — the API, the CLI, the dashboard
 and every adapter are the same — and the schema is created on first start,
 exactly as it is for SQLite.
 
@@ -232,13 +232,13 @@ every result somewhere else. The choice is made where the server runs.
 ### With Docker
 
 The image already contains the PostgreSQL driver. `docker-compose.postgres.yml`
-adds a PostgreSQL container and points Test Hub at it:
+adds a PostgreSQL container and points Test Base at it:
 
 ```shell
-$ echo "TEST_HUB_POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+$ echo "TEST_BASE_POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
 $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
-$ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-hub test-hub db check
-  database  postgresql+psycopg://test_hub@postgres:5432/test_hub
+$ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-base test-base db check
+  database  postgresql+psycopg://test_base@postgres:5432/test_base
   server    PostgreSQL 17.11
   schema    0005_failure_groups (up to date)
   ready
@@ -246,54 +246,54 @@ $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-
 
 Add `COMPOSE_FILE=docker-compose.yml:docker-compose.postgres.yml` to the same
 `.env` to make it the default, so plain `docker compose up -d`, `logs` and `exec`
-include it. The password is required and has no default; it reaches Test Hub as
+include it. The password is required and has no default; it reaches Test Base as
 `PGPASSWORD`, never inside the URL, so it needs no URL-encoding and never appears
 in the banner or the logs. The PostgreSQL container publishes no port — only Test
-Hub can reach it.
+Base can reach it.
 
 To use a PostgreSQL server you already run, skip the override file and set the
-URL on the `test-hub` service in `docker-compose.yml` instead:
+URL on the `test-base` service in `docker-compose.yml` instead:
 
 ```yaml
 environment:
-  TEST_HUB_DATABASE_URL: "postgresql://test_hub@db.internal:5432/test_hub"
-  PGPASSWORD: "${TEST_HUB_DB_PASSWORD}"
+  TEST_BASE_DATABASE_URL: "postgresql://test_base@db.internal:5432/test_base"
+  PGPASSWORD: "${TEST_BASE_DB_PASSWORD}"
 ```
 
-`test-hub init` is for installs without Docker. In a container, the compose
+`test-base init` is for installs without Docker. In a container, the compose
 file's `environment:` already is the settings file.
 
 ### Without Docker
 
-Test Hub needs one database and a role that owns it; it creates and migrates its
+Test Base needs one database and a role that owns it; it creates and migrates its
 own tables:
 
 ```sql
-CREATE ROLE test_hub LOGIN PASSWORD '…';
-CREATE DATABASE test_hub OWNER test_hub;
+CREATE ROLE test_base LOGIN PASSWORD '…';
+CREATE DATABASE test_base OWNER test_base;
 ```
 
-No PostgreSQL server yet? To try Test Hub on one machine, Docker runs one in a
-line — then `init` with its defaults and the password `test_hub`:
+No PostgreSQL server yet? To try Test Base on one machine, Docker runs one in a
+line — then `init` with its defaults and the password `test_base`:
 
 ```shell
-$ docker run -d --name test-hub-postgres -e POSTGRES_USER=test_hub -e POSTGRES_PASSWORD=test_hub -e POSTGRES_DB=test_hub -p 127.0.0.1:5432:5432 -v test-hub-postgres:/var/lib/postgresql/data postgres:17-alpine
-$ docker exec test-hub-postgres pg_isready -U test_hub     # "accepting connections" = ready
+$ docker run -d --name test-base-postgres -e POSTGRES_USER=test_base -e POSTGRES_PASSWORD=test_base -e POSTGRES_DB=test_base -p 127.0.0.1:5432:5432 -v test-base-postgres:/var/lib/postgresql/data postgres:17-alpine
+$ docker exec test-base-postgres pg_isready -U test_base     # "accepting connections" = ready
 ```
 
 The port is published on `127.0.0.1` only: the image makes `POSTGRES_USER` a
 superuser, and `-p 5432:5432` would offer it, with that password, to the whole
 network. The named volume keeps the results if the container is removed;
-`docker start test-hub-postgres` brings it back after a reboot. The dashboard's
+`docker start test-base-postgres` brings it back after a reboot. The dashboard's
 Help page has the same command, with a Copy button. Anywhere but your own
 machine, choose a real password.
 
 Then:
 
 ```shell
-$ pip install "test-hub[postgres]"          # adds the psycopg driver
-$ test-hub init                             # asks, checks, saves the choice
-$ test-hub serve
+$ pip install "test-base[postgres]"          # adds the psycopg driver
+$ test-base init                             # asks, checks, saves the choice
+$ test-base serve
 ```
 
 `init` asks for the host, port, database and user, and keeps asking until the
@@ -303,9 +303,9 @@ offers to keep the password in `~/.pgpass` (libpq's own file, readable only by
 you), and can create a token for CI while it is there:
 
 ```
-$ test-hub init
+$ test-base init
 
-  Test Hub setup — saves /home/you/.config/test-hub/config.env
+  Test Base setup — saves /home/you/.config/test-base/config.env
 
   Where should results be kept?
     1  SQLite      a file on this machine, nothing to install
@@ -314,57 +314,57 @@ $ test-hub init
 
   Host [localhost]: db.internal
   Port [5432]:
-  Database [test_hub]:
-  User [test_hub]:
+  Database [test_base]:
+  User [test_base]:
   Password (empty if ~/.pgpass has it, or the server needs none):
-  database  postgresql+psycopg://test_hub@db.internal:5432/test_hub
+  database  postgresql+psycopg://test_base@db.internal:5432/test_base
   server    PostgreSQL 17.11
   schema    empty
-  Create Test Hub's tables now? [Y/n]:
+  Create Test Base's tables now? [Y/n]:
   schema    empty → 0005_failure_groups
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you
 
   Create a token for CI to publish with? … [y/N]:
 
-  using     PostgreSQL — postgresql://test_hub@db.internal:5432/test_hub
-  data      /home/you/.local/share/test-hub  (artifacts; --data-dir moves it)
-  saved     /home/you/.config/test-hub/config.env
+  using     PostgreSQL — postgresql://test_base@db.internal:5432/test_base
+  data      /home/you/.local/share/test-base  (artifacts; --data-dir moves it)
+  saved     /home/you/.config/test-base/config.env
 
   Next:
-    test-hub db check     confirm the database is ready
-    test-hub serve        start the dashboard on http://127.0.0.1:8000
+    test-base db check     confirm the database is ready
+    test-base serve        start the dashboard on http://127.0.0.1:8000
 ```
 
 The same without questions, for a provisioning script — the password comes from
 a variable you name, never from the command line:
 
 ```shell
-$ test-hub init --yes --database-url postgresql://test_hub@db.internal:5432/test_hub \
+$ test-base init --yes --database-url postgresql://test_base@db.internal:5432/test_base \
     --password-env DB_PASSWORD --save-password
 ```
 
-Or skip `init` and set the URL wherever Test Hub runs:
+Or skip `init` and set the URL wherever Test Base runs:
 
 ```shell
-$ export TEST_HUB_DATABASE_URL='postgresql://test_hub:PASSWORD@db.internal:5432/test_hub'
-$ test-hub db check                         # which database, and is it ready?
+$ export TEST_BASE_DATABASE_URL='postgresql://test_base:PASSWORD@db.internal:5432/test_base'
+$ test-base db check                         # which database, and is it ready?
 ```
 
 <a id="the-settings-file"></a>
 
 ### The settings file
 
-`test-hub init` saves to one file that every command reads:
+`test-base init` saves to one file that every command reads:
 
 | Platform | Path |
 |---|---|
-| Linux | `~/.config/test-hub/config.env` (or under `$XDG_CONFIG_HOME`) |
-| macOS | `~/Library/Application Support/test-hub/config.env` |
-| Windows | `%APPDATA%\test-hub\config.env` |
+| Linux | `~/.config/test-base/config.env` (or under `$XDG_CONFIG_HOME`) |
+| macOS | `~/Library/Application Support/test-base/config.env` |
+| Windows | `%APPDATA%\test-base\config.env` |
 
-`TEST_HUB_CONFIG` names a different one. Each line is a setting spelt as its
-environment variable — `TEST_HUB_DATABASE_URL='postgresql://…'` — so it can be
+`TEST_BASE_CONFIG` names a different one. Each line is a setting spelt as its
+environment variable — `TEST_BASE_DATABASE_URL='postgresql://…'` — so it can be
 edited by hand, and any setting in the [reference](#configuration-reference) can
 go in it. Running `init` again changes only the database, the data directory and
 the token hashes, and keeps every other line.
@@ -386,22 +386,22 @@ A few things worth knowing:
 - **The password** can sit in the URL (percent-encode `@`, `:` and `/`), or be
   left out of it and supplied the standard libpq ways — `PGPASSWORD` or a
   `~/.pgpass` entry. `sslmode`, `connect_timeout` and other libpq options go in
-  the URL's query string: `…/test_hub?sslmode=require`.
+  the URL's query string: `…/test_base?sslmode=require`.
 - **`--database-url`** on `serve`, `ingest`, `demo`, `prune` and `db` chooses the
   database for one command. It refuses a URL with a password in it, for the same
   reason tokens are never taken as arguments: a command line is visible to every
   user in `ps` and stays in shell history.
-- **Connections** are pooled: `TEST_HUB_DATABASE_POOL_SIZE` (10) kept open, plus
-  up to `TEST_HUB_DATABASE_MAX_OVERFLOW` (20) under a burst. Each Test Hub
+- **Connections** are pooled: `TEST_BASE_DATABASE_POOL_SIZE` (10) kept open, plus
+  up to `TEST_BASE_DATABASE_MAX_OVERFLOW` (20) under a burst. Each Test Base
   process can therefore hold 30 connections; check that against the server's
   `max_connections`.
 - **Migrations** take an advisory lock, so two instances starting at once against
   an empty database do not both try to create it; the second waits and finds the
   schema at head.
-- **Artifacts still live on the filesystem**, under `TEST_HUB_DATA_DIR`. Moving
+- **Artifacts still live on the filesystem**, under `TEST_BASE_DATA_DIR`. Moving
   the database to PostgreSQL does not make the data volume optional, or remove it
   from the backup plan.
-- **Still one Test Hub process.** PostgreSQL removes the single-writer limit, not
+- **Still one Test Base process.** PostgreSQL removes the single-writer limit, not
   the in-process live-update bus: two API processes behind a load balancer would
   each hold their own bus, and dashboards would miss each other's events. See
   [scaling.md](scaling.md#the-bus).
@@ -409,9 +409,9 @@ A few things worth knowing:
   copied to PostgreSQL. Keep the old instance running for its history until it
   ages out, and point CI at the new one.
 
-If anything is wrong, Test Hub says so and exits `78` (`EX_CONFIG`) before it
+If anything is wrong, Test Base says so and exits `78` (`EX_CONFIG`) before it
 binds a port: an unsupported backend, a missing driver
-(`pip install 'test-hub[postgres]'`), or a server it cannot reach — with the URL,
+(`pip install 'test-base[postgres]'`), or a server it cannot reach — with the URL,
 its password masked, and every address tried with the reason it gave. `localhost`
 is two addresses, `::1` and `127.0.0.1`, and a server in Docker refuses on both
 for the few seconds it takes to start; `init` adds a hint for that, and for a
@@ -420,21 +420,21 @@ connect but not create tables — the usual cause since PostgreSQL 15, a databas
 the role does not own — is told the statement that fixes it:
 
 ```
-error: test_hub can connect to test_hub but cannot create tables in schema public
+error: test_base can connect to test_base but cannot create tables in schema public
 (permission denied for schema public). As a superuser, make it the database's
-owner — ALTER DATABASE test_hub OWNER TO test_hub — or GRANT CREATE ON SCHEMA
-public TO test_hub; then try again.
+owner — ALTER DATABASE test_base OWNER TO test_base — or GRANT CREATE ON SCHEMA
+public TO test_base; then try again.
 ```
 
 ## Persistent data
 
-Everything Test Hub keeps lives under `TEST_HUB_DATA_DIR` (`/data` in the image):
+Everything Test Base keeps lives under `TEST_BASE_DATA_DIR` (`/data` in the image):
 
 ```
-/var/lib/test-hub/
-├── test-hub.db          the database
-├── test-hub.db-wal      the write-ahead log — part of the database
-├── test-hub.db-shm      the shared-memory index — part of the database
+/var/lib/test-base/
+├── test-base.db          the database
+├── test-base.db-wal      the write-ahead log — part of the database
+├── test-base.db-shm      the shared-memory index — part of the database
 └── artifacts/
     ├── .incoming/       partial uploads, safe to delete when nothing is running
     └── aa/bb/<sha256>   content-addressed blobs
@@ -442,29 +442,29 @@ Everything Test Hub keeps lives under `TEST_HUB_DATA_DIR` (`/data` in the image)
 
 `ensure_directories()` chmods the data directory to `0700` and blobs are written
 `0600`, where the platform supports it. One volume covers both the database and
-the artifacts; keeping them apart is possible with `TEST_HUB_ARTIFACTS_DIR` and
+the artifacts; keeping them apart is possible with `TEST_BASE_ARTIFACTS_DIR` and
 buys you nothing unless the blobs need different storage.
 
 **The database is three files, not one.** That is the single most important
 sentence on this page for anyone writing a backup script.
 
-On PostgreSQL the three `test-hub.db*` files are not there — the database lives
+On PostgreSQL the three `test-base.db*` files are not there — the database lives
 on the server — but `artifacts/` is, and it still needs backing up.
 
 ## Backups
 
 <a id="backups"></a>
 
-WAL mode means committed data lives in `test-hub.db-wal` until a checkpoint moves
-it into `test-hub.db`. Copying the `.db` alone, while the service is running,
+WAL mode means committed data lives in `test-base.db-wal` until a checkpoint moves
+it into `test-base.db`. Copying the `.db` alone, while the service is running,
 gives you a database that is internally consistent and **missing recent writes**.
 Demonstrated on a live instance:
 
 ```shell
-$ cp /var/lib/test-hub/test-hub.db /tmp/naive.db
+$ cp /var/lib/test-base/test-base.db /tmp/naive.db
 $ sqlite3 /tmp/naive.db 'select count(*) from runs;'
 31
-$ curl -s "$HUB/api/v1/runs?limit=1" | jq .total
+$ curl -s "$BASE/api/v1/runs?limit=1" | jq .total
 38
 ```
 
@@ -477,8 +477,8 @@ Two correct options.
 live database, WAL included, without stopping anything:
 
 ```shell
-$ sqlite3 /var/lib/test-hub/test-hub.db ".backup '/backup/test-hub-$(date +%F).db'"
-$ sqlite3 /backup/test-hub-$(date +%F).db 'select count(*) from runs; pragma integrity_check;'
+$ sqlite3 /var/lib/test-base/test-base.db ".backup '/backup/test-base-$(date +%F).db'"
+$ sqlite3 /backup/test-base-$(date +%F).db 'select count(*) from runs; pragma integrity_check;'
 38
 ok
 ```
@@ -497,15 +497,15 @@ and an artifact that arrives during the copy simply lands in the next one.
 
 ```shell
 # Everything, from a Compose deployment, with the service running.
-$ docker compose exec -T test-hub \
-    sqlite3 /data/test-hub.db ".backup '/data/backup.db'"
-$ docker run --rm -v test-hub-data:/data -v "$PWD:/backup" busybox \
-    tar czf /backup/test-hub-$(date +%F).tgz /data/backup.db /data/artifacts
-$ docker compose exec -T test-hub rm /data/backup.db
+$ docker compose exec -T test-base \
+    sqlite3 /data/test-base.db ".backup '/data/backup.db'"
+$ docker run --rm -v test-base-data:/data -v "$PWD:/backup" busybox \
+    tar czf /backup/test-base-$(date +%F).tgz /data/backup.db /data/artifacts
+$ docker compose exec -T test-base rm /data/backup.db
 ```
 
 **Restoring** is a file copy with the service stopped: put the backed-up `.db` in
-place as `test-hub.db`, delete any stale `-wal` and `-shm` beside it, restore the
+place as `test-base.db`, delete any stale `-wal` and `-shm` beside it, restore the
 artifact tree, and start. If the artifact tree is older than the database, the
 rows will reference blobs that are not there and downloads will 404 — the run
 data itself is unaffected. Restore artifacts first if you are doing them
@@ -520,13 +520,13 @@ the same `rsync` or tarball as above.
 ```shell
 # The PostgreSQL compose deployment, with everything running.
 $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec -T postgres \
-    pg_dump -U test_hub -Fc test_hub > test-hub-$(date +%F).dump
-$ docker run --rm -v test-hub-data:/data -v "$PWD:/backup" busybox \
-    tar czf /backup/test-hub-artifacts-$(date +%F).tgz /data/artifacts
+    pg_dump -U test_base -Fc test_base > test-base-$(date +%F).dump
+$ docker run --rm -v test-base-data:/data -v "$PWD:/backup" busybox \
+    tar czf /backup/test-base-artifacts-$(date +%F).tgz /data/artifacts
 ```
 
-Restore with `pg_restore --clean --if-exists -d test_hub` into a stopped Test
-Hub, artifacts first, as above.
+Restore with `pg_restore --clean --if-exists -d test_base` into a stopped Test
+Base, artifacts first, as above.
 
 ## Retention
 
@@ -548,17 +548,17 @@ delete button always describes the numbers on screen.
 tokens CI publishes with — and the page itself never sends a token. So the page
 clears data on one kind of instance: **a loopback instance with no tokens**, the
 laptop case, which is admin already because anyone who can reach that port can
-run `test-hub prune` in a terminal anyway. It is the same on SQLite and
+run `test-base prune` in a terminal anyway. It is the same on SQLite and
 PostgreSQL.
 
-**Once a publishing token is set** (`test-hub init`, or
-`TEST_HUB_API_TOKEN_HASHES`), authentication is on, and the page says so instead
-of drawing a form that would 403. Clear data with `test-hub prune` on the host, or
+**Once a publishing token is set** (`test-base init`, or
+`TEST_BASE_API_TOKEN_HASHES`), authentication is on, and the page says so instead
+of drawing a form that would 403. Clear data with `test-base prune` on the host, or
 over the API with an admin token:
 
 ```shell
-$ test-hub token create --admin
-$ export TEST_HUB_ADMIN_TOKEN_HASHES="pbkdf2_sha256$..."
+$ test-base token create --admin
+$ export TEST_BASE_ADMIN_TOKEN_HASHES="pbkdf2_sha256$..."
 ```
 
 A publisher token cannot prune, and gets a 403 if it tries. **A public bind with
@@ -567,7 +567,7 @@ knowingly; open deletes are a second choice, and it has to be made separately.
 
 The dashboard's **Help** page (`#/help/tokens`, also in the sidebar) has these
 steps — create a token, put its hash in the settings file, restart, set
-`TEST_HUB_TOKEN` where tests publish from — with the commands for macOS, Linux and
+`TEST_BASE_TOKEN` where tests publish from — with the commands for macOS, Linux and
 Windows and a Copy button on each.
 
 `VACUUM` is not exposed over HTTP — it rewrites the whole database behind an
@@ -578,7 +578,7 @@ exclusive lock. Use the CLI for that.
 Always look first. `--dry-run` touches nothing:
 
 ```shell
-$ test-hub prune --older-than 90d --dry-run
+$ test-base prune --older-than 90d --dry-run
 
   47 run(s) would be removed
   spanning  2026-01-04 to 2026-06-10
@@ -596,7 +596,7 @@ command refuses rather than prompting into a pipe — a cron entry that forgot i
 fails on the first scheduled run instead of hanging:
 
 ```shell
-$ test-hub prune --older-than 90d --yes
+$ test-base prune --older-than 90d --yes
 ```
 
 **The cutoff.** `--older-than 12h`, `90d`, `2w`, `6m`, `1y`, or a bare number of
@@ -608,7 +608,7 @@ import.
 A run is dated by when it *ran* (`started_at`, falling back to `created_at`),
 which is the same date the dashboard filters on — so what you see under a date
 filter is what a prune to that date removes. `--by-import-date` switches to when
-Test Hub received it, which is what you want if a CI job uploads back-dated
+Test Base received it, which is what you want if a CI job uploads back-dated
 archives that should still be kept for 90 days after arrival.
 
 **What is protected.** The newest `--keep-min` runs of every project survive
@@ -622,10 +622,10 @@ takes them.
 uploaded those bytes. A blob is unlinked only once no row anywhere points at it,
 after the row deletions have committed — so pruning one project does not remove a
 screenshot another project shares. Blobs written within
-`TEST_HUB_ARTIFACT_GC_GRACE_HOURS` are left alone regardless, which closes the
+`TEST_BASE_ARTIFACT_GC_GRACE_HOURS` are left alone regardless, which closes the
 race against an import that is mid-flight.
 
-**Disk space.** Deleting rows does not shrink `test-hub.db`; SQLite keeps the
+**Disk space.** Deleting rows does not shrink `test-base.db`; SQLite keeps the
 freed pages and reuses them. The blobs are freed immediately and are usually the
 bulk of the bytes. To return the database pages to the filesystem, pass
 `--vacuum` — it rewrites the whole file, wants up to twice its current size in
@@ -640,13 +640,13 @@ prune is the only thing that can bring a pruned run back.
 takes SQLite's write lock in batches, and publishers queue behind each one:
 
 ```shell
-17 4 * * *  test-hub prune --older-than 90d --yes >> /var/log/test-hub-prune.log 2>&1
+17 4 * * *  test-base prune --older-than 90d --yes >> /var/log/test-base-prune.log 2>&1
 ```
 
 Or, against a Compose deployment:
 
 ```shell
-$ docker compose exec test-hub test-hub prune --older-than 90d --yes
+$ docker compose exec test-base test-base prune --older-than 90d --yes
 ```
 
 ## Reverse proxy
@@ -660,7 +660,7 @@ that turns a live stream into a stream that arrives all at once, at the end — 
 dashboard connects, shows nothing for minutes, then everything at once, and
 nothing in any log says why.
 
-Test Hub already sends `X-Accel-Buffering: no` on that response, verified on the
+Test Base already sends `X-Accel-Buffering: no` on that response, verified on the
 wire:
 
 ```
@@ -683,12 +683,12 @@ the one path where the failure mode is silence.
 ```nginx
 server {
     listen 443 ssl http2;
-    server_name test-hub.internal;
+    server_name test-base.internal;
 
-    ssl_certificate     /etc/ssl/certs/test-hub.crt;
-    ssl_certificate_key /etc/ssl/private/test-hub.key;
+    ssl_certificate     /etc/ssl/certs/test-base.crt;
+    ssl_certificate_key /etc/ssl/private/test-base.key;
 
-    # Reports are up to TEST_HUB_MAX_REPORT_BYTES; nginx defaults to 1 MB and
+    # Reports are up to TEST_BASE_MAX_REPORT_BYTES; nginx defaults to 1 MB and
     # answers 413 itself, with an HTML body no publisher can parse.
     client_max_body_size 128m;
 
@@ -714,7 +714,7 @@ server {
         proxy_cache        off;
         chunked_transfer_encoding on;
 
-        # Heartbeats are every 15s by default (TEST_HUB_SSE_HEARTBEAT_SECONDS).
+        # Heartbeats are every 15s by default (TEST_BASE_SSE_HEARTBEAT_SECONDS).
         # A read timeout shorter than that disconnects an idle-but-healthy
         # stream; one hour means a genuinely dead upstream is still noticed.
         proxy_read_timeout 3600s;
@@ -727,7 +727,7 @@ server {
 close` upstream by default under HTTP/1.1, which defeats keep-alive on a
 long-lived stream.
 
-Do not add security headers at the proxy. Test Hub sends its own CSP,
+Do not add security headers at the proxy. Test Base sends its own CSP,
 `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,
 `Cross-Origin-Opener-Policy` and `Permissions-Policy` on every response,
 including the static dashboard; a second, weaker set from the proxy is how a
@@ -739,7 +739,7 @@ change.
 Caddy does not buffer streaming responses by default, which makes this short:
 
 ```caddy
-test-hub.internal {
+test-base.internal {
     reverse_proxy 127.0.0.1:8000 {
         flush_interval -1        # never buffer; required for SSE
     }
@@ -753,22 +753,22 @@ TLS is automatic. `flush_interval -1` is the SSE line.
 
 ### A sub-path
 
-Serving Test Hub at `https://ci.internal/test-hub/` needs
-`TEST_HUB_ROOT_PATH=/test-hub` so the app generates correct URLs, plus the
+Serving Test Base at `https://ci.internal/test-base/` needs
+`TEST_BASE_ROOT_PATH=/test-base` so the app generates correct URLs, plus the
 matching proxy rewrite. Prefer a subdomain if you have the choice — a sub-path is
 one more thing that can be subtly wrong, and the failure shows up as a dashboard
 that loads and then cannot fetch anything.
 
 ### TLS
 
-Terminate it at the proxy. Test Hub has no TLS listener and no plan for one.
-Everything about the deployment assumes the hop between the proxy and Test Hub is
+Terminate it at the proxy. Test Base has no TLS listener and no plan for one.
+Everything about the deployment assumes the hop between the proxy and Test Base is
 loopback or a trusted private network; if it is not, encrypt that hop too.
 
 ## Upgrades and migrations
 
 ```shell
-$ pip install -U test-hub          # or: docker compose pull && docker compose up -d
+$ pip install -U test-base          # or: docker compose pull && docker compose up -d
 ```
 
 **Migrations run themselves.** Every entry point — `serve`, `ingest`, `export`,
@@ -782,8 +782,8 @@ exist.
 Check what a database is stamped with — SQLite or PostgreSQL alike:
 
 ```shell
-$ test-hub db check
-  database  sqlite+pysqlite:////var/lib/test-hub/test-hub.db
+$ test-base db check
+  database  sqlite+pysqlite:////var/lib/test-base/test-base.db
   server    SQLite 3.46.1
   schema    0005_failure_groups (up to date)
   ready
@@ -791,7 +791,7 @@ $ test-hub db check
 
 It exits `1` when migrations are pending, so a deploy script can tell. To run
 them as a deliberate step of their own rather than on the next start, use
-`test-hub db upgrade`; it is safe to run repeatedly, and on PostgreSQL from two
+`test-base db upgrade`; it is safe to run repeatedly, and on PostgreSQL from two
 places at once.
 
 The upgrade procedure that respects the fact that migrations are one-way:
@@ -804,7 +804,7 @@ The upgrade procedure that respects the fact that migrations are one-way:
 3. Upgrade the package or pull the image.
 4. Start. Watch the first few log lines for the Alembic revision.
 
-**Downgrading Test Hub after an upgrade that migrated the schema will not work.**
+**Downgrading Test Base after an upgrade that migrated the schema will not work.**
 The old code does not know the new schema. Restore the backup.
 
 **A database created by `create_all()`** — which is what the test suite and the
@@ -814,49 +814,49 @@ exists".
 
 ## Configuration reference
 
-Everything is `TEST_HUB_` + the setting name, from a CLI flag, the environment, a
+Everything is `TEST_BASE_` + the setting name, from a CLI flag, the environment, a
 `.env` file in the working directory, or the [settings file](#the-settings-file)
-`test-hub init` saves — in that order of precedence.
+`test-base init` saves — in that order of precedence.
 
 | Variable | Default | Notes |
 |---|---|---|
-| `TEST_HUB_CONFIG` | per-platform | The settings file. Environment only — it cannot name itself. |
-| `TEST_HUB_HOST` | `127.0.0.1` | Anything else requires tokens or `--insecure-no-auth`. |
-| `TEST_HUB_PORT` | `8000` | |
-| `TEST_HUB_ROOT_PATH` | `""` | Set when behind a proxy on a sub-path. |
-| `TEST_HUB_DATA_DIR` | platform user-data dir | `/data` in the image. |
-| `TEST_HUB_DATABASE_URL` | SQLite inside `data_dir` | `postgresql://user:password@host:5432/dbname` selects PostgreSQL (needs `pip install "test-hub[postgres]"`; the image has it). See [Choosing a database](#choosing-a-database). |
-| `TEST_HUB_DATABASE_POOL_SIZE` | `10` | PostgreSQL: connections kept open. Ignored for SQLite. |
-| `TEST_HUB_DATABASE_MAX_OVERFLOW` | `20` | PostgreSQL: extra connections under a burst, on top of the pool. |
-| `TEST_HUB_ARTIFACTS_DIR` | `data_dir/artifacts` | |
-| `TEST_HUB_SQLITE_BUSY_TIMEOUT_MS` | `10000` | SQLite: how long a writer waits behind another writer. |
-| `TEST_HUB_API_TOKEN_HASHES` | — | Comma-separated, or a JSON array. The preferred form. |
-| `TEST_HUB_API_TOKENS` | — | Plaintext; hashed at startup. Use the hashes instead. |
-| `TEST_HUB_ADMIN_TOKEN_HASHES` | — | Tokens allowed to **delete** data. A separate list on purpose — see [Retention](#retention). |
-| `TEST_HUB_ADMIN_TOKENS` | — | Plaintext admin tokens. Use the hashes instead. |
-| `TEST_HUB_AUTH_ENABLED` | auto | Turns itself on when any token is configured. |
-| `TEST_HUB_REQUIRE_AUTH_FOR_READS` | `false` | Reads are open by default even with auth on. |
-| `TEST_HUB_OPEN_TRIAGE` | `false` | Let anyone who can read record triage on a failure group, without a token. Triage never changes a result; every other write stays guarded. |
-| `TEST_HUB_INSECURE_NO_AUTH` | `false` | Explicit opt-in to an unauthenticated non-loopback bind. |
-| `TEST_HUB_CORS_ALLOW_ORIGINS` | — | Empty means no CORS headers at all. |
-| `TEST_HUB_TRUSTED_HOSTS` | — | Adds Starlette's `TrustedHostMiddleware`. |
-| `TEST_HUB_CSP` | restrictive | Only loosen it if you know why. |
-| `TEST_HUB_REDACTION_PATTERNS` | see [security.md](security.md#adding-your-own) | Replaces the defaults; a pattern containing a comma must use the JSON-array form. |
-| `TEST_HUB_MAX_REPORT_BYTES` | 64 MiB | Also raise `client_max_body_size` in the proxy. |
-| `TEST_HUB_MAX_ARTIFACT_BYTES` | 128 MiB | |
-| `TEST_HUB_MAX_TEXT_FIELD_BYTES` | 256 KiB | Per stack trace or log body. |
-| `TEST_HUB_MAX_EVENTS_PER_BATCH` | `5000` | |
-| `TEST_HUB_STORE_RAW_REPORTS` | `true` | Keeps the original upload as an artifact. Turn off to save a write and a file per import. |
-| `TEST_HUB_SSE_HEARTBEAT_SECONDS` | `15` | Keep the proxy's read timeout comfortably above this. |
-| `TEST_HUB_SSE_REPLAY_BUFFER` | `1000` | Events kept per workspace for `Last-Event-ID`. |
-| `TEST_HUB_SSE_MAX_CLIENTS` | `200` | |
-| `TEST_HUB_HISTORY_WINDOW_DAYS` | `30` | What the overview *shows*. Deletes nothing. |
-| `TEST_HUB_FLAKY_WINDOW_RUNS` | `20` | |
-| `TEST_HUB_RETENTION_DAYS` | — | Default cutoff for `test-hub prune`. **Nothing sweeps on its own**; schedule the command. |
-| `TEST_HUB_RETENTION_MIN_RUNS` | `5` | Runs always kept per project, however old. `0` disables the floor. |
-| `TEST_HUB_ARTIFACT_GC_GRACE_HOURS` | `24` | A blob written more recently than this is never unlinked. |
-| `TEST_HUB_LOG_LEVEL` | `info` | |
-| `TEST_HUB_LOG_FORMAT` | `text` | `json` for a log shipper. |
+| `TEST_BASE_CONFIG` | per-platform | The settings file. Environment only — it cannot name itself. |
+| `TEST_BASE_HOST` | `127.0.0.1` | Anything else requires tokens or `--insecure-no-auth`. |
+| `TEST_BASE_PORT` | `8000` | |
+| `TEST_BASE_ROOT_PATH` | `""` | Set when behind a proxy on a sub-path. |
+| `TEST_BASE_DATA_DIR` | platform user-data dir | `/data` in the image. |
+| `TEST_BASE_DATABASE_URL` | SQLite inside `data_dir` | `postgresql://user:password@host:5432/dbname` selects PostgreSQL (needs `pip install "test-base[postgres]"`; the image has it). See [Choosing a database](#choosing-a-database). |
+| `TEST_BASE_DATABASE_POOL_SIZE` | `10` | PostgreSQL: connections kept open. Ignored for SQLite. |
+| `TEST_BASE_DATABASE_MAX_OVERFLOW` | `20` | PostgreSQL: extra connections under a burst, on top of the pool. |
+| `TEST_BASE_ARTIFACTS_DIR` | `data_dir/artifacts` | |
+| `TEST_BASE_SQLITE_BUSY_TIMEOUT_MS` | `10000` | SQLite: how long a writer waits behind another writer. |
+| `TEST_BASE_API_TOKEN_HASHES` | — | Comma-separated, or a JSON array. The preferred form. |
+| `TEST_BASE_API_TOKENS` | — | Plaintext; hashed at startup. Use the hashes instead. |
+| `TEST_BASE_ADMIN_TOKEN_HASHES` | — | Tokens allowed to **delete** data. A separate list on purpose — see [Retention](#retention). |
+| `TEST_BASE_ADMIN_TOKENS` | — | Plaintext admin tokens. Use the hashes instead. |
+| `TEST_BASE_AUTH_ENABLED` | auto | Turns itself on when any token is configured. |
+| `TEST_BASE_REQUIRE_AUTH_FOR_READS` | `false` | Reads are open by default even with auth on. |
+| `TEST_BASE_OPEN_TRIAGE` | `false` | Let anyone who can read record triage on a failure group, without a token. Triage never changes a result; every other write stays guarded. |
+| `TEST_BASE_INSECURE_NO_AUTH` | `false` | Explicit opt-in to an unauthenticated non-loopback bind. |
+| `TEST_BASE_CORS_ALLOW_ORIGINS` | — | Empty means no CORS headers at all. |
+| `TEST_BASE_TRUSTED_HOSTS` | — | Adds Starlette's `TrustedHostMiddleware`. |
+| `TEST_BASE_CSP` | restrictive | Only loosen it if you know why. |
+| `TEST_BASE_REDACTION_PATTERNS` | see [security.md](security.md#adding-your-own) | Replaces the defaults; a pattern containing a comma must use the JSON-array form. |
+| `TEST_BASE_MAX_REPORT_BYTES` | 64 MiB | Also raise `client_max_body_size` in the proxy. |
+| `TEST_BASE_MAX_ARTIFACT_BYTES` | 128 MiB | |
+| `TEST_BASE_MAX_TEXT_FIELD_BYTES` | 256 KiB | Per stack trace or log body. |
+| `TEST_BASE_MAX_EVENTS_PER_BATCH` | `5000` | |
+| `TEST_BASE_STORE_RAW_REPORTS` | `true` | Keeps the original upload as an artifact. Turn off to save a write and a file per import. |
+| `TEST_BASE_SSE_HEARTBEAT_SECONDS` | `15` | Keep the proxy's read timeout comfortably above this. |
+| `TEST_BASE_SSE_REPLAY_BUFFER` | `1000` | Events kept per workspace for `Last-Event-ID`. |
+| `TEST_BASE_SSE_MAX_CLIENTS` | `200` | |
+| `TEST_BASE_HISTORY_WINDOW_DAYS` | `30` | What the overview *shows*. Deletes nothing. |
+| `TEST_BASE_FLAKY_WINDOW_RUNS` | `20` | |
+| `TEST_BASE_RETENTION_DAYS` | — | Default cutoff for `test-base prune`. **Nothing sweeps on its own**; schedule the command. |
+| `TEST_BASE_RETENTION_MIN_RUNS` | `5` | Runs always kept per project, however old. `0` disables the floor. |
+| `TEST_BASE_ARTIFACT_GC_GRACE_HOURS` | `24` | A blob written more recently than this is never unlinked. |
+| `TEST_BASE_LOG_LEVEL` | `info` | |
+| `TEST_BASE_LOG_FORMAT` | `text` | `json` for a log shipper. |
 
 **List-valued settings** (`API_TOKENS`, `API_TOKEN_HASHES`, `CORS_ALLOW_ORIGINS`,
 `TRUSTED_HOSTS`, `REDACTION_PATTERNS`) accept both `a,b,c` and `["a","b","c"]`
@@ -865,9 +865,9 @@ which for a regex `{8,64}` quantifier it will.
 
 ## Operating it
 
-**Logs.** `TEST_HUB_LOG_FORMAT=json` gives one JSON object per line with `ts`,
+**Logs.** `TEST_BASE_LOG_FORMAT=json` gives one JSON object per line with `ts`,
 `level`, `logger` and `message`. Uvicorn's access log is off by default because it
-duplicates Test Hub's own logging and is noisy in a terminal that is also showing
+duplicates Test Base's own logging and is noisy in a terminal that is also showing
 test output; if you need per-request logs, take them from the reverse proxy,
 which is also the only place you will get a client IP.
 
@@ -880,7 +880,7 @@ the body, not the status code. `live_subscribers` is how many dashboards are
 watching, which is a cheap way to notice that the SSE path broke.
 
 **What to watch.** Data-directory free space (nothing is deleted unless you have
-scheduled `test-hub prune` — see [Retention](#retention)), import
+scheduled `test-base prune` — see [Retention](#retention)), import
 latency at p95 (the single-writer queue shows up here first —
 [scaling.md](scaling.md)), and `status != "ok"`.
 
@@ -888,10 +888,10 @@ latency at p95 (the single-writer queue shows up here first —
 
 <a id="packaging-name"></a>
 
-`test-hub` is a good distribution name and a risky one. PyPI rejects an upload
+`test-base` is a good distribution name and a risky one. PyPI rejects an upload
 whose name is "too similar to an existing project": PEP 503 normalisation folds
-runs of `-`, `_` and `.` together and lowercases, so `test_hub`, `testhub` and
-`Test.Hub` are all the same name to it. That rejection arrives at the worst
+runs of `-`, `_` and `.` together and lowercases, so `test_base`, `testbase` and
+`Test.Base` are all the same name to it. That rejection arrives at the worst
 possible moment — mid-release, with a tag already pushed.
 
 [`tools/set_dist_name.py`](../tools/set_dist_name.py) is the pre-agreed escape
@@ -899,34 +899,34 @@ hatch. It renames the *distribution* and nothing else:
 
 | | | |
 |---|---|---|
-| Distribution name | `pip install test-hub` | **this is what changes** |
-| Import package | `import test_hub` | never changes |
-| Console script | `test-hub …` | never changes |
+| Distribution name | `pip install test-base` | **this is what changes** |
+| Import package | `import test_base` | never changes |
+| Console script | `test-base …` | never changes |
 
 So a rename is invisible to users' code and to their shell. It changes the row on
 PyPI and the string in `pip install`.
 
 ```shell
 $ python tools/set_dist_name.py --show
-test-hub
+test-base
 
-$ python tools/set_dist_name.py testhub-io --dry-run
---- /path/to/test-hub/pyproject.toml  (line 10)
-  before: test-hub   (PyPI compares this as 'test-hub')
-  after:  testhub-io   (PyPI compares this as 'testhub-io')
+$ python tools/set_dist_name.py testbase-io --dry-run
+--- /path/to/test-base/pyproject.toml  (line 10)
+  before: test-base   (PyPI compares this as 'test-base')
+  after:  testbase-io   (PyPI compares this as 'testbase-io')
 
 --- a/pyproject.toml
 +++ b/pyproject.toml
 @@ -8,5 +8,5 @@
- # — it rewrites this field and nothing else. The import package (`test_hub`) and
- # the console script (`test-hub`) are unaffected by that change.
--name = "test-hub"
-+name = "testhub-io"
+ # — it rewrites this field and nothing else. The import package (`test_base`) and
+ # the console script (`test-base`) are unaffected by that change.
+-name = "test-base"
++name = "testbase-io"
  dynamic = ["version"]
 
 dry run — nothing written
 
-$ python tools/set_dist_name.py testhub-io      # actually write it
+$ python tools/set_dist_name.py testbase-io      # actually write it
 ```
 
 It rewrites exactly one line: the `name = "..."` assignment inside the
@@ -956,4 +956,4 @@ different argument.
 After a rename: run `python -m build` to confirm the wheel is named as expected,
 update the PyPI Trusted Publisher to the new project name **before** tagging a
 release, and note the change in `CHANGELOG.md` so users learn why
-`pip install test-hub` stopped finding new versions.
+`pip install test-base` stopped finding new versions.

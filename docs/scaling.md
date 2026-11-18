@@ -1,6 +1,6 @@
 # Scaling
 
-Test Hub 0.1 is one Python process, one SQLite file — or a PostgreSQL database —
+Test Base 0.1 is one Python process, one SQLite file — or a PostgreSQL database —
 and a directory of blobs. It
 installs with `pip` and needs no services, which is the point — and it has a
 ceiling, which ADR-0001 D4 documents rather than hides. This page measures that
@@ -21,11 +21,11 @@ place; what that changes, and what it does not, is
 Every number below is from a run you can reproduce.
 
 **Hardware and versions.** Apple M4 Pro, 14 cores, macOS 15.7.4, Python 3.14.6,
-SQLite 3.53.3, Test Hub 0.1.0. Server started with
+SQLite 3.53.3, Test Base 0.1.0. Server started with
 
 ```shell
-$ TEST_HUB_DATA_DIR=/tmp/th-bench TEST_HUB_STORE_RAW_REPORTS=false \
-    test-hub serve --port 8130
+$ TEST_BASE_DATA_DIR=/tmp/tb-bench TEST_BASE_STORE_RAW_REPORTS=false \
+    test-base serve --port 8130
 ```
 
 `store_raw_reports=false` takes the artifact write out of the loop so the numbers
@@ -52,7 +52,7 @@ offered load — while p95 latency grows 59×, from 27 ms to 1 599 ms. Adding
 publishers does not add capacity; it adds queue.
 
 The mechanism is `BEGIN IMMEDIATE`. Every writing transaction takes SQLite's
-write lock up front (`src/test_hub/storage/db.py`). That is not an accident and
+write lock up front (`src/test_base/storage/db.py`). That is not an accident and
 it is not removable: SQLite's default deferred transaction takes a read lock
 first and asks for the write lock at the first write, so two publishers that both
 read-then-write deadlock on the *upgrade* and one dies with `SQLITE_BUSY` however
@@ -64,7 +64,7 @@ Nothing is lost while the queue drains: `tests/test_concurrency.py` runs four
 publishers × 25 results into one run and asserts the folded counts are exact.
 Correct, not fast.
 
-The practical read: **a single Test Hub comfortably absorbs a few thousand test
+The practical read: **a single Test Base comfortably absorbs a few thousand test
 results a second in bursts**, which is a lot of CI. What it will not do is stay
 responsive when fifty pipelines finish at the same instant — they will all
 succeed, and the last one will wait seconds. PostgreSQL removes the lock behind
@@ -117,7 +117,7 @@ refetched the overview on every live event and never waited for the last
 request, so once a burst of results made a refetch slower than the gap between
 events, requests piled up until every worker thread and every pooled connection
 was held — `/healthz` included. Separately, a browser allows six connections per
-server over HTTP/1.1 and each open event stream holds one, so six Test Hub tabs
+server over HTTP/1.1 and each open event stream holds one, so six Test Base tabs
 left no room for any request at all. Both showed up as *"The overview did not
 load — the request timed out after 20 s"* while tests were running.
 
@@ -131,7 +131,7 @@ browser does:
   change. Requests share only when they ask for the same window — every
   dashboard on "6h" is one question, a custom range is its own — and a result
   too old to hand anyone is dropped, so a stream of one-off ranges cannot pile
-  up overviews in memory. See `test_hub.service.coalesce`.
+  up overviews in memory. See `test_base.service.coalesce`.
 - **One request per section in flight, per tab.** A change that lands mid-load
   queues exactly one more load.
 - **Background tabs give their stream back** ten seconds after they are hidden,
@@ -154,22 +154,22 @@ Measured after PostgreSQL support landed, on different hardware from the tables
 above, so compare the rows with each other and not with those tables.
 
 **Hardware and versions.** A 4-core cloud VM, Python 3.13, SQLite 3.53.1,
-PostgreSQL 16.15 on the same VM. `test-hub serve` with
-`TEST_HUB_STORE_RAW_REPORTS=false`; 40 clients `POST /api/v1/imports` a 50-test
+PostgreSQL 16.15 on the same VM. `test-base serve` with
+`TEST_BASE_STORE_RAW_REPORTS=false`; 40 clients `POST /api/v1/imports` a 50-test
 JUnit report at the same instant, after a warm-up of 8; median of 3 rounds.
 
 | | 40 concurrent imports | p50 latency |
 |---|---:|---:|
 | SQLite | 1.6 s | 0.8 s |
 | PostgreSQL, sharing all 4 cores | 3.5 s | 2.7 s |
-| PostgreSQL on 2 cores of its own, Test Hub and clients on the other 2 | 2.7 s | 2.1 s |
+| PostgreSQL on 2 cores of its own, Test Base and clients on the other 2 | 2.7 s | 2.1 s |
 
 One import at a time, in process: SQLite 17 ms, PostgreSQL 28 ms — the same
 ~20 statements each.
 
-**SQLite is faster for one Test Hub process, and that is structural.** An import
+**SQLite is faster for one Test Base process, and that is structural.** An import
 is CPU-bound in the Python process: before the fold stopped issuing a statement
-per test, one import spent 118 ms of its 136 ms on PostgreSQL in Test Hub's own
+per test, one import spent 118 ms of its 136 ms on PostgreSQL in Test Base's own
 CPU, not waiting on the server. SQLite executes in-process; PostgreSQL adds a
 socket round trip and driver work to every statement. Removing the write lock
 lets PostgreSQL writers overlap, but they overlap on one interpreter, which runs
@@ -179,7 +179,7 @@ single process. The process is.
 **What PostgreSQL is for, then.** A database server's operations: `pg_dump` and
 point-in-time recovery, replication, a database other tools and people can
 query, storage that is not a file on the API host's disk. And it is the database
-half of running more than one Test Hub process — which is where its concurrent
+half of running more than one Test Base process — which is where its concurrent
 writers would pay — once [the bus](#the-bus) below is shared too.
 
 For scale, the same change that made this comparison fair — an import costing
@@ -192,14 +192,14 @@ For scale, the same change that made this comparison fair — an import costing
 
 `InMemoryEventBus` is a dictionary of subscriber queues plus a bounded ring
 buffer per workspace, living in the server process. It needs no Redis to be
-correct, and it is the reason `test-hub serve` runs **one** Uvicorn worker.
+correct, and it is the reason `test-base serve` runs **one** Uvicorn worker.
 
 Two workers would each hold their own bus and their own cursor counter. A
 publisher's write lands in whichever worker got the POST, and only the dashboards
 connected to *that* worker see it. Worse, `id:` is a per-bus counter, so a
 browser that reconnects to a different worker sends a `Last-Event-ID` that means
 something else entirely there — it would be replayed the wrong events, silently.
-`--workers 4` does not make Test Hub faster; it makes it wrong.
+`--workers 4` does not make Test Base faster; it makes it wrong.
 
 That is the ceiling that bites first in practice, because it is not about
 throughput at all. One worker is one CPU core for everything Python does, which
@@ -214,7 +214,7 @@ than a silent jump. Both are visible in [api.md](api.md#last-event-id-and-resync
 
 ## What replaces what
 
-The protocols in `src/test_hub/storage/base.py` are where the replacements land.
+The protocols in `src/test_base/storage/base.py` are where the replacements land.
 Everything above them — the service layer, the API, the CLI, the exporter, the
 dashboard — takes an `AppContext` and asks it for a unit of work, and knows
 nothing about SQLite, the filesystem or the in-process bus. That is what makes
@@ -222,16 +222,16 @@ the following more than a comment.
 
 ### PostgreSQL behind `RunRepository` and `EventRepository`
 
-**Status: shipped.** Set `TEST_HUB_DATABASE_URL=postgresql://…`
+**Status: shipped.** Set `TEST_BASE_DATABASE_URL=postgresql://…`
 ([deployment.md](deployment.md#choosing-a-database)); SQLite stays the default.
 [ADR-0004](adr/0004-postgresql.md) records the decisions below.
 
 **When.** You want the database on a server — its backups, replication and
-tooling — or are laying the ground for more than one Test Hub process. Not for
+tooling — or are laying the ground for more than one Test Base process. Not for
 import speed within one process: [SQLite or PostgreSQL](#sqlite-or-postgresql)
 measures why.
 
-**What did not change.** The wire contract (`test_hub.domain.models`, Pydantic,
+**What did not change.** The wire contract (`test_base.domain.models`, Pydantic,
 `schema_version 1`), the event contract, every route, the CLI, the dashboard, the
 exporter, and both adapters. Nothing serializes an ORM object — ADR-0001 D3 —
 so the database's shape moved without the API's shape moving.
@@ -243,7 +243,7 @@ hold, and why.
   instead of the PRAGMAs and the `BEGIN IMMEDIATE` listener, which still install
   for SQLite only.
 - `BEGIN IMMEDIATE` is replaced by MVCC plus a **per-run advisory lock**
-  (`src/test_hub/storage/locks.py`). The fold reads before it writes, so two
+  (`src/test_base/storage/locks.py`). The fold reads before it writes, so two
   batches for the *same* run still must not interleave — without the lock the
   second recount overwrites the first, which `tests/test_concurrency.py` catches.
   Batches for *different* runs no longer wait for each other at all. An
@@ -269,10 +269,10 @@ hold, and why.
 
 **What you get.** Writers to different runs actually concurrent, and a database
 other tools can query — but one process does not import faster for it, as
-[measured](#sqlite-or-postgresql). **What you still pay.** It is still one Test Hub process:
+[measured](#sqlite-or-postgresql). **What you still pay.** It is still one Test Base process:
 the live-update bus is in-process, so PostgreSQL does not make a second API
 worker safe — [the bus](#the-bus) is the next ceiling, and behind it the CPU of
-that one process. And `pip install test-hub && test-hub serve` stops being the
+that one process. And `pip install test-base && test-base serve` stops being the
 whole setup story, which is why it is not the default.
 
 ### S3 (or any object store) behind `ArtifactStore`
@@ -340,7 +340,7 @@ degrade the dashboard to stale, not fail the import that has already committed.
 
 ### More than one API process
 
-Once the bus is shared, `test-hub serve` can run multiple workers, or several
+Once the bus is shared, `test-base serve` can run multiple workers, or several
 containers can sit behind a load balancer. Three things need attention:
 
 - **Sticky sessions are not required** for SSE once the bus is shared, but the
@@ -359,7 +359,7 @@ every attempt. A 50 000-test run is one enormous response. That is a deliberate
 altitude choice — the drill-down is allowed to be large, the overview is not —
 and the first thing to revisit if anyone runs a suite that big.
 
-**Storage grows only as far as retention lets it.** `test-hub prune` deletes runs
+**Storage grows only as far as retention lets it.** `test-base prune` deletes runs
 past a cutoff, everything under them, and the content-addressed blobs left
 unreferenced as a result ([ADR-0002](adr/0002-data-retention.md)). Two things it
 is not: it is not automatic — nothing sweeps until you schedule the command — and
@@ -376,10 +376,10 @@ make another.
 
 ## What to do before any of this
 
-In order of value per hour spent, if a single Test Hub is struggling:
+In order of value per hour spent, if a single Test Base is struggling:
 
 1. **Stop storing raw reports** if you do not need them for parser debugging:
-   `TEST_HUB_STORE_RAW_REPORTS=false`. One fewer write and one fewer file per
+   `TEST_BASE_STORE_RAW_REPORTS=false`. One fewer write and one fewer file per
    import.
 2. **Poll `/overview` less often, and with a smaller window** (`window_hours`
    for anything under a day). It is the most expensive endpoint by an order of
@@ -388,10 +388,10 @@ In order of value per hour spent, if a single Test Hub is struggling:
    into one run id loses events; see [api.md](api.md#post-apiv1imports).
 4. **Batch live events.** One `POST /runs/{id}/events` with 200 events is one
    transaction; 200 posts are 200 transactions, each taking the write lock.
-5. **Raise `TEST_HUB_SQLITE_BUSY_TIMEOUT_MS`** (default 10 000) before you
+5. **Raise `TEST_BASE_SQLITE_BUSY_TIMEOUT_MS`** (default 10 000) before you
    conclude that a burst is failing rather than queueing.
 6. **Put the data directory on a local SSD.** WAL on a network filesystem is a
    different and much worse ceiling; SQLite's locking assumes POSIX semantics
    that NFS does not reliably provide.
-7. **Run a second Test Hub.** Two teams, two instances, two data directories,
+7. **Run a second Test Base.** Two teams, two instances, two data directories,
    zero coordination. It is not elegant and it is available today.

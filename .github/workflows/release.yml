@@ -61,15 +61,15 @@ jobs:
       # PyPI would be named something other than what the tag claims, and PyPI
       # never lets you re-upload a filename — so this has to fail before the
       # publish job, not after.
-      - name: Tag must match test_hub.version.__version__
+      - name: Tag must match test_base.version.__version__
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           set -euo pipefail
           tag="${GITHUB_REF_NAME#v}"
-          code="$(python -c 'import pathlib,re,sys; t=pathlib.Path("src/test_hub/version.py").read_text(); m=re.search(r"__version__\s*=\s*\"([^\"]+)\"", t); sys.stdout.write(m.group(1) if m else "")')"
+          code="$(python -c 'import pathlib,re,sys; t=pathlib.Path("src/test_base/version.py").read_text(); m=re.search(r"__version__\s*=\s*\"([^\"]+)\"", t); sys.stdout.write(m.group(1) if m else "")')"
           echo "tag=$tag  version.py=$code"
           if [ "$tag" != "$code" ]; then
-            echo "::error::tag v$tag does not match __version__ $code in src/test_hub/version.py"
+            echo "::error::tag v$tag does not match __version__ $code in src/test_base/version.py"
             exit 1
           fi
           # A wheel whose filename does not carry the tagged version means the
@@ -97,7 +97,7 @@ jobs:
     # matched by PyPI, and gives you the approval gate and the deployment log.
     environment:
       name: pypi
-      url: https://pypi.org/p/test-hub
+      url: https://pypi.org/p/test-base
 
     # `id-token: write` is what lets this job ask GitHub for an OIDC token. It
     # is granted here and not at the top of the file so that the build job —
@@ -146,7 +146,7 @@ jobs:
   #   runs-on: ubuntu-latest
   #   environment:
   #     name: testpypi
-  #     url: https://test.pypi.org/p/test-hub
+  #     url: https://test.pypi.org/p/test-base
   #   permissions:
   #     id-token: write
   #     contents: read

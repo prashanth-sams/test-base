@@ -14,13 +14,13 @@ from typing import Any
 
 import pytest
 
-from test_hub.domain.events import EventType, RunQueuedData, RunStartedData, make_event
-from test_hub.domain.identity import suite_id as derive_suite_id
+from test_base.domain.events import EventType, RunQueuedData, RunStartedData, make_event
+from test_base.domain.identity import suite_id as derive_suite_id
 
 # Aliased: pytest collects any module-level `test_*` name, including imports.
-from test_hub.domain.identity import test_identity as compute_identity
-from test_hub.domain.models import TestType, utcnow
-from test_hub.domain.status import TestStatus
+from test_base.domain.identity import test_identity as compute_identity
+from test_base.domain.models import TestType, utcnow
+from test_base.domain.status import TestStatus
 
 pytestmark = pytest.mark.slow
 
@@ -28,7 +28,7 @@ pytestmark = pytest.mark.slow
 def result_event(
     workspace: uuid.UUID, run: uuid.UUID, publisher: int, index: int, sequence: int
 ) -> Any:
-    from test_hub.domain.events import TestFinishedData
+    from test_base.domain.events import TestFinishedData
 
     suite_path = f"tests/publisher_{publisher}.py"
     name = f"test_{publisher}_{index}"
@@ -37,7 +37,7 @@ def result_event(
         run_id=run,
         workspace_id=workspace,
         sequence=sequence,
-        source=f"urn:test-hub:publisher-{publisher}",
+        source=f"urn:test-base:publisher-{publisher}",
         data=TestFinishedData(
             test_id=compute_identity(project="concurrent", suite_path=suite_path, test_name=name),
             suite_id=derive_suite_id(project="concurrent", suite_path=suite_path),
@@ -57,7 +57,7 @@ def open_run(context: Any, run_id: uuid.UUID) -> None:
             run_id=run_id,
             workspace_id=context.workspace_id,
             sequence=1,
-            source="urn:test-hub:setup",
+            source="urn:test-base:setup",
             data=RunQueuedData(project_key="concurrent", test_type=TestType.INTEGRATION),
         ),
         make_event(
@@ -65,7 +65,7 @@ def open_run(context: Any, run_id: uuid.UUID) -> None:
             run_id=run_id,
             workspace_id=context.workspace_id,
             sequence=2,
-            source="urn:test-hub:setup",
+            source="urn:test-base:setup",
             data=RunStartedData(started_at=utcnow()),
         ),
     ]
@@ -162,7 +162,7 @@ def test_the_same_batch_posted_concurrently_lands_exactly_once(context: Any) -> 
 
 def test_retries_arriving_out_of_order_still_order_by_attempt_number(context: Any) -> None:
     """Attempt 2 can reach the server before attempt 1 on a lossy network."""
-    from test_hub.domain.events import TestFinishedData
+    from test_base.domain.events import TestFinishedData
 
     run_id = uuid.uuid4()
     open_run(context, run_id)
@@ -174,7 +174,7 @@ def test_retries_arriving_out_of_order_still_order_by_attempt_number(context: An
             run_id=run_id,
             workspace_id=context.workspace_id,
             sequence=sequence,
-            source="urn:test-hub:ordering",
+            source="urn:test-base:ordering",
             data=TestFinishedData(
                 test_id=compute_identity(
                     project="concurrent", suite_path=suite_path, test_name="test_retry"

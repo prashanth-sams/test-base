@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Deployment · Test Hub</title>
-<meta name="description" content="Running Test Hub for a team: Docker, choosing SQLite or PostgreSQL, systemd, reverse proxies, backups and upgrades.">
+<title>Deployment · Test Base</title>
+<meta name="description" content="Running Test Base for a team: Docker, choosing SQLite or PostgreSQL, systemd, reverse proxies, backups and upgrades.">
 <meta name="color-scheme" content="light dark">
-<meta name="generator" content="test-hub site/tools/build.py">
-<meta property="og:title" content="Deployment · Test Hub">
-<meta property="og:description" content="Running Test Hub for a team: Docker, choosing SQLite or PostgreSQL, systemd, reverse proxies, backups and upgrades.">
+<meta name="generator" content="test-base site/tools/build.py">
+<meta property="og:title" content="Deployment · Test Base">
+<meta property="og:description" content="Running Test Base for a team: Docker, choosing SQLite or PostgreSQL, systemd, reverse proxies, backups and upgrades.">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Test Hub">
+<meta property="og:site_name" content="Test Base">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/css/site.css">
 <script>
@@ -19,7 +19,7 @@
    localStorage throws outright in a browser configured to block site data. */
 (function () {
   var theme = null;
-  try { theme = localStorage.getItem('testHubDocsTheme'); } catch (e) { theme = null; }
+  try { theme = localStorage.getItem('testBaseDocsTheme'); } catch (e) { theme = null; }
   if (theme !== 'light' && theme !== 'dark') {
     theme = window.matchMedia
       && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
@@ -40,13 +40,13 @@
            stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
     </button>
     <a class="brand" href="../index.html">
-      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span>
+      <svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span>
       <span class="brand__tag">docs</span>
     </a>
     <nav class="navlinks" aria-label="Sections"><a href="../docs/getting-started.html">Docs</a><a href="../docs/dashboard-tour.html">Dashboard</a><a href="../docs/rest-api.html">API</a><a href="../docs/cli-reference.html">CLI</a><a href="../docs/deployment.html" aria-current="page">Deploy</a></nav>
     <div class="topbar__spacer"></div>
     <button class="searchbtn" type="button" data-search-root="../" aria-label="Search the documentation" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span class="searchbtn__label">Search</span><kbd class="searchbtn__kbd"><span class="searchbtn__mod">Ctrl</span>K</kbd></button>
-    <a class="iconbtn" href="https://github.com/prashanth-sams/test-hub" rel="noopener" title="Source on GitHub"
+    <a class="iconbtn" href="https://github.com/prashanth-sams/test-base" rel="noopener" title="Source on GitHub"
        aria-label="Source on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" focusable="false"><path d="M12 .5A11.5 11.5 0 0 0 .5 12a11.5 11.5 0 0 0 7.86 10.92c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.2 1.77 1.2 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.56-.29-5.25-1.28-5.25-5.7 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11 11 0 0 1 5.8 0c2.2-1.5 3.17-1.18 3.17-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.84 1.18 3.1 0 4.43-2.69 5.4-5.26 5.69.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 23.5 12 11.5 11.5 0 0 0 12 .5z"/></svg></a>
     <button class="iconbtn themetoggle" type="button" aria-label="Switch theme"
             aria-pressed="false" title="Switch theme">
@@ -115,10 +115,10 @@ a directory. No database server unless you <a href="#database">choose PostgreSQL
 no queue, no separate web server.</p>
 
 <div class="codeblock" data-lang="text"><div class="codeblock__head"><span class="codeblock__lang">text</span></div>
-<pre><code>/var/lib/test-hub/
-├── test-hub.db          the database
-├── test-hub.db-wal      the write-ahead log — part of the database
-├── test-hub.db-shm      the shared-memory index — part of the database
+<pre><code>/var/lib/test-base/
+├── test-base.db          the database
+├── test-base.db-wal      the write-ahead log — part of the database
+├── test-base.db-shm      the shared-memory index — part of the database
 └── artifacts/
     ├── .incoming/       partial uploads; safe to delete when nothing is running
     └── aa/bb/&lt;sha256&gt;   content-addressed blobs</code></pre>
@@ -133,16 +133,16 @@ the <code>EventBus</code> protocol, not more workers.</div>
 <h2 id="docker">Docker</h2>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ docker build -t test-hub .
+<pre><code>$ docker build -t test-base .
 $ docker run --rm -p 127.0.0.1:8000:8000 \
-    -v test-hub-data:/data \
-    -e TEST_HUB_INSECURE_NO_AUTH=true \
-    test-hub</code></pre>
+    -v test-base-data:/data \
+    -e TEST_BASE_INSECURE_NO_AUTH=true \
+    test-base</code></pre>
 </div>
 
 <p>The image is multi-stage: the first builds a wheel from the checkout, the second
 installs only that wheel. The runtime image therefore contains exactly what
-<code>pip install test-hub</code> would give a stranger, which means the image doubles as
+<code>pip install test-base</code> would give a stranger, which means the image doubles as
 a continuous test that the wheel is installable.</p>
 
 <p>It runs as uid 10001 (fixed and high, so a bind-mounted host directory can be chowned
@@ -153,7 +153,7 @@ volume, and has a healthcheck that uses Python's <code>urllib</code> rather than
 <h3 id="docker-auth">Why a bare <code>docker run</code> exits 78</h3>
 
 <p>The image binds <code>0.0.0.0</code>, because a container that binds
-<code>127.0.0.1</code> is a container you cannot reach. Test Hub refuses a non-loopback
+<code>127.0.0.1</code> is a container you cannot reach. Test Base refuses a non-loopback
 bind with no authentication, so it exits <code>78</code> with a message telling you what
 to do. That is deliberate. Pick one:</p>
 
@@ -161,8 +161,8 @@ to do. That is deliberate. Pick one:</p>
   <li>
     <h3>Real deployment — configure token hashes</h3>
     <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ test-hub token create --label ci    # on any machine with Test Hub
-$ docker run … -e TEST_HUB_API_TOKEN_HASHES='pbkdf2_sha256$120000$&lt;salt&gt;$&lt;hash&gt;' test-hub</code></pre>
+<pre><code>$ test-base token create --label ci    # on any machine with Test Base
+$ docker run … -e TEST_BASE_API_TOKEN_HASHES='pbkdf2_sha256$120000$&lt;salt&gt;$&lt;hash&gt;' test-base</code></pre>
     </div>
     <p>Quote it — those <code>$</code> are literal. Pass the <em>hash</em>, never the
     token, and never bake either into an image: a layer is readable by anyone who can pull
@@ -171,7 +171,7 @@ $ docker run … -e TEST_HUB_API_TOKEN_HASHES='pbkdf2_sha256$120000$&lt;salt&gt;
   <li>
     <h3>Local poking about — opt out explicitly</h3>
     <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ docker run … -e TEST_HUB_INSECURE_NO_AUTH=true test-hub</code></pre>
+<pre><code>$ docker run … -e TEST_BASE_INSECURE_NO_AUTH=true test-base</code></pre>
     </div>
     <p>Only ever combined with a port published to loopback, as the Compose file does.</p>
   </li>
@@ -185,24 +185,24 @@ volume so results survive <code>down</code> and <code>up</code> again.</p>
 
 <div class="codeblock" data-lang="yaml"><div class="codeblock__head"><span class="codeblock__lang">yaml</span></div>
 <pre><code>services:
-  test-hub:
+  test-base:
     build: .
-    image: test-hub:local
+    image: test-base:local
     restart: unless-stopped
     ports:
       - "127.0.0.1:8000:8000"      # the prefix is the security model
     environment:
-      TEST_HUB_INSECURE_NO_AUTH: "true"   # safe ONLY because of the line above
-      TEST_HUB_LOG_FORMAT: "json"
+      TEST_BASE_INSECURE_NO_AUTH: "true"   # safe ONLY because of the line above
+      TEST_BASE_LOG_FORMAT: "json"
     volumes:
-      - test-hub-data:/data
+      - test-base-data:/data
     read_only: true
     tmpfs: [ "/tmp:size=64m" ]
     security_opt: [ "no-new-privileges:true" ]
 
 volumes:
-  test-hub-data:
-    name: test-hub-data</code></pre>
+  test-base-data:
+    name: test-base-data</code></pre>
 </div>
 
 <div class="note note--warn"><span class="note__title">The <code>$$</code> trap</span>
@@ -213,21 +213,21 @@ token with a message about the <em>token</em>, and you go looking in the wrong p
 Write <code>$$</code> for each literal <code>$</code>, in the Compose file, in
 <code>.env</code> and in anything named by <code>env_file:</code>. Verify before you
 deploy:
-<div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div><pre><code>$ docker compose config | grep TEST_HUB_API_TOKEN_HASHES</code></pre></div>
+<div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div><pre><code>$ docker compose config | grep TEST_BASE_API_TOKEN_HASHES</code></pre></div>
 which re-escapes on output — you should see four <code>$$</code>-separated fields.</div>
 
-<p>For a real deployment: delete <code>TEST_HUB_INSECURE_NO_AUTH</code>, add
-<code>TEST_HUB_API_TOKEN_HASHES</code>, and change the port to <code>"8000:8000"</code>
+<p>For a real deployment: delete <code>TEST_BASE_INSECURE_NO_AUTH</code>, add
+<code>TEST_BASE_API_TOKEN_HASHES</code>, and change the port to <code>"8000:8000"</code>
 only once something in front of it terminates TLS.</p>
 
 <div class="note note--info"><span class="note__title">Run, not just read</span>
 The image and both Compose setups — SQLite on its own, and PostgreSQL with the override
 below — have been built and brought up healthy, including forty concurrent imports against
-the PostgreSQL stack and a database restart that Test Hub recovered from by itself.</div>
+the PostgreSQL stack and a database restart that Test Base recovered from by itself.</div>
 
 <h2 id="database">Choosing a database</h2>
 
-<p>SQLite is the default and needs nothing: a file in the data directory. For one Test Hub
+<p>SQLite is the default and needs nothing: a file in the data directory. For one Test Base
 it is also the faster of the two, because imports are bound by the process's CPU and SQLite
 answers in-process. PostgreSQL drops SQLite's one-writer-at-a-time lock — only writes to the
 <em>same</em> run take turns — and brings a database server's operations: <code>pg_dump</code>
@@ -238,8 +238,8 @@ either way.</p>
 <div class="tablewrap"><table>
   <thead><tr><th></th><th>SQLite (default)</th><th>PostgreSQL</th></tr></thead>
   <tbody>
-    <tr><td>Set up</td><td>Nothing</td><td>A server, then <code>test-hub init</code> — or
-    <code>TEST_HUB_DATABASE_URL</code></td></tr>
+    <tr><td>Set up</td><td>Nothing</td><td>A server, then <code>test-base init</code> — or
+    <code>TEST_BASE_DATABASE_URL</code></td></tr>
     <tr><td>Concurrent publishers</td><td>One write at a time, database-wide</td>
     <td>Parallel across runs; one run's writes take turns</td></tr>
     <tr><td>Readers vs writers</td><td>Never block each other (WAL)</td>
@@ -254,15 +254,15 @@ either way.</p>
 <h3 id="database-docker">With Docker</h3>
 
 <p>The image already contains the PostgreSQL driver. Layer the override file on the
-Compose file; it adds a PostgreSQL container that publishes no port and points Test Hub
-at it. The password is required, and reaches Test Hub as <code>PGPASSWORD</code> rather
+Compose file; it adds a PostgreSQL container that publishes no port and points Test Base
+at it. The password is required, and reaches Test Base as <code>PGPASSWORD</code> rather
 than inside the URL, so it never shows up in the banner or the logs.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ echo "TEST_HUB_POSTGRES_PASSWORD=$(openssl rand -hex 24)" &gt;&gt; .env
+<pre><code>$ echo "TEST_BASE_POSTGRES_PASSWORD=$(openssl rand -hex 24)" &gt;&gt; .env
 $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
-$ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-hub test-hub db check
-  database  postgresql+psycopg://test_hub@postgres:5432/test_hub
+$ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-base test-base db check
+  database  postgresql+psycopg://test_base@postgres:5432/test_base
   server    PostgreSQL 17.11
   schema    0005_failure_groups (up to date)
   ready</code></pre>
@@ -270,38 +270,38 @@ $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-
 
 <p>Add <code>COMPOSE_FILE=docker-compose.yml:docker-compose.postgres.yml</code> to the same
 <code>.env</code> to make it the default for that directory. In a container the compose file's
-<code>environment:</code> is the settings file, so <code>test-hub init</code> is not needed.</p>
+<code>environment:</code> is the settings file, so <code>test-base init</code> is not needed.</p>
 
 <h3 id="database-pip">Without Docker</h3>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ pip install "test-hub[postgres]"
-$ test-hub init        # asks for the server, checks it, creates the tables, saves the choice
-$ test-hub serve</code></pre>
+<pre><code>$ pip install "test-base[postgres]"
+$ test-base init        # asks for the server, checks it, creates the tables, saves the choice
+$ test-base serve</code></pre>
 </div>
 
-<p>No PostgreSQL server yet? To try Test Hub on one machine, Docker runs one in a line — then
-<code>init</code> with its defaults and the password <code>test_hub</code>. The port is published on
+<p>No PostgreSQL server yet? To try Test Base on one machine, Docker runs one in a line — then
+<code>init</code> with its defaults and the password <code>test_base</code>. The port is published on
 <code>127.0.0.1</code> only, because the image makes <code>POSTGRES_USER</code> a superuser; the
 named volume keeps the results if the container is removed.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ docker run -d --name test-hub-postgres -e POSTGRES_USER=test_hub -e POSTGRES_PASSWORD=test_hub -e POSTGRES_DB=test_hub -p 127.0.0.1:5432:5432 -v test-hub-postgres:/var/lib/postgresql/data postgres:17-alpine
-$ docker exec test-hub-postgres pg_isready -U test_hub</code></pre>
+<pre><code>$ docker run -d --name test-base-postgres -e POSTGRES_USER=test_base -e POSTGRES_PASSWORD=test_base -e POSTGRES_DB=test_base -p 127.0.0.1:5432:5432 -v test-base-postgres:/var/lib/postgresql/data postgres:17-alpine
+$ docker exec test-base-postgres pg_isready -U test_base</code></pre>
 </div>
 
-<p>Test Hub needs one database and a role that owns it
-(<code>CREATE DATABASE test_hub OWNER test_hub</code>), and creates its own tables.
+<p>Test Base needs one database and a role that owns it
+(<code>CREATE DATABASE test_base OWNER test_base</code>), and creates its own tables.
 <code>init</code> asks for the host, port, database and user and re-asks after a typo; it can keep
 the password in <code>~/.pgpass</code>, readable only by you, and never writes it into the settings
 file. Without questions, for a provisioning script:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ test-hub init --yes --database-url postgresql://test_hub@db.internal:5432/test_hub \
+<pre><code>$ test-base init --yes --database-url postgresql://test_base@db.internal:5432/test_base \
     --password-env DB_PASSWORD --save-password</code></pre>
 </div>
 
-<p>Or skip <code>init</code> and set <code>TEST_HUB_DATABASE_URL</code> where Test Hub runs.
+<p>Or skip <code>init</code> and set <code>TEST_BASE_DATABASE_URL</code> where Test Base runs.
 <code>postgres://</code> and <code>postgresql://</code> both work. The password can be in
 the URL (percent-encoded) or left out of it for <code>PGPASSWORD</code> or
 <code>~/.pgpass</code> to supply; <code>--database-url</code> refuses one, for the same
@@ -310,9 +310,9 @@ reason tokens are never arguments.</p>
 <h3 id="the-settings-file">The settings file</h3>
 
 <p><code>init</code> saves to one file every command reads —
-<code>~/.config/test-hub/config.env</code> on Linux, <code>~/Library/Application
-Support/test-hub/config.env</code> on macOS, <code>%APPDATA%\test-hub\config.env</code> on
-Windows, or wherever <code>TEST_HUB_CONFIG</code> points. Each line is a setting spelt as its
+<code>~/.config/test-base/config.env</code> on Linux, <code>~/Library/Application
+Support/test-base/config.env</code> on macOS, <code>%APPDATA%\test-base\config.env</code> on
+Windows, or wherever <code>TEST_BASE_CONFIG</code> points. Each line is a setting spelt as its
 environment variable, so it can be edited by hand; a rerun of <code>init</code> changes only the
 database, the data directory and the token hashes. A flag, the environment and a
 <code>.env</code> file all beat it (<a href="configuration.html#precedence">precedence</a>).
@@ -326,38 +326,38 @@ repoints the database is one that can send every result somewhere else. The dash
 publishing token, with the commands for macOS, Linux and Windows.</p>
 
 <div class="note note--warn"><span class="note__title">What PostgreSQL does not change</span>
-Artifacts still live on the filesystem under <code>TEST_HUB_DATA_DIR</code>, so the data
-volume and its backup are still required. It is still one Test Hub process: the
+Artifacts still live on the filesystem under <code>TEST_BASE_DATA_DIR</code>, so the data
+volume and its backup are still required. It is still one Test Base process: the
 live-update bus is in-process. And switching an existing install starts with an empty
 database — runs already in SQLite are not copied across.</div>
 
 <h2 id="systemd">systemd</h2>
 
-<div class="codeblock" data-lang="ini" data-caption="/etc/systemd/system/test-hub.service"><div class="codeblock__head"><span class="codeblock__lang">ini</span><span class="codeblock__cap">/etc/systemd/system/test-hub.service</span></div>
+<div class="codeblock" data-lang="ini" data-caption="/etc/systemd/system/test-base.service"><div class="codeblock__head"><span class="codeblock__lang">ini</span><span class="codeblock__cap">/etc/systemd/system/test-base.service</span></div>
 <pre><code>[Unit]
-Description=Test Hub
+Description=Test Base
 After=network-online.target
 
 [Service]
 Type=exec
-User=test-hub
-Environment=TEST_HUB_DATA_DIR=/var/lib/test-hub
-Environment=TEST_HUB_HOST=127.0.0.1
-EnvironmentFile=/etc/test-hub/tokens.env
-ExecStart=/opt/test-hub/.venv/bin/test-hub serve
+User=test-base
+Environment=TEST_BASE_DATA_DIR=/var/lib/test-base
+Environment=TEST_BASE_HOST=127.0.0.1
+EnvironmentFile=/etc/test-base/tokens.env
+ExecStart=/opt/test-base/.venv/bin/test-base serve
 Restart=on-failure
 RestartSec=5s
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/var/lib/test-hub
+ReadWritePaths=/var/lib/test-base
 PrivateTmp=true
 
 [Install]
 WantedBy=multi-user.target</code></pre>
 </div>
 
-<p><code>/etc/test-hub/tokens.env</code> holds one line —
-<code>TEST_HUB_API_TOKEN_HASHES=pbkdf2_sha256$…</code> — mode <code>0600</code>, owned by
+<p><code>/etc/test-base/tokens.env</code> holds one line —
+<code>TEST_BASE_API_TOKEN_HASHES=pbkdf2_sha256$…</code> — mode <code>0600</code>, owned by
 root. No <code>$$</code> doubling here: systemd's <code>EnvironmentFile</code> does not
 interpolate. That trap is Compose's alone.</p>
 
@@ -374,7 +374,7 @@ hides it.</p>
     proxy_set_header   X-Forwarded-Proto $scheme;
 
     # Without this, nginx buffers the response and the live stream arrives
-    # all at once — at the end. Test Hub already sends X-Accel-Buffering: no,
+    # all at once — at the end. Test Base already sends X-Accel-Buffering: no,
     # which nginx honours, but say it explicitly: it is the single most common
     # reason a dashboard sits on "Connecting".
     proxy_buffering    off;
@@ -382,10 +382,10 @@ hides it.</p>
 }</code></pre>
 </div>
 
-<p>Serving from a sub-path? Set <code>TEST_HUB_ROOT_PATH=/test-hub</code>, or the
+<p>Serving from a sub-path? Set <code>TEST_BASE_ROOT_PATH=/test-base</code>, or the
 dashboard's own links point at the wrong place.</p>
 
-<p>Terminate TLS at the proxy. Test Hub speaks plain HTTP, and a bearer token sent over
+<p>Terminate TLS at the proxy. Test Base speaks plain HTTP, and a bearer token sent over
 plain HTTP across a network is a token you have given away.</p>
 
 <h2 id="backups">Backups</h2>
@@ -397,15 +397,15 @@ database missing everything in the write-ahead log. Use SQLite's own backup, whi
 consistent against a running writer:</div>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ sqlite3 /var/lib/test-hub/test-hub.db ".backup '/backups/test-hub-$(date +%F).db'"
-$ tar czf /backups/artifacts-$(date +%F).tgz -C /var/lib/test-hub artifacts</code></pre>
+<pre><code>$ sqlite3 /var/lib/test-base/test-base.db ".backup '/backups/test-base-$(date +%F).db'"
+$ tar czf /backups/artifacts-$(date +%F).tgz -C /var/lib/test-base artifacts</code></pre>
 </div>
 
 <p>Or stop the service and copy all three files together. From a Docker volume:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ docker run --rm -v test-hub-data:/data -v "$PWD:/backup" \
-    busybox tar czf /backup/test-hub-data.tgz /data</code></pre>
+<pre><code>$ docker run --rm -v test-base-data:/data -v "$PWD:/backup" \
+    busybox tar czf /backup/test-base-data.tgz /data</code></pre>
 </div>
 
 <p>Artifacts are content-addressed and never rewritten, so an incremental file-level backup
@@ -417,22 +417,22 @@ three-file trap does not exist — but the artifacts are still files and still n
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
 <pre><code>$ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec -T postgres \
-    pg_dump -U test_hub -Fc test_hub &gt; test-hub-$(date +%F).dump</code></pre>
+    pg_dump -U test_base -Fc test_base &gt; test-base-$(date +%F).dump</code></pre>
 </div>
 
 <h2 id="upgrades">Upgrades</h2>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ pip install --upgrade test-hub
-$ systemctl restart test-hub</code></pre>
+<pre><code>$ pip install --upgrade test-base
+$ systemctl restart test-base</code></pre>
 </div>
 
 <p>Migrations run automatically on start — a user who upgrades should not have to know
 that Alembic exists. Back up first anyway; migrations are reversible in the test suite,
 not in your incident.</p>
 
-<p><code>test-hub db check</code> shows which database is in use and its schema revision,
-and exits <code>1</code> when migrations are pending; <code>test-hub db upgrade</code> applies
+<p><code>test-base db check</code> shows which database is in use and its schema revision,
+and exits <code>1</code> when migrations are pending; <code>test-base db upgrade</code> applies
 them as a deliberate step. On PostgreSQL, migrations take an advisory lock, so two
 instances starting at once do not race to create the schema.</p>
 
@@ -444,7 +444,7 @@ than in your production.</p>
 
 <p>Size is driven by captured output, not by test counts. A run of a few thousand tests
 with no logs is small; one test with a 200 KiB stack trace is not. Text fields are capped
-at <code>TEST_HUB_MAX_TEXT_FIELD_BYTES</code> and artifacts are deduplicated by SHA-256,
+at <code>TEST_BASE_MAX_TEXT_FIELD_BYTES</code> and artifacts are deduplicated by SHA-256,
 so fifty shards uploading the same screenshot store one copy.</p>
 
 <p>The real ceiling is write throughput: SQLite serializes writers, so concurrent
@@ -457,16 +457,16 @@ which also needs the live-update bus to be shared.</p>
 
 <h2 id="packaging-name">Changing the distribution name</h2>
 
-<p>If PyPI rejects <code>test-hub</code> as confusable with an existing project, one
+<p>If PyPI rejects <code>test-base</code> as confusable with an existing project, one
 script rewrites exactly the <code>name</code> field in <code>pyproject.toml</code> and
 nothing else:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
-<pre><code>$ python tools/set_dist_name.py my-test-hub</code></pre>
+<pre><code>$ python tools/set_dist_name.py my-test-base</code></pre>
 </div>
 
 <p>It validates the new name against PEP 508 and prints a before/after diff. The import
-package (<code>test_hub</code>) and the console script (<code>test-hub</code>) are
+package (<code>test_base</code>) and the console script (<code>test-base</code>) are
 unaffected — only the name people type after <code>pip install</code> changes.</p>
 <nav class="pagenav" aria-label="Pagination">
 <a class="pagenav__prev" href="../docs/security.html"><span>&larr;&nbsp;Previous</span><b>Security</b></a>
@@ -496,12 +496,12 @@ unaffected — only the name people type after <code>pip install</code> changes.
 <footer class="footer">
   <div class="footer__grid">
     <div class="footer__about">
-      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM127.1 0 154.9 0 154.9 100 127.1 100 127.1 66 95.8 66 95.8 100 68.2 100 68.2 48.8 95.8 22.1 95.8 38.3 127.1 38.3Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Hub</span></a>
+      <a class="brand" href="../index.html"><svg class="brand__mark" viewBox="-12 -40 179 179" aria-hidden="true" focusable="false"><rect x="-12" y="-40" width="179" height="179" rx="36" fill="var(--brand-tile)"/><path d="M0 0 112 0 86.9 24.2 59.7 24.2 59.7 45.4 31.5 72.5 31.5 24.2 0 24.2ZM68.2 100 68.2 48.8 117 0 132 0 146 14 146 40 137 49 154.9 66.9 154.9 86 140.9 100ZM112 22 95.8 38.2 95.8 40 121 40 121 22ZM127.1 58 95.8 58 95.8 79 127.1 79Z" fill="var(--brand-ink)"/><path d="M59.7 53.8 59.7 80.2 39.2 100 11.8 100Z" fill="var(--brand-lime)"/></svg><span class="brand__text">Test&nbsp;Base</span></a>
       <p>One live dashboard for every test run — any team, any framework, any CI.</p>
       <p class="footer__links">
-        <a href="https://github.com/prashanth-sams/test-hub" rel="noopener">GitHub</a> ·
-        <a href="https://pypi.org/project/test-hub/" rel="noopener">PyPI</a> ·
-        <a href="https://github.com/prashanth-sams/test-hub/issues" rel="noopener">Issues</a>
+        <a href="https://github.com/prashanth-sams/test-base" rel="noopener">GitHub</a> ·
+        <a href="https://pypi.org/project/test-base/" rel="noopener">PyPI</a> ·
+        <a href="https://github.com/prashanth-sams/test-base/issues" rel="noopener">Issues</a>
       </p>
     </div>
     <div><h2>Start here</h2><ul><li><a href="../docs/getting-started.html">Getting started</a></li><li><a href="../docs/features.html">Features</a></li><li><a href="../docs/dashboard-tour.html">Dashboard tour</a></li></ul></div><div><h2>Reference</h2><ul><li><a href="../docs/cli-reference.html">CLI reference</a></li><li><a href="../docs/configuration.html">Configuration</a></li><li><a href="../docs/rest-api.html">REST API</a></li><li><a href="../docs/python-sdk.html">Python SDK</a></li></ul></div><div><h2>Contracts</h2><ul><li><a href="../docs/adapters.html">Adapters</a></li><li><a href="../docs/canonical-schema.html">Canonical schema</a></li><li><a href="../docs/events.html">Event contract</a></li><li><a href="../docs/metrics.html">Metrics</a></li></ul></div><div><h2>Operating it</h2><ul><li><a href="../docs/security.html">Security</a></li><li><a href="../docs/deployment.html">Deployment</a></li><li><a href="../docs/ci-integrations.html">CI integrations</a></li></ul></div><div><h2>Project</h2><ul><li><a href="../docs/faq.html">FAQ</a></li><li><a href="../docs/contributing.html">Contributing</a></li></ul></div>

@@ -1,7 +1,7 @@
-# Test Hub on PostgreSQL instead of SQLite. An override for docker-compose.yml,
+# Test Base on PostgreSQL instead of SQLite. An override for docker-compose.yml,
 # not a replacement — layer it on top:
 #
-#   echo "TEST_HUB_POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
+#   echo "TEST_BASE_POSTGRES_PASSWORD=$(openssl rand -hex 24)" >> .env
 #   docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 #
 # To make PostgreSQL the default in this directory, so a plain `docker compose
@@ -11,16 +11,16 @@
 #
 # Why: a database server's operations — pg_dump backups, replication, a
 # database other tools can query. PostgreSQL also drops SQLite's one-writer-at-
-# a-time lock (only writes to the same run take turns), but one Test Hub
+# a-time lock (only writes to the same run take turns), but one Test Base
 # process does not import faster for it: docs/scaling.md has the measurement.
 #
 # The image is the same one either way; it ships the PostgreSQL driver. Only the
 # database moves: artifacts (screenshots, logs, raw reports) still live on the
-# test-hub-data volume, so back up both volumes, not one.
+# test-base-data volume, so back up both volumes, not one.
 #
 # Check what the server is actually using with:
 #
-#   docker compose exec test-hub test-hub db check
+#   docker compose exec test-base test-base db check
 #
 # Switching an existing SQLite install over starts with an empty PostgreSQL
 # database; the runs already in SQLite are not copied across.
@@ -30,29 +30,29 @@ services:
     # Pinned to a major version: a new major needs pg_upgrade, which a routine
     # `docker compose pull` must never trigger by accident.
     image: postgres:17-alpine
-    container_name: test-hub-postgres
+    container_name: test-base-postgres
     restart: unless-stopped
 
     environment:
-      POSTGRES_DB: test_hub
-      POSTGRES_USER: test_hub
+      POSTGRES_DB: test_base
+      POSTGRES_USER: test_base
       # Required, and with no default on purpose: a database with a well-known
       # password is one that anything else on the Docker network can read.
-      POSTGRES_PASSWORD: ${TEST_HUB_POSTGRES_PASSWORD:?set TEST_HUB_POSTGRES_PASSWORD in .env first (see the top of docker-compose.postgres.yml)}
+      POSTGRES_PASSWORD: ${TEST_BASE_POSTGRES_PASSWORD:?set TEST_BASE_POSTGRES_PASSWORD in .env first (see the top of docker-compose.postgres.yml)}
 
-    # No `ports:`. Test Hub reaches it over the compose network by name, and
+    # No `ports:`. Test Base reaches it over the compose network by name, and
     # nothing outside this host needs to. For psql from the host, add
     #   ports: ["127.0.0.1:5432:5432"]
     # — the 127.0.0.1 matters for the same reason it does in docker-compose.yml.
 
     volumes:
-      - test-hub-postgres:/var/lib/postgresql/data
+      - test-base-postgres:/var/lib/postgresql/data
 
     healthcheck:
-      # "Accepting connections", which is what Test Hub's depends_on waits for —
+      # "Accepting connections", which is what Test Base's depends_on waits for —
       # a container that is merely running is still initialising its data
       # directory on first start.
-      test: ["CMD-SHELL", "pg_isready -U test_hub -d test_hub"]
+      test: ["CMD-SHELL", "pg_isready -U test_base -d test_base"]
       interval: 5s
       timeout: 5s
       start_period: 20s
@@ -76,22 +76,22 @@ services:
         max-size: "10m"
         max-file: "3"
 
-  test-hub:
+  test-base:
     environment:
       # Which database to use. No password in it: libpq reads PGPASSWORD, so
       # the password needs no URL-encoding whatever characters it contains, and
-      # the URL Test Hub prints in its banner and logs carries no secret at all.
-      TEST_HUB_DATABASE_URL: "postgresql://test_hub@postgres:5432/test_hub"
-      PGPASSWORD: ${TEST_HUB_POSTGRES_PASSWORD:?set TEST_HUB_POSTGRES_PASSWORD in .env first (see the top of docker-compose.postgres.yml)}
+      # the URL Test Base prints in its banner and logs carries no secret at all.
+      TEST_BASE_DATABASE_URL: "postgresql://test_base@postgres:5432/test_base"
+      PGPASSWORD: ${TEST_BASE_POSTGRES_PASSWORD:?set TEST_BASE_POSTGRES_PASSWORD in .env first (see the top of docker-compose.postgres.yml)}
 
     depends_on:
       postgres:
         condition: service_healthy
-        # Restarting the database restarts Test Hub with it, so it reconnects
+        # Restarting the database restarts Test Base with it, so it reconnects
         # with a clean pool rather than serving errors until the next request
         # drains the broken connections.
         restart: true
 
 volumes:
-  test-hub-postgres:
-    name: test-hub-postgres
+  test-base-postgres:
+    name: test-base-postgres

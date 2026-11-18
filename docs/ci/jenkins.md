@@ -2,20 +2,20 @@
 
 The same two paths as everywhere else — upload the report when the suite
 finishes, or stream while it runs — expressed as a declarative pipeline. Nothing
-here needs a Jenkins plugin; `curl` and the `test-hub` CLI are the whole
+here needs a Jenkins plugin; `curl` and the `test-base` CLI are the whole
 integration.
 
 ## Before you start
 
-Create the token on a machine that has Test Hub installed:
+Create the token on a machine that has Test Base installed:
 
 ```shell
-$ test-hub token create --label jenkins
+$ test-base token create --label jenkins
 ```
 
 Store the **token** as a *Secret text* credential (Manage Jenkins → Credentials)
-with the id `test-hub-token`. Put the **hash** in the server's
-`TEST_HUB_API_TOKEN_HASHES`. Never put the token in the Jenkinsfile: a
+with the id `test-base-token`. Put the **hash** in the server's
+`TEST_BASE_API_TOKEN_HASHES`. Never put the token in the Jenkinsfile: a
 Jenkinsfile is in version control, and Jenkins will helpfully print it.
 
 ## Upload a report when the suite finishes
@@ -25,10 +25,10 @@ pipeline {
   agent any
 
   environment {
-    TEST_HUB_URL = 'https://test-hub.internal'
+    TEST_BASE_URL = 'https://test-base.internal'
     // Binds the credential to an environment variable for the whole pipeline.
     // Jenkins masks it in the console output; it is still worth never echoing it.
-    TEST_HUB_TOKEN = credentials('test-hub-token')
+    TEST_BASE_TOKEN = credentials('test-base-token')
   }
 
   stages {
@@ -47,8 +47,8 @@ pipeline {
     always {
       sh '''
         set -eu
-        curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/imports" \
-          -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+        curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/imports" \
+          -H "Authorization: Bearer $TEST_BASE_TOKEN" \
           -F "file=@results.xml" \
           -F "project=payments-api" \
           -F "team=payments" \
@@ -80,13 +80,13 @@ If Python is on the agent, the CLI reads better and does the same thing:
 ```groovy
       sh '''
         set -eu
-        pip install --quiet test-hub
-        test-hub publish results.xml \
-          --url "$TEST_HUB_URL" \
+        pip install --quiet test-base
+        test-base publish results.xml \
+          --url "$TEST_BASE_URL" \
           --project payments-api --team payments --type component \
           --branch "${BRANCH_NAME:-$GIT_BRANCH}" --commit "$GIT_COMMIT" \
           --pipeline-id "$BUILD_NUMBER" --pipeline-url "$BUILD_URL" \
-          --token-env TEST_HUB_TOKEN
+          --token-env TEST_BASE_TOKEN
       '''
 ```
 
@@ -105,8 +105,8 @@ turns the key into one run id, so there is no id to generate up front:
 pipeline {
   agent any
   environment {
-    TEST_HUB_URL = 'https://test-hub.internal'
-    TEST_HUB_TOKEN = credentials('test-hub-token')
+    TEST_BASE_URL = 'https://test-base.internal'
+    TEST_BASE_TOKEN = credentials('test-base-token')
   }
 
   stages {
@@ -125,12 +125,12 @@ void shardedTests(String name, String shard) {
   sh """
     set -eu
     pytest --junitxml=${name}.xml --shard=${shard} || true
-    test-hub publish ${name}.xml \
-      --url "\$TEST_HUB_URL" \
+    test-base publish ${name}.xml \
+      --url "\$TEST_BASE_URL" \
       --project payments-api --team payments --type component \
       --run-key "\$BUILD_TAG" --shard ${shard} \
       --branch "\${BRANCH_NAME:-\$GIT_BRANCH}" --commit "\$GIT_COMMIT" \
-      --token-env TEST_HUB_TOKEN
+      --token-env TEST_BASE_TOKEN
   """
 }
 ```
@@ -150,10 +150,10 @@ leaves the run waiting for its shard; close it with
     stage('Open the run') {
       steps {
         script {
-          env.TEST_HUB_RUN_ID = sh(returnStdout: true, script: '''
+          env.TEST_BASE_RUN_ID = sh(returnStdout: true, script: '''
             set -eu
-            curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/runs" \
-              -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+            curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/runs" \
+              -H "Authorization: Bearer $TEST_BASE_TOKEN" \
               -H 'content-type: application/json' \
               -d '{"project_key":"payments-api","test_type":"e2e",
                    "context":{"ci_provider":"jenkins"}}' \
@@ -162,14 +162,14 @@ leaves the run waiting for its shard; close it with
         }
       }
     }
-    // … the suite posts to /api/v1/runs/$TEST_HUB_RUN_ID/events as tests finish …
+    // … the suite posts to /api/v1/runs/$TEST_BASE_RUN_ID/events as tests finish …
     stage('Close the run') {
       steps {
         sh '''
           set -eu
           curl --fail-with-body -sS -X POST \
-            "$TEST_HUB_URL/api/v1/runs/$TEST_HUB_RUN_ID/finish" \
-            -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+            "$TEST_BASE_URL/api/v1/runs/$TEST_BASE_RUN_ID/finish" \
+            -H "Authorization: Bearer $TEST_BASE_TOKEN" \
             -H 'content-type: application/json' -d '{}'
         '''
       }
@@ -177,23 +177,23 @@ leaves the run waiting for its shard; close it with
 ```
 
 An aborted build never reaches the close stage, and the run stays open in the
-dashboard. That is the honest representation: nobody told Test Hub it finished.
+dashboard. That is the honest representation: nobody told Test Base it finished.
 
 ## A scripted-pipeline equivalent
 
 ```groovy
 node {
   checkout scm
-  withCredentials([string(credentialsId: 'test-hub-token', variable: 'TEST_HUB_TOKEN')]) {
+  withCredentials([string(credentialsId: 'test-base-token', variable: 'TEST_BASE_TOKEN')]) {
     try {
       sh 'pytest --junitxml=results.xml'
     } finally {
       sh '''
         set -eu
-        test-hub publish results.xml \
-          --url https://test-hub.internal \
+        test-base publish results.xml \
+          --url https://test-base.internal \
           --project payments-api --type component \
-          --token-env TEST_HUB_TOKEN
+          --token-env TEST_BASE_TOKEN
       '''
     }
   }

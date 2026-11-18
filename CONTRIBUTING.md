@@ -1,4 +1,4 @@
-# Contributing to Test Hub
+# Contributing to Test Base
 
 Thanks for being here. This document is the whole onboarding: how to get it
 running, how the code is arranged and why, what the gates are, and how a release
@@ -21,8 +21,8 @@ build step to install.
 ### With pip
 
 ```bash
-git clone https://github.com/prashanth-sams/test-hub
-cd test-hub
+git clone https://github.com/prashanth-sams/test-base
+cd test-base
 
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
@@ -36,8 +36,8 @@ python -m pip install -e ".[dev]"
 Faster, and the same result:
 
 ```bash
-git clone https://github.com/prashanth-sams/test-hub
-cd test-hub
+git clone https://github.com/prashanth-sams/test-base
+cd test-base
 
 uv venv                          # creates .venv
 uv pip install -e ".[dev]"
@@ -49,28 +49,28 @@ Or skip the activation entirely and prefix commands with `uv run`:
 ```bash
 uv run pytest
 uv run ruff check .
-uv run test-hub demo
+uv run test-base demo
 ```
 
 ### Check it works
 
 ```bash
-test-hub --version
-test-hub demo                    # seeds realistic sample data
-test-hub serve                   # http://127.0.0.1:8000
+test-base --version
+test-base demo                    # seeds realistic sample data
+test-base serve                   # http://127.0.0.1:8000
 ```
 
-`test-hub demo` writes to the platform data directory
-(`~/Library/Application Support/test-hub` on macOS,
-`~/.local/share/test-hub` on Linux, `%LOCALAPPDATA%\test-hub` on Windows). To
-keep experiments out of it, point `TEST_HUB_DATA_DIR` at a scratch folder:
+`test-base demo` writes to the platform data directory
+(`~/Library/Application Support/test-base` on macOS,
+`~/.local/share/test-base` on Linux, `%LOCALAPPDATA%\test-base` on Windows). To
+keep experiments out of it, point `TEST_BASE_DATA_DIR` at a scratch folder:
 
 ```bash
-export TEST_HUB_DATA_DIR="$PWD/.local-data"     # already in .gitignore
+export TEST_BASE_DATA_DIR="$PWD/.local-data"     # already in .gitignore
 ```
 
-Every setting is an environment variable with a `TEST_HUB_` prefix, or a line in
-a `.env` file — see `Settings` in [`src/test_hub/config.py`](src/test_hub/config.py),
+Every setting is an environment variable with a `TEST_BASE_` prefix, or a line in
+a `.env` file — see `Settings` in [`src/test_base/config.py`](src/test_base/config.py),
 which is the only place any of them are defined.
 
 ---
@@ -101,7 +101,7 @@ architectural rule of this project and most review comments come back to it.
 Three consequences worth internalising:
 
 - **`domain` imports nothing.** If you need a setting inside a domain function,
-  pass it in as an argument. `python -c "import test_hub.domain"` must work with
+  pass it in as an argument. `python -c "import test_base.domain"` must work with
   nothing else configured, and a cycle breaks it loudly.
 - **Adapters do not touch the database, HTTP, or config.** An adapter turns bytes
   into events, full stop. That is what makes file import and live publishing
@@ -125,7 +125,7 @@ changing one is a much bigger deal than its diff suggests:
 
 - `domain/models.py`, `domain/events.py` — the wire contract. Adding an optional
   field is compatible. Anything else needs a `SCHEMA_VERSION` bump in
-  [`src/test_hub/version.py`](src/test_hub/version.py) and a note in
+  [`src/test_base/version.py`](src/test_base/version.py) and a note in
   `docs/schemas/`.
 - `domain/identity.py` — **the sharpest edge in the codebase.** Changing what
   goes into `identity_source()` silently re-identifies every test that has ever
@@ -134,7 +134,7 @@ changing one is a much bigger deal than its diff suggests:
   open an issue first.
 - `errors.py` — the error taxonomy, mapped to HTTP in exactly one place and to an
   exit code in exactly one place, so a failure reads the same through
-  `test-hub ingest` and through `POST /api/v1/imports`.
+  `test-base ingest` and through `POST /api/v1/imports`.
 
 ---
 
@@ -157,16 +157,16 @@ either, it is a sign the thing under test has a dependency it should not have.
 
 ### Testing on PostgreSQL
 
-The same suite runs against PostgreSQL when `TEST_HUB_TEST_DATABASE_URL` points
+The same suite runs against PostgreSQL when `TEST_BASE_TEST_DATABASE_URL` points
 at a database the test role can create schemas in. Every test built on the
 `settings` fixture — storage, services, the API, concurrency, retention — then
 gets a throwaway schema of its own instead of a temporary SQLite file:
 
 ```bash
-docker run -d --name th-pg -p 127.0.0.1:5432:5432 \
-    -e POSTGRES_USER=test_hub -e POSTGRES_PASSWORD=test_hub -e POSTGRES_DB=test_hub \
+docker run -d --name tb-pg -p 127.0.0.1:5432:5432 \
+    -e POSTGRES_USER=test_base -e POSTGRES_PASSWORD=test_base -e POSTGRES_DB=test_base \
     postgres:17-alpine
-TEST_HUB_TEST_DATABASE_URL=postgresql://test_hub:test_hub@127.0.0.1:5432/test_hub pytest
+TEST_BASE_TEST_DATABASE_URL=postgresql://test_base:test_base@127.0.0.1:5432/test_base pytest
 ```
 
 Tests marked `postgres` cover behaviour only PostgreSQL has — writers that run in
@@ -217,7 +217,7 @@ rather than defaults.
   `__all__` on every module.
 - **`pathlib`, never `os.path`.** Enforced by ruff's `PTH` rules.
 - **No `print()` outside `cli/`.** Enforced by `T20`. Everything else uses
-  `get_logger(__name__)` from [`src/test_hub/logging.py`](src/test_hub/logging.py),
+  `get_logger(__name__)` from [`src/test_base/logging.py`](src/test_base/logging.py),
   which is where redaction is installed — a `print` bypasses it and can put a
   secret on stdout.
 - **No bare `except`.** Catch something specific, or `except Exception` with a
@@ -230,8 +230,8 @@ rather than defaults.
 **Comments explain *why*, never *what*.** A comment that restates the line under
 it will be asked about in review. Module docstrings are substantial: what the
 module is for, the decision behind it, the trap a reader would otherwise fall
-into. [`domain/identity.py`](src/test_hub/domain/identity.py) and
-[`adapters/base.py`](src/test_hub/adapters/base.py) set the register — match it.
+into. [`domain/identity.py`](src/test_base/domain/identity.py) and
+[`adapters/base.py`](src/test_base/adapters/base.py) set the register — match it.
 
 ---
 
@@ -240,18 +240,18 @@ into. [`domain/identity.py`](src/test_hub/domain/identity.py) and
 This is the part of the project most likely to grow, and it is designed so that
 it can grow **outside** this repository.
 
-Adapters are entry-point plugins, and Test Hub's own two are registered through
+Adapters are entry-point plugins, and Test Base's own two are registered through
 exactly the same mechanism a third-party package uses — there is no privileged
 built-in path ([ADR-0001 D5](docs/adr/0001-architecture.md)):
 
 ```toml
-[project.entry-points."test_hub.adapters"]
+[project.entry-points."test_base.adapters"]
 my-format = "my_package.adapter:MyAdapter"
 ```
 
 So your first decision is where it should live. **Your own package is usually the
 right answer**: it releases on your schedule, you own the fixtures, and users
-install it with `pip install test-hub-myformat`. Propose it for core when the
+install it with `pip install test-base-myformat`. Propose it for core when the
 format is one most teams have (the bar the two shipped adapters clear) and you
 can supply anonymised fixtures we can keep forever.
 
@@ -259,7 +259,7 @@ Either way, the guide is **[`docs/adapters.md`](docs/adapters.md)**. The short
 version:
 
 1. Implement the `ReportAdapter` protocol from
-   [`src/test_hub/adapters/base.py`](src/test_hub/adapters/base.py). It is a
+   [`src/test_base/adapters/base.py`](src/test_base/adapters/base.py). It is a
    `Protocol`, so there is no base class you must inherit — though `BaseAdapter`
    has the boring extension/content-type detection already written.
 2. `detect(stream, filename, content_type) -> float` returns a confidence in
@@ -280,7 +280,7 @@ version:
    [`SECURITY.md`](SECURITY.md) §2.
 6. Add a fixture and a test that asserts on the event stream.
 
-[`src/test_hub/adapters/junit_xml.py`](src/test_hub/adapters/junit_xml.py) is a
+[`src/test_base/adapters/junit_xml.py`](src/test_base/adapters/junit_xml.py) is a
 complete worked example of all of the above.
 
 ---
@@ -351,9 +351,9 @@ a `403` that reads like a permissions bug and is not one.
 
    | Field | Value |
    |---|---|
-   | PyPI project name | `test-hub` |
+   | PyPI project name | `test-base` |
    | Owner | `prashanth-sams` |
-   | Repository | `test-hub` |
+   | Repository | `test-base` |
    | Workflow name | `release.yml` |
    | Environment name | `pypi` |
 
@@ -372,7 +372,7 @@ environment of that name.
 ### Cutting a release
 
 1. Update `__version__` in
-   [`src/test_hub/version.py`](src/test_hub/version.py) — the single source of
+   [`src/test_base/version.py`](src/test_base/version.py) — the single source of
    truth, read by Hatchling at build time.
 2. Move `## [Unreleased]` in `CHANGELOG.md` to the new version with today's date,
    and update the link definitions at the bottom.
@@ -393,19 +393,19 @@ environment of that name.
 
 ### If PyPI rejects the name
 
-PEP 541 confusability checks can refuse `test-hub` as too similar to an existing
-project (PyPI folds `-`, `_` and `.` together and lowercases, so `test_hub` and
-`testhub` are the same name to it). That verdict tends to arrive mid-release. The
+PEP 541 confusability checks can refuse `test-base` as too similar to an existing
+project (PyPI folds `-`, `_` and `.` together and lowercases, so `test_base` and
+`testbase` are the same name to it). That verdict tends to arrive mid-release. The
 escape hatch is pre-agreed:
 
 ```bash
-python tools/set_dist_name.py testhub-io --dry-run   # see the diff first
-python tools/set_dist_name.py testhub-io
+python tools/set_dist_name.py testbase-io --dry-run   # see the diff first
+python tools/set_dist_name.py testbase-io
 ```
 
 It rewrites exactly one line — `name` in the `[project]` table — and refuses to
-write anything if any other line would change. The import package (`test_hub`)
-and the console script (`test-hub`) are unaffected, so nobody's code or shell
+write anything if any other line would change. The import package (`test_base`)
+and the console script (`test-base`) are unaffected, so nobody's code or shell
 history breaks; only the string in `pip install` changes.
 
 After renaming, **register the Trusted Publisher for the new project name** and
@@ -426,7 +426,7 @@ update the environment URL in `release.yml`.
 
 ## Getting help
 
-- **Questions and ideas** — [Discussions](https://github.com/prashanth-sams/test-hub/discussions).
+- **Questions and ideas** — [Discussions](https://github.com/prashanth-sams/test-base/discussions).
   Answers there tend to become documentation.
 - **Bugs** — an issue, with a minimal report file if you can.
 - **Security** — [`SECURITY.md`](SECURITY.md). Never a public issue.

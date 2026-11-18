@@ -2,7 +2,7 @@
 
 Everything that crosses a boundary — an HTTP response body, the output of an
 adapter — is one of the Pydantic v2 models in
-[`test_hub/domain/models.py`](../../src/test_hub/domain/models.py). Database rows
+[`test_base/domain/models.py`](../../src/test_base/domain/models.py). Database rows
 are never serialized directly (ADR-0001 D3). That separation is what lets the
 table layout change — a new index, a split table, PostgreSQL — without a version
 bump, and it is why this document describes models rather than tables.
@@ -13,18 +13,18 @@ The event envelope is a separate contract with the same version number; see
 ## `schema_version`
 
 One integer, defined once in
-[`test_hub/version.py`](../../src/test_hub/version.py):
+[`test_base/version.py`](../../src/test_base/version.py):
 
 ```python
 SCHEMA_VERSION = 1
 ```
 
 It moves independently of the package version and only on a breaking change.
-`test-hub --version` prints both:
+`test-base --version` prints both:
 
 ```console
-$ test-hub --version
-test-hub 0.1.1 (canonical schema v1)
+$ test-base --version
+test-base 0.1.1 (canonical schema v1)
 ```
 
 `GET /healthz` reports it too, which is the cheapest way for a consumer to find
@@ -69,7 +69,7 @@ Within a major schema version:
 Anything else — a removed field, a changed formula, a new *event type*, a
 different envelope shape — is a `SCHEMA_VERSION` bump.
 
-### What Test Hub itself does with a version it does not know
+### What Test Base itself does with a version it does not know
 
 It refuses:
 
@@ -78,28 +78,28 @@ It refuses:
 ValidationError: Value error, unsupported schema_version 2; this build speaks 1
 ```
 
-End to end, importing a `test-hub-report` that declares version 2:
+End to end, importing a `test-base-report` that declares version 2:
 
 ```console
-$ test-hub ingest checkout-v2.json --project storefront-web
-error: this build speaks Test Hub schema_version 1, but the document declares 2.
-Upgrade Test Hub (a newer document) or re-export the report with a publisher
+$ test-base ingest checkout-v2.json --project storefront-web
+error: this build speaks Test Base schema_version 1, but the document declares 2.
+Upgrade Test Base (a newer document) or re-export the report with a publisher
 that targets version 1.
   document_schema_version: 2
   supported: 1
 ```
 
 ```console
-$ curl -s -w '%{http_code}\n' -X POST $HUB/api/v1/imports \
+$ curl -s -w '%{http_code}\n' -X POST $BASE/api/v1/imports \
     -F "file=@checkout-v2.json" -F "project=storefront-web"
 422
 {"error": "validation_error",
- "message": "this build speaks Test Hub schema_version 1, but the document declares 2. …",
+ "message": "this build speaks Test Base schema_version 1, but the document declares 2. …",
  "detail": {"document_schema_version": 2, "supported": 1}}
 ```
 
 The reasoning is stated in the adapter's own docstring and is worth repeating:
-an older Test Hub reading a newer document cannot know which fields changed
+an older Test Base reading a newer document cannot know which fields changed
 meaning, and a wrong pass rate is worse than a failed import.
 
 ### What a consumer should do
@@ -110,7 +110,7 @@ The same, in the same direction, with one asymmetry:
   what changed. Failing loudly gives the operator something to act on; guessing
   gives them a dashboard that is quietly wrong.
 - **Version is lower than you know: you may accept it** if you are prepared to
-  supply defaults for fields that did not exist yet. Test Hub itself does not do
+  supply defaults for fields that did not exist yet. Test Base itself does not do
   this — there is only one version so far — but a consumer with a migration
   table can.
 - **Version is absent: assume the version you were built for.** Every model
@@ -156,7 +156,7 @@ there is no second artefact to keep in step:
 
 ```console
 $ PYTHONPATH=src .venv/bin/python -c \
-  "import json;from test_hub.domain.models import RunDetail;print(json.dumps(RunDetail.model_json_schema())[:200])"
+  "import json;from test_base.domain.models import RunDetail;print(json.dumps(RunDetail.model_json_schema())[:200])"
 {"$defs": {"Artifact": {"additionalProperties": false, "description": "A file produced by a run — a screenshot, a log, a trace, the raw report.\n\nStored content-addressed: ``sha256`` is the stor
 ```
 
@@ -234,7 +234,7 @@ table later is the migration nobody wants to write.
 
 | Field | Type | Notes |
 |---|---|---|
-| `id` | UUID | `uuid5(TEST_HUB_NAMESPACE, "workspace\x1f" + slug.lower())`. |
+| `id` | UUID | `uuid5(TEST_BASE_NAMESPACE, "workspace\x1f" + slug.lower())`. |
 | `slug` | `Slug` | |
 | `name` | `ShortText` | |
 | `created_at` | timestamp | |
@@ -360,7 +360,7 @@ A test's identity within one run, plus every attempt it made.
 
 ### `TestAttempt`
 
-One execution of one test. A retry produces a new attempt; nothing in Test Hub
+One execution of one test. A retry produces a new attempt; nothing in Test Base
 ever overwrites one.
 
 | Field | Type | Notes |
@@ -519,7 +519,7 @@ publisher in another language able to compute them without ever talking to the
 server. They are `uuid5` in a fixed namespace:
 
 ```python
-TEST_HUB_NAMESPACE = uuid.UUID("4c8f4c4d-3ecb-5f78-a1e4-c1a24e07b1e6")
+TEST_BASE_NAMESPACE = uuid.UUID("4c8f4c4d-3ecb-5f78-a1e4-c1a24e07b1e6")
 ```
 
 The namespace is hard-coded and must never move: every historical identity would
@@ -566,6 +566,6 @@ True
 
 ## Writing a report by hand
 
-If you are producing JSON for Test Hub rather than consuming it, the format is
+If you are producing JSON for Test Base rather than consuming it, the format is
 [canonical-report.md](canonical-report.md), with a complete worked example that
 imports cleanly.

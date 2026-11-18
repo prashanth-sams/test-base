@@ -1,7 +1,7 @@
 """The demo store has to be able to exercise the evidence pages.
 
 Screenshots, API Logs and Test Coverage are pages whose whole subject is what a
-run attached to itself. If ``test-hub demo`` produces no attachments, all three
+run attached to itself. If ``test-base demo`` produces no attachments, all three
 render as "nothing was captured" and anyone judging the product concludes the
 feature is missing. These tests are what keeps that from happening quietly.
 """
@@ -13,9 +13,9 @@ import uuid
 import zlib
 from typing import Any
 
-from test_hub.demo.evidence import coverage_report, request_log, screenshot_png, steps_for
-from test_hub.demo.seed import seed_demo
-from test_hub.domain.models import ArtifactKind, utcnow
+from test_base.demo.evidence import coverage_report, request_log, screenshot_png, steps_for
+from test_base.demo.seed import seed_demo
+from test_base.domain.models import ArtifactKind, utcnow
 
 # ------------------------------------------------------------------ the PNG
 
@@ -150,6 +150,6 @@ def test_the_demo_publishes_steps_for_the_browser_suite(context: Any) -> None:
 
 
 def _all_runs(workspace_id: uuid.UUID) -> Any:
-    from test_hub.storage.base import RunFilter
+    from test_base.storage.base import RunFilter
 
     return RunFilter(workspace_id=workspace_id, limit=200)

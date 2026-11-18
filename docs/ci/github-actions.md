@@ -1,23 +1,23 @@
 # Publishing from GitHub Actions
 
-Two ways to get results into Test Hub from a GitHub workflow: upload the report
+Two ways to get results into Test Base from a GitHub workflow: upload the report
 file when the suite finishes, or stream results while it runs. Start with the
 first — it is three lines and works with any framework that can write JUnit XML.
 
-Everything here is plain `curl` or the `test-hub` CLI. There is no Test Hub
+Everything here is plain `curl` or the `test-base` CLI. There is no Test Base
 action to install and nothing GitHub-specific in the API.
 
 ## Before you start
 
-Create a token on a machine that has Test Hub installed:
+Create a token on a machine that has Test Base installed:
 
 ```shell
-$ test-hub token create --label github-actions
+$ test-base token create --label github-actions
 ```
 
 It prints two things. The **token** goes into your repository's secrets as
-`TEST_HUB_TOKEN` (Settings → Secrets and variables → Actions). The **hash** goes
-into the server's `TEST_HUB_API_TOKEN_HASHES`. The server never sees the token
+`TEST_BASE_TOKEN` (Settings → Secrets and variables → Actions). The **hash** goes
+into the server's `TEST_BASE_API_TOKEN_HASHES`. The server never sees the token
 itself, and nothing can recover it from the server if you lose it.
 
 ## Upload a report when the suite finishes
@@ -43,7 +43,7 @@ jobs:
         run: pip install -e ".[dev]"
 
       # `--junitxml` is pytest's; every framework has an equivalent. Nothing
-      # about the report has to know Test Hub exists.
+      # about the report has to know Test Base exists.
       - name: Run tests
         run: pytest --junitxml=results.xml
 
@@ -53,10 +53,10 @@ jobs:
         # wanted in the dashboard.
         if: always()
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
         run: |
-          curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/imports" \
-            -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+          curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/imports" \
+            -H "Authorization: Bearer $TEST_BASE_TOKEN" \
             -F "file=@results.xml" \
             -F "project=payments-api" \
             -F "team=payments" \
@@ -70,7 +70,7 @@ jobs:
             -F "pipeline_id=${GITHUB_RUN_ID}" \
             -F "pipeline_url=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
         env:
-          TEST_HUB_URL: https://test-hub.internal
+          TEST_BASE_URL: https://test-base.internal
 ```
 
 `--fail-with-body` matters: without it `curl` exits 0 on a 4xx and the step goes
@@ -83,15 +83,15 @@ If Python is already in the job, the CLI is tidier and gives the same result:
       - name: Publish results
         if: always()
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
         run: |
-          pip install test-hub
-          test-hub publish results.xml \
-            --url https://test-hub.internal \
+          pip install test-base
+          test-base publish results.xml \
+            --url https://test-base.internal \
             --project payments-api --team payments --type component \
             --branch "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" \
             --pipeline-id "$GITHUB_RUN_ID" \
-            --token-env TEST_HUB_TOKEN
+            --token-env TEST_BASE_TOKEN
 ```
 
 The token is read from the environment, never passed as an argument — an
@@ -119,22 +119,22 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install -e ".[dev]" test-hub
+      - run: pip install -e ".[dev]" test-base
 
       - run: pytest --junitxml=results.xml --shard=${{ matrix.shard }}/4
 
       - name: Publish this shard into the shared run
         if: always()
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
         run: |
-          test-hub publish results.xml \
-            --url https://test-hub.internal \
+          test-base publish results.xml \
+            --url https://test-base.internal \
             --project payments-api --team payments --type component \
             --run-key "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --shard ${{ matrix.shard }}/4 \
             --branch "$GITHUB_REF_NAME" --commit "$GITHUB_SHA" \
-            --token-env TEST_HUB_TOKEN
+            --token-env TEST_BASE_TOKEN
 ```
 
 Four shards produce one run with all the tests. It stays `running` until the
@@ -142,7 +142,7 @@ fourth shard is in, whatever order they arrive in, and its start and finish span
 all four. A shard with several report files passes them all to one `publish`:
 they land together or not at all.
 
-`$GITHUB_RUN_ATTEMPT` in the key makes "Re-run jobs" a new Test Hub run. Leave
+`$GITHUB_RUN_ATTEMPT` in the key makes "Re-run jobs" a new Test Base run. Leave
 it out to fold a re-run into the original run instead: an identical report
 changes nothing, and a re-run that turns a failure green becomes the test's
 second attempt, so the test shows as flaky instead of the failure vanishing.
@@ -156,10 +156,10 @@ post results as they finish, close it at the end:
       - name: Open the run
         id: run
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
         run: |
-          RUN=$(curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/runs" \
-            -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+          RUN=$(curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/runs" \
+            -H "Authorization: Bearer $TEST_BASE_TOKEN" \
             -H 'content-type: application/json' \
             -d "{\"project_key\":\"payments-api\",\"test_type\":\"e2e\",
                  \"context\":{\"branch\":\"$GITHUB_REF_NAME\",\"ci_provider\":\"github-actions\"}}" \
@@ -167,16 +167,16 @@ post results as they finish, close it at the end:
           echo "id=$RUN" >> "$GITHUB_OUTPUT"
 
       - name: Run the suite
-        run: pytest --test-hub-run-id="${{ steps.run.outputs.id }}"
+        run: pytest --test-base-run-id="${{ steps.run.outputs.id }}"
 
       - name: Close the run
         if: always()
         env:
-          TEST_HUB_TOKEN: ${{ secrets.TEST_HUB_TOKEN }}
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
         run: |
           curl --fail-with-body -sS -X POST \
-            "$TEST_HUB_URL/api/v1/runs/${{ steps.run.outputs.id }}/finish" \
-            -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+            "$TEST_BASE_URL/api/v1/runs/${{ steps.run.outputs.id }}/finish" \
+            -H "Authorization: Bearer $TEST_BASE_TOKEN" \
             -H 'content-type: application/json' -d '{}'
 ```
 
@@ -187,8 +187,8 @@ report — as a run that is still open, which is the truth.
 ## Attaching screenshots and traces
 
 ```shell
-curl --fail-with-body -sS -X POST "$TEST_HUB_URL/api/v1/runs/$RUN/artifacts" \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+curl --fail-with-body -sS -X POST "$TEST_BASE_URL/api/v1/runs/$RUN/artifacts" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -F "file=@test-results/failure.png" \
   -F "kind=screenshot" \
   -F "test_id=$TEST_ID"
@@ -205,6 +205,6 @@ store one copy.
 | Results only appear when tests pass | The publish step is missing `if: always()`. |
 | Four runs instead of one | Shards did not share a `--run-key`. |
 | The run never leaves `running` | A shard never published — its job failed before the publish step (missing `if: always()`?). Close the run with `POST /api/v1/runs/{id}/finish`. |
-| `415 unknown_format` | The file is not JUnit XML or Test Hub JSON. `GET /api/v1/adapters` lists what this server accepts. |
+| `415 unknown_format` | The file is not JUnit XML or Test Base JSON. `GET /api/v1/adapters` lists what this server accepts. |
 | `401 unauthorized` | The secret is unset — a missing secret expands to an empty string rather than failing. |
 | Every run says branch `HEAD` | On `pull_request`, `GITHUB_REF_NAME` is `<n>/merge`. Use `github.head_ref` for the source branch. |

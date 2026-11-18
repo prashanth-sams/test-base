@@ -1,11 +1,11 @@
 {
-  "kind": "test-hub-events",
+  "kind": "test-base-events",
   "schema_version": 1,
   "events": [
     {
       "specversion": "1.0",
       "id": "0f3b6a2c-1d4e-4a5b-8c9d-0e1f2a3b4c5d",
-      "source": "urn:test-hub:publisher:ledger-worker",
+      "source": "urn:test-base:publisher:ledger-worker",
       "type": "run.queued",
       "time": "2026-03-16T04:00:00Z",
       "workspace_id": "b037a4b3-53f8-5326-a5d5-f5fad3c31052",
@@ -34,7 +34,7 @@
     {
       "specversion": "1.0",
       "id": "1f3b6a2c-1d4e-4a5b-8c9d-0e1f2a3b4c5d",
-      "source": "urn:test-hub:publisher:ledger-worker",
+      "source": "urn:test-base:publisher:ledger-worker",
       "type": "run.started",
       "time": "2026-03-16T04:00:01Z",
       "workspace_id": "b037a4b3-53f8-5326-a5d5-f5fad3c31052",
@@ -45,7 +45,7 @@
     {
       "specversion": "1.0",
       "id": "2f3b6a2c-1d4e-4a5b-8c9d-0e1f2a3b4c5d",
-      "source": "urn:test-hub:publisher:ledger-worker",
+      "source": "urn:test-base:publisher:ledger-worker",
       "type": "suite.started",
       "time": "2026-03-16T04:00:01Z",
       "workspace_id": "b037a4b3-53f8-5326-a5d5-f5fad3c31052",
@@ -62,7 +62,7 @@
     {
       "specversion": "1.0",
       "id": "3f3b6a2c-1d4e-4a5b-8c9d-0e1f2a3b4c5d",
-      "source": "urn:test-hub:publisher:ledger-worker",
+      "source": "urn:test-base:publisher:ledger-worker",
       "type": "test.finished",
       "time": "2026-03-16T04:00:09Z",
       "workspace_id": "b037a4b3-53f8-5326-a5d5-f5fad3c31052",
@@ -84,7 +84,7 @@
     {
       "specversion": "1.0",
       "id": "4f3b6a2c-1d4e-4a5b-8c9d-0e1f2a3b4c5d",
-      "source": "urn:test-hub:publisher:ledger-worker",
+      "source": "urn:test-base:publisher:ledger-worker",
       "type": "test.finished",
       "time": "2026-03-16T04:00:21Z",
       "workspace_id": "b037a4b3-53f8-5326-a5d5-f5fad3c31052",
@@ -110,7 +110,7 @@
     {
       "specversion": "1.0",
       "id": "5f3b6a2c-1d4e-4a5b-8c9d-0e1f2a3b4c5d",
-      "source": "urn:test-hub:publisher:ledger-worker",
+      "source": "urn:test-base:publisher:ledger-worker",
       "type": "suite.finished",
       "time": "2026-03-16T04:00:21Z",
       "workspace_id": "b037a4b3-53f8-5326-a5d5-f5fad3c31052",
@@ -125,7 +125,7 @@
     {
       "specversion": "1.0",
       "id": "6f3b6a2c-1d4e-4a5b-8c9d-0e1f2a3b4c5d",
-      "source": "urn:test-hub:publisher:ledger-worker",
+      "source": "urn:test-base:publisher:ledger-worker",
       "type": "run.finished",
       "time": "2026-03-16T04:00:22Z",
       "workspace_id": "b037a4b3-53f8-5326-a5d5-f5fad3c31052",

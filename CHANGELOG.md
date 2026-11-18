@@ -7,14 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 Two version numbers move independently and it is worth knowing which is which:
 
-- **`__version__`** — the release, in [`src/test_hub/version.py`](src/test_hub/version.py).
+- **`__version__`** — the release, in [`src/test_base/version.py`](src/test_base/version.py).
   What the headings below refer to.
 - **`SCHEMA_VERSION`** — the public wire contract: everything in
-  `test_hub.domain.models` and `test_hub.domain.events`. It moves only on a
+  `test_base.domain.models` and `test_base.domain.events`. It moves only on a
   breaking change to that contract, and a release that moves it says so in its
   own **Wire contract** section.
 
-While Test Hub is pre-1.0, a minor version may contain a breaking change. Every
+While Test Base is pre-1.0, a minor version may contain a breaking change. Every
 one of those is listed under **Changed** or **Removed** with the migration.
 
 ## [Unreleased]
@@ -73,11 +73,11 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   "Why runs fail" to the page. Triage never changes a result. API:
   [`GET /api/v1/failures`](docs/api.md#get-apiv1failures), `GET` and `PATCH
   /api/v1/failures/{fingerprint}`; SDK: `list_failures`, `get_failure`,
-  `triage_failure`. Triage is a write unless `TEST_HUB_OPEN_TRIAGE=true` opens
+  `triage_failure`. Triage is a write unless `TEST_BASE_OPEN_TRIAGE=true` opens
   it to every reader. Migration `0005_failure_groups` groups the failures
   already stored. The rules are in [metrics](docs/metrics.md#failure-groups).
-- **Several report files into one run, all or nothing.** `test-hub publish` and
-  `test-hub ingest` take any number of files — `build/test-results/test/*.xml`
+- **Several report files into one run, all or nothing.** `test-base publish` and
+  `test-base ingest` take any number of files — `build/test-results/test/*.xml`
   — and `POST /api/v1/imports` takes `file` more than once. Every file is
   parsed before anything is written, so one unreadable file fails the whole
   import, names itself, and leaves nothing half-applied. The result lists each
@@ -94,7 +94,7 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   run id from it, scoped to the project, so a matrix needs no job in front of
   it to generate a UUID and hand it out.
 
-- **`test-hub init`: start on SQLite or PostgreSQL, set up once.** It asks where
+- **`test-base init`: start on SQLite or PostgreSQL, set up once.** It asks where
   results should be kept, and for PostgreSQL the host, port, database and user —
   checking each answer against the real server, re-asking after a typo instead
   of failing the setup — then creates the tables and saves the choice, and ends
@@ -107,9 +107,9 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   switch: it says whose runs stay behind, since nothing is copied between
   databases. See [deployment](docs/deployment.md#choosing-a-database).
 - **A settings file every command reads.** What `init` saves lives in
-  `~/.config/test-hub/config.env` (`~/Library/Application Support/test-hub/` on
-  macOS, `%APPDATA%\test-hub\` on Windows; `TEST_HUB_CONFIG` names another), as
-  `TEST_HUB_*` lines anyone can edit. A flag beats the environment, the
+  `~/.config/test-base/config.env` (`~/Library/Application Support/test-base/` on
+  macOS, `%APPDATA%\test-base\` on Windows; `TEST_BASE_CONFIG` names another), as
+  `TEST_BASE_*` lines anyone can edit. A flag beats the environment, the
   environment beats `./.env`, and `./.env` beats this file, so nothing that
   works today changes. See [the settings file](docs/deployment.md#the-settings-file).
 - **A Help page in the dashboard** (`#/help`, in the sidebar and the header
@@ -144,7 +144,7 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   clock (five minutes a point for an hour, fifteen for six, an hour for a day)
   and say so in their titles, and every sentence that used to read "in the last
   30 days" names the window actually shown. See the
-  [dashboard tour](https://prashanth-sams.github.io/test-hub/docs/dashboard-tour.html#overview-filters).
+  [dashboard tour](https://prashanth-sams.github.io/test-base/docs/dashboard-tour.html#overview-filters).
 - **`window_hours`, `since` and `until` on `GET /api/v1/overview`**, beside
   `window_days`: a window of hours, or a fixed range of at most 366 days
   (`since` alone runs to now). Two at once — days and hours, a range and a
@@ -163,7 +163,7 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   opens the newest. The span rides in the URL as `span`. The clock is one
   transform per bar per second with a linear transition — nothing is redrawn to
   move it — and it stops while the tab is hidden and when the page is left. See
-  the [dashboard tour](https://prashanth-sams.github.io/test-hub/docs/dashboard-tour.html#overview-timeline).
+  the [dashboard tour](https://prashanth-sams.github.io/test-base/docs/dashboard-tour.html#overview-timeline).
 - **`since` and `until` on `GET /api/v1/runs`**: runs that started at or after
   / at or before an instant. The timestamp must carry an offset (`Z`,
   `+05:30`); one without is a 422 rather than a guess at UTC. The storage layer
@@ -180,7 +180,7 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   mid-run; hovering or focusing a row gives every status with its count and
   share. The portfolio filters apply, so "only e2e" or "only staging" shows each
   pipeline's newest run. See the
-  [dashboard tour](https://prashanth-sams.github.io/test-hub/docs/dashboard-tour.html#overview-status-by-project).
+  [dashboard tour](https://prashanth-sams.github.io/test-base/docs/dashboard-tour.html#overview-status-by-project).
 - **`ProjectHealth.last_run`** on `GET /api/v1/overview`: each project's newest
   run inside the window as a full run summary — counts, trigger, branch,
   `is_live` — or `null` when it has not run. One response answers "what does
@@ -189,28 +189,28 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   one. An optional field, so `SCHEMA_VERSION` does not move;
   see [the API reference](docs/api.md#get-apiv1overview).
 - **PostgreSQL, as a choice beside SQLite.** SQLite is still the default and
-  still needs nothing installed. Set `TEST_HUB_DATABASE_URL=postgresql://…`
-  (after `pip install "test-hub[postgres]"`; the Docker image already has the
-  driver) and Test Hub uses PostgreSQL instead. SQLite's database-wide write
-  lock goes — only writes to the *same* run take turns — though one Test Hub
+  still needs nothing installed. Set `TEST_BASE_DATABASE_URL=postgresql://…`
+  (after `pip install "test-base[postgres]"`; the Docker image already has the
+  driver) and Test Base uses PostgreSQL instead. SQLite's database-wide write
+  lock goes — only writes to the *same* run take turns — though one Test Base
   process imports no faster for it: its CPU is the limit on either backend, and
   SQLite answers in-process ([measured](docs/scaling.md#sqlite-or-postgresql)).
   Choose it for a database server's operations, and as the database half of
-  running more than one Test Hub process later. A per-run
+  running more than one Test Base process later. A per-run
   advisory lock keeps the fold exactly as correct as SQLite's write lock did;
-  the whole test suite runs against PostgreSQL with `TEST_HUB_TEST_DATABASE_URL`
+  the whole test suite runs against PostgreSQL with `TEST_BASE_TEST_DATABASE_URL`
   set. Design and trade-offs are in
   [ADR-0004](docs/adr/0004-postgresql.md); setup is in
   [deployment.md](docs/deployment.md#choosing-a-database).
 - **`docker-compose.postgres.yml`.** Layer it on `docker-compose.yml` to run
-  Test Hub with a PostgreSQL container: required password, no published port,
-  health-checked, and a Test Hub that waits for it and restarts with it.
-- **`test-hub db check` and `test-hub db upgrade`.** Which database is in use
+  Test Base with a PostgreSQL container: required password, no published port,
+  health-checked, and a Test Base that waits for it and restarts with it.
+- **`test-base db check` and `test-base db upgrade`.** Which database is in use
   (password masked), whether it answers, and whether its schema is at head —
   exit `0` ready, `1` migrations pending, `78` unreachable; and migrating as a
   step of its own. `--database-url` chooses the database for `serve`, `ingest`,
   `demo`, `prune` and `db`, and refuses a URL with a password in it.
-- `TEST_HUB_DATABASE_POOL_SIZE` and `TEST_HUB_DATABASE_MAX_OVERFLOW` size the
+- `TEST_BASE_DATABASE_POOL_SIZE` and `TEST_BASE_DATABASE_MAX_OVERFLOW` size the
   PostgreSQL connection pool.
 
 - **A type scale, one step larger.** Every font size in the dashboard is now one
@@ -227,18 +227,18 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   scrolling strip that brings the current route into view. All seven pages that
   read run detail share one fetch, so moving between them costs nothing; see
   [the architecture notes](docs/architecture.md#what-the-detail-pages-cost).
-- **Honest empty states for what Test Hub does not model.** API Logs says there
+- **Honest empty states for what Test Base does not model.** API Logs says there
   is no request/response object in the schema and shows the log evidence there
   is; Test Coverage says the report is stored rather than parsed, so it prints no
   percentage; Test Steps says the finest grain recorded is the attempt, and
   renders `attempt.metadata.steps` when a publisher supplies it. In an offline
   export, the pages that read attachments say the export carries the runs and not
   the files — rather than reporting that nothing was captured.
-- **Sample data with something attached.** `test-hub demo` now publishes the
+- **Sample data with something attached.** `test-base demo` now publishes the
   files a run leaves behind: screenshots for the browser suite's failures, a
   request log, a coverage report and a trace. They are generated, never captured
   — including the PNGs, which are drawn by a thirty-line encoder in
-  `test_hub.demo.evidence` rather than by adding an image dependency.
+  `test_base.demo.evidence` rather than by adding an image dependency.
 - **An analytics page.** A third view in the rail, one level below the portfolio
   overview and above the run drill-down. Six tiles (stability score, pass rate of
   the last run and its delta, flaky tests, what is failing now, runs analysed,
@@ -252,12 +252,12 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   every status a test can end on, plus flaky and retried. On a run page those
   counters are buttons: pressing one filters the test table below to that outcome
   and scrolls to it.
-- **Data retention.** `test-hub prune` deletes runs older than a cutoff, everything
+- **Data retention.** `test-base prune` deletes runs older than a cutoff, everything
   under them, and the content-addressed artifact blobs left unreferenced as a
   result. `--older-than 90d|6m|2w|1y`, or `--before <date>`; `--dry-run` prints the
-  plan and touches nothing. New settings `TEST_HUB_RETENTION_DAYS` (the command's
-  default cutoff — nothing sweeps on its own), `TEST_HUB_RETENTION_MIN_RUNS`
-  (runs always kept per project, default 5) and `TEST_HUB_ARTIFACT_GC_GRACE_HOURS`
+  plan and touches nothing. New settings `TEST_BASE_RETENTION_DAYS` (the command's
+  default cutoff — nothing sweeps on its own), `TEST_BASE_RETENTION_MIN_RUNS`
+  (runs always kept per project, default 5) and `TEST_BASE_ARTIFACT_GC_GRACE_HOURS`
   (default 24). Deliberately CLI-only: the write scope is what CI publisher tokens
   hold. See [ADR-0002](docs/adr/0002-data-retention.md).
 - `ArtifactStore.collect_unreferenced()`, which frees a content-addressed blob only
@@ -270,8 +270,8 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   always describes the numbers on screen.
 - **An administrator scope.** `POST /api/v1/retention/preview` and
   `/retention/prune` are the only destructive endpoints and are guarded by
-  `TEST_HUB_ADMIN_TOKEN_HASHES`, a separate list from the publisher tokens —
-  create one with `test-hub token create --admin`. An unauthenticated loopback
+  `TEST_BASE_ADMIN_TOKEN_HASHES`, a separate list from the publisher tokens —
+  create one with `test-base token create --admin`. An unauthenticated loopback
   instance is admin already; a public bind with `--insecure-no-auth` is not.
   `GET /api/v1/retention` reports whether the calling request may prune, so the
   dashboard never draws a control that would 403.
@@ -392,7 +392,7 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
     a dashboard be handed one already running — never one older than the
     newest change it has heard about.
   - A browser allows six connections per server over HTTP/1.1, and each open
-    event stream holds one: six Test Hub tabs left no room for any request, and
+    event stream holds one: six Test Base tabs left no room for any request, and
     every tab timed out. A tab hidden for ten seconds now gives its stream back
     and reconnects, reloading once, when it is looked at again.
 - **A burst of publishers could get dropped connections.** SQLite's
@@ -410,7 +410,7 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   are masked now.
 - **The dashboard was served without `Cache-Control`.** `StaticFiles` sends an
   `ETag` and a `Last-Modified` but no freshness directive, which browsers are free
-  to cache heuristically — so an upgraded Test Hub could keep running the previous
+  to cache heuristically — so an upgraded Test Base could keep running the previous
   release's JavaScript against the current release's markup, with no error and no
   console message. `/` and `/assets/*` now send `no-cache`, which revalidates and
   still answers 304. The API is unchanged.
@@ -428,11 +428,11 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
 
 ### Removed
 
-- **The offline HTML export, and everything under it.** `test-hub export`,
-  `test_hub.export`, `domain.models.Snapshot`, `SnapshotDataProvider` and the
-  `static` connection status are gone. `test-hub serve` is now the only way to
+- **The offline HTML export, and everything under it.** `test-base export`,
+  `test_base.export`, `domain.models.Snapshot`, `SnapshotDataProvider` and the
+  `static` connection status are gone. `test-base serve` is now the only way to
   open the dashboard. The reasoning is in
-  [ADR-0003](docs/adr/0003-drop-the-offline-export.md): a Test Hub report is a
+  [ADR-0003](docs/adr/0003-drop-the-offline-export.md): a Test Base report is a
   view onto a store that keeps changing, and a frozen file had to apologise for
   not being that on every page — most visibly on Screenshots, API Logs and Test
   Coverage, which are pages about files an export could not carry.
@@ -451,13 +451,13 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
 - **A run's start and finish come from all of its parts.** With several files
   or shards, the run starts at the earliest `run.started` and finishes at the
   latest `run.finished`, rather than at whichever arrived first or last.
-- **Imported events' `source` names the upload**: `urn:test-hub:api-import#`
+- **Imported events' `source` names the upload**: `urn:test-base:api-import#`
   plus the first 32 hex digits of the file's SHA-256. Re-importing a file
   imported before this release applies its events once more; results that
   match what is stored change nothing.
 
-- **A new Test Hub mark.** The dashboard's rail and the docs site carry the TH
-  monogram — an off-white T and H cut by one diagonal, with a lime slash below
+- **A new Test Base mark.** The dashboard's rail and the docs site carry the TB
+  monogram — an off-white T and B cut by one diagonal, with a lime slash below
   it — drawn as SVG from the logo, so it stays sharp at 18px. It is also the
   browser-tab icon of both now (the dashboard had none), served at
   `/favicon.ico` too.
@@ -496,7 +496,7 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   (`ILIKE`) — what SQLite's `LIKE` already did; PostgreSQL's `LIKE` would not.
 - The Docker image installs the `postgres` extra, so the same image runs either
   database.
-- `prune --vacuum` on PostgreSQL runs `VACUUM (ANALYZE)` on Test Hub's own tables.
+- `prune --vacuum` on PostgreSQL runs `VACUUM (ANALYZE)` on Test Base's own tables.
 - New migration `0002_retention_indexes` adds `ix_idempotency_keys_run_id`. That
   table had no index but its primary key, so deleting by run scanned it whole.
 - ADR-0002 D8 is amended. It originally ruled out a REST endpoint for pruning
@@ -518,12 +518,12 @@ report, see it in a dashboard, export it as one file, and publish to it live.
 - **JUnit / xUnit XML** adapter, covering the dialects that Surefire, Jest,
   pytest, Playwright, PHPUnit and Go's `gotestsum` actually emit. Parsed with
   `defusedxml`: no DTDs, no external entities, no billion laughs.
-- **Canonical JSON** adapter — Test Hub's own format, for publishers that can
+- **Canonical JSON** adapter — Test Base's own format, for publishers that can
   emit it directly and skip the lossy trip through someone else's XML.
 - Format auto-detection by scored confidence, with `--format` to override it.
   Unrecognised input lists the installed adapters and what they accept instead of
   only saying no.
-- Adapters are entry-point plugins (`test_hub.adapters`). The two built-in ones
+- Adapters are entry-point plugins (`test_base.adapters`). The two built-in ones
   register through exactly the mechanism a third-party package uses — there is no
   privileged built-in path.
 - Parser warnings: anything an adapter could not represent exactly is recorded on
@@ -554,7 +554,7 @@ report, see it in a dashboard, export it as one file, and publish to it live.
 
 **Snapshot export**
 
-- `test-hub export` writes a single self-contained HTML file that opens from
+- `test-base export` writes a single self-contained HTML file that opens from
   `file://` with the network off — one file to attach to a ticket or email to
   someone who will never install anything.
 - It is the *same* dashboard code as the live one, behind a different data
@@ -562,15 +562,15 @@ report, see it in a dashboard, export it as one file, and publish to it live.
 
 **CLI and SDK**
 
-- `test-hub serve`, `ingest`, `publish`, `export`, `demo`, `token` and `formats`.
-- `test-hub demo` seeds realistic sample data, so the dashboard can be evaluated
+- `test-base serve`, `ingest`, `publish`, `export`, `demo`, `token` and `formats`.
+- `test-base demo` seeds realistic sample data, so the dashboard can be evaluated
   in about a minute without wiring up CI.
 - A Python SDK for publishing results from a test run as it happens.
 
 **Deployment**
 
 - SQLite with WAL and a content-addressed filesystem artifact store, behind
-  repository interfaces. `pip install test-hub` and run — no services.
+  repository interfaces. `pip install test-base` and run — no services.
 - Multi-stage `Dockerfile` (non-root uid 10001, `/data` volume, healthcheck) and
   a `docker-compose.yml` that works on `127.0.0.1:8000` out of the box.
 - `tools/set_dist_name.py`, the documented escape hatch if PyPI rejects the
@@ -585,12 +585,12 @@ because they are the reason several of the design decisions look the way they do
 - **Refuses to bind a non-loopback interface without authentication.** Either
   configure tokens or pass `--insecure-no-auth`, which warns on every start and
   banners the dashboard. There is no silent path to an open, unauthenticated Test
-  Hub on a network.
+  Base on a network.
 - **Secret redaction on the way in**, applied to both log records and stored
   failure text: bearer and basic credentials, PEM private keys, database URLs
   with inline passwords, AWS keys, GitHub and Slack tokens, JWTs, and generic
   `password=` / `token=` shapes. Extend it with
-  `TEST_HUB_REDACTION_PATTERNS`. It is a strong second line of defence, not a
+  `TEST_BASE_REDACTION_PATTERNS`. It is a strong second line of defence, not a
   guarantee — `SECURITY.md` §5 says so plainly.
 - **XSS defences for untrusted test output.** Test names and failure messages
   reach the DOM only through escaping helpers; snapshot JSON is embedded with
@@ -600,7 +600,7 @@ because they are the reason several of the design decisions look the way they do
   `unsafe-eval`, `frame-ancestors 'none'`).
 - **XXE closed** — `defusedxml` everywhere XML is parsed.
 - **Size caps enforced while streaming**, including a separate ceiling
-  (`TEST_HUB_MAX_DECOMPRESSED_BYTES`) on what a gzipped upload may expand to —
+  (`TEST_BASE_MAX_DECOMPRESSED_BYTES`) on what a gzipped upload may expand to —
   checked during expansion, so a decompression bomb never lands in memory. A
   truncated gzip stream is reported as such rather than passed on as half a
   report. Archives (zip, tar) are not accepted at all: "which file in here is the
@@ -614,8 +614,8 @@ because they are the reason several of the design decisions look the way they do
 
 ### Wire contract
 
-`SCHEMA_VERSION` is **1**. Everything in `test_hub.domain.models` and
-`test_hub.domain.events` carries it. The CloudEvents `specversion` is `1.0`.
+`SCHEMA_VERSION` is **1**. Everything in `test_base.domain.models` and
+`test_base.domain.events` carries it. The CloudEvents `specversion` is `1.0`.
 
 ### Known limits
 
@@ -630,6 +630,6 @@ place — see [ADR-0001](docs/adr/0001-architecture.md) and `docs/scaling.md`.
 - One workspace. Every row carries `workspace_id` from the first migration, but
   the open-source edition creates only `default` and offers no UI to change it.
 
-[Unreleased]: https://github.com/prashanth-sams/test-hub/compare/v0.1.1...HEAD
-[0.1.1]: https://github.com/prashanth-sams/test-hub/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/prashanth-sams/test-hub/releases/tag/v0.1.0
+[Unreleased]: https://github.com/prashanth-sams/test-base/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/prashanth-sams/test-base/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/prashanth-sams/test-base/releases/tag/v0.1.0

@@ -1,15 +1,15 @@
-<!--META {"title": "Contributing", "eyebrow": "Project", "description": "Setting up, the rules the codebase is held to, and how to get a change merged.", "lede": "Test Hub is Apache-2.0 and contributions are welcome. This page is the shape of the codebase and the gates a change has to pass — read the layering rule before you write anything, because it is the one that gets pull requests sent back."} -->
+<!--META {"title": "Contributing", "eyebrow": "Project", "description": "Setting up, the rules the codebase is held to, and how to get a change merged.", "lede": "Test Base is Apache-2.0 and contributions are welcome. This page is the shape of the codebase and the gates a change has to pass — read the layering rule before you write anything, because it is the one that gets pull requests sent back."} -->
 
 <h2 id="setup">Getting set up</h2>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ git clone https://github.com/prashanth-sams/test-hub
-$ cd test-hub
+<pre><code>$ git clone https://github.com/prashanth-sams/test-base
+$ cd test-base
 $ python3 -m venv .venv && source .venv/bin/activate
 $ pip install -e ".[dev]"</code></pre>
 </div>
 
-<p>Or with <a href="https://github.com/prashanth-sams/test-hub">uv</a>, which is
+<p>Or with <a href="https://github.com/prashanth-sams/test-base">uv</a>, which is
 noticeably faster and equally supported for development:</p>
 
 <div class="codeblock" data-lang="shell">
@@ -21,7 +21,7 @@ $ uv pip install -e ".[dev]"</code></pre>
 runtime. Check it works:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub demo && test-hub serve</code></pre>
+<pre><code>$ test-base demo && test-base serve</code></pre>
 </div>
 
 <h2 id="layout">The shape of the codebase</h2>
@@ -78,7 +78,7 @@ around.</p>
 
 <p>There is a fifth gate that catches the failures which embarrass a release: CI builds
 the wheel, installs it into a clean virtualenv in a directory with no checkout, and runs
-<code>test-hub demo</code> and <code>test-hub serve</code> from there. A data file left
+<code>test-base demo</code> and <code>test-base serve</code> from there. A data file left
 out of the wheel, an entry point that does not resolve, or a dashboard asset present only
 in the source tree — all of those pass every other check and fail that one.</p>
 
@@ -120,7 +120,7 @@ in <code>tests/test_frontend_assets.py</code>, and runs everywhere.</p>
 
 <div class="codeblock" data-lang="shell">
 <pre><code>$ npm install playwright && npx playwright install chromium
-$ test-hub demo && test-hub serve --port 8971 &amp;
+$ test-base demo && test-base serve --port 8971 &amp;
 # then drive http://127.0.0.1:8971 with Playwright</code></pre>
 </div>
 
@@ -130,7 +130,7 @@ a broken invariant; only a browser will catch a broken layout.</div>
 
 <h2 id="adapters">Adding a report format</h2>
 
-<p>The most valuable contribution available, and it does not require touching Test Hub at
+<p>The most valuable contribution available, and it does not require touching Test Base at
 all — adapters are entry-point plugins, and the two built-in ones register through exactly
 the mechanism a third-party package uses. <a href="adapters.html">The adapter guide</a>
 has a complete worked example, including the rules: never claim arbitrary JSON or XML,
@@ -171,7 +171,7 @@ its own section of the changelog.</p>
 <h2 id="release">Releasing</h2>
 
 <ol class="steps">
-  <li><h3>Update the version</h3><p><code>src/test_hub/version.py</code> is the single source; Hatchling reads it at build time.</p></li>
+  <li><h3>Update the version</h3><p><code>src/test_base/version.py</code> is the single source; Hatchling reads it at build time.</p></li>
   <li><h3>Write the changelog entry</h3><p>For the person reading <code>pip list --outdated</code> and deciding whether to upgrade, not for the person who wrote the patch.</p></li>
   <li><h3>Tag it</h3><p><code>git tag v0.1.0 &amp;&amp; git push --tags</code>.</p></li>
   <li><h3>The workflow publishes it</h3><p><code>release.yml</code> builds and publishes to PyPI with Trusted Publishing over OIDC. There is no API token anywhere in the repository or in the settings — configure the publisher on PyPI first.</p></li>

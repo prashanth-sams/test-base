@@ -1,13 +1,13 @@
-<!--META {"title": "FAQ", "eyebrow": "Project", "description": "The questions people actually ask about Test Hub, answered from the code.", "lede": "Short answers with links to the long ones. If something here is wrong, the code is the authority and an issue is welcome."} -->
+<!--META {"title": "FAQ", "eyebrow": "Project", "description": "The questions people actually ask about Test Base, answered from the code.", "lede": "Short answers with links to the long ones. If something here is wrong, the code is the authority and an issue is welcome."} -->
 
 <h2 id="frameworks">Does it work with my framework?</h2>
 
 <p>If it can write JUnit/xUnit XML — pytest, JUnit, Surefire, Gradle, Jest, Playwright,
 PHPUnit, <code>gotestsum</code>, Mocha, and most others — yes, today, with no plugin.
-If it cannot, write <a href="canonical-schema.html">Test Hub's canonical JSON</a> from a
+If it cannot, write <a href="canonical-schema.html">Test Base's canonical JSON</a> from a
 twenty-line script, or <a href="adapters.html">write an adapter</a>.</p>
 
-<p>Test Hub deliberately does <em>not</em> claim to accept "any JSON" or "any XML". A
+<p>Test Base deliberately does <em>not</em> claim to accept "any JSON" or "any XML". A
 format that guesses produces silently wrong numbers, which is worse than a refusal.
 Unrecognised input returns a <code>415</code> listing what this server does accept.</p>
 
@@ -16,8 +16,8 @@ Unrecognised input returns a <code>415</code> listing what this server does acce
 <p>No. The REST API is the product and <code>curl</code> is a first-class publisher:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>curl -X POST "$HUB/api/v1/imports" \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+<pre><code>curl -X POST "$BASE/api/v1/imports" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -F "file=@results.xml" -F "project=payments-api" -F "type=component"</code></pre>
 </div>
 
@@ -31,7 +31,7 @@ genuine executions of the same suite are two runs. With the same <code>--run-id<
 the second import applies zero events and changes no count:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ test-hub ingest report.json -p storefront-web --run-id 3f2a91c4-… --json | jq '{events_applied, events_ignored}'
+<pre><code>$ test-base ingest report.json -p storefront-web --run-id 3f2a91c4-… --json | jq '{events_applied, events_ignored}'
 { "events_applied": 0, "events_ignored": 12 }</code></pre>
 </div>
 
@@ -71,35 +71,35 @@ every time — which is exactly the thing worth telling you about.</p>
 
 <h2 id="refuses-bind">Why does it refuse to start on 0.0.0.0?</h2>
 
-<p>Because you did not configure authentication, and a Test Hub reachable from a network
+<p>Because you did not configure authentication, and a Test Base reachable from a network
 with no authentication lets anyone who can reach the port read and write every test
 result. Either create a token, or say <code>--insecure-no-auth</code> and accept a
 warning on every start. There is no silent path to an open instance.</p>
 
 <h2 id="where-data">Where does the data live, and how big does it get?</h2>
 
-<p>Under <code>TEST_HUB_DATA_DIR</code> — a platform data directory by default, listed in
+<p>Under <code>TEST_BASE_DATA_DIR</code> — a platform data directory by default, listed in
 <a href="configuration.html">Configuration</a>. One SQLite file — or a PostgreSQL database,
 if you <a href="#postgres">chose one</a> — plus a content-addressed <code>artifacts/</code> tree.</p>
 
 <p>Size is driven almost entirely by captured output, not by test counts: a run of a few
 thousand tests with no logs is small, and one test with a 200 KiB stack trace is not.
-Text fields are capped by <code>TEST_HUB_MAX_TEXT_FIELD_BYTES</code> (256 KiB by
+Text fields are capped by <code>TEST_BASE_MAX_TEXT_FIELD_BYTES</code> (256 KiB by
 default) and truncation is flagged rather than silent. Artifacts are deduplicated by
 SHA-256, so fifty shards uploading the same screenshot store one copy.</p>
 
 <h2 id="postgres">Can I use PostgreSQL?</h2>
 
-<p>Yes. Set <code>TEST_HUB_DATABASE_URL=postgresql://user:password@host:5432/dbname</code>
-— after <code>pip install "test-hub[postgres]"</code>, or with the Docker image, which already
-has the driver — and Test Hub uses PostgreSQL instead of SQLite. Nothing else changes, and
+<p>Yes. Set <code>TEST_BASE_DATABASE_URL=postgresql://user:password@host:5432/dbname</code>
+— after <code>pip install "test-base[postgres]"</code>, or with the Docker image, which already
+has the driver — and Test Base uses PostgreSQL instead of SQLite. Nothing else changes, and
 <a href="deployment.html#database">Choosing a database</a> has the Compose override and the
 details.</p>
 
-<p>SQLite remains the default, and for one Test Hub it is also the faster of the two:
+<p>SQLite remains the default, and for one Test Base it is also the faster of the two:
 imports are bound by the process's CPU, and SQLite answers in-process. Choose PostgreSQL for
 what a database server gives you — managed backups, replication, a database other tools can
-query — and as the groundwork for running more than one Test Hub process, which is where
+query — and as the groundwork for running more than one Test Base process, which is where
 its concurrent writers would pay.</p>
 
 <h2 id="no-node">Why is there no Node, no bundler, no framework?</h2>
@@ -133,7 +133,7 @@ none of them were allowed to delay a working vertical slice.</p>
 <h2 id="compare">How does it compare with what I already have?</h2>
 
 <p>If one framework in one repository is all you have, a per-framework HTML reporter is
-simpler and you should use one. Test Hub earns its place when results arrive from several
+simpler and you should use one. Test Base earns its place when results arrive from several
 languages, several teams and several pipelines, and nobody can answer "is the suite
 healthier than last week?" without opening six tabs.</p>
 

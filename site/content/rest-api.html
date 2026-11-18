@@ -14,8 +14,8 @@ and <code>/api/redoc</code>.</p>
 token is configured. Then every <em>write</em> needs one:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>curl -H "Authorization: Bearer $TEST_HUB_TOKEN" …
-curl -H "X-API-Key: $TEST_HUB_TOKEN" …          # same token, same check</code></pre>
+<pre><code>curl -H "Authorization: Bearer $TEST_BASE_TOKEN" …
+curl -H "X-API-Key: $TEST_BASE_TOKEN" …          # same token, same check</code></pre>
 </div>
 
 <p><code>X-API-Key</code> is accepted because a surprising number of CI systems make it
@@ -23,11 +23,11 @@ awkward to set an <code>Authorization</code> header on a generic HTTP step.</p>
 
 <p>Reads stay open even with authentication on — the common deployment is "anyone in the
 team may look, only CI may write". Set
-<code>TEST_HUB_REQUIRE_AUTH_FOR_READS=true</code> to close them too.</p>
+<code>TEST_BASE_REQUIRE_AUTH_FOR_READS=true</code> to close them too.</p>
 
 <p>Triage — <code>PATCH /api/v1/failures/{fingerprint}</code> — is a write too. It never
 changes a result, so a team whose dashboard readers do the triaging may set
-<code>TEST_HUB_OPEN_TRIAGE=true</code>, which opens that one endpoint to everyone who can
+<code>TEST_BASE_OPEN_TRIAGE=true</code>, which opens that one endpoint to everyone who can
 read, and nothing else.</p>
 
 <h2 id="errors">Errors</h2>
@@ -70,7 +70,7 @@ network timeout after the server already committed is a normal Tuesday.</p>
 <h2 id="healthz">GET /healthz</h2>
 
 <p>Cheap enough for a container healthcheck every ten seconds, and it touches the database
-— a Test Hub that cannot read its own store is not healthy, however well it serves HTTP.
+— a Test Base that cannot read its own store is not healthy, however well it serves HTTP.
 Unauthenticated, and contains no secrets, so it is safe to paste into an issue.</p>
 
 <div class="codeblock" data-lang="shell" data-caption="Real response">
@@ -97,7 +97,7 @@ and because it lets the file stream instead of being base64'd into a string.</p>
 
 <div class="codeblock" data-lang="shell">
 <pre><code>curl -X POST http://localhost:8000/api/v1/imports \
-  -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+  -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -F "file=@results.xml" \
   -F "project=payments-api" \
   -F "team=payments" \
@@ -158,7 +158,7 @@ entry per file — <code>filename</code>, <code>adapter</code>,
 <code>run_key</code> and its own <code>shard</code>:</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>curl -X POST "$HUB/api/v1/imports" -H "Authorization: Bearer $TEST_HUB_TOKEN" \
+<pre><code>curl -X POST "$BASE/api/v1/imports" -H "Authorization: Bearer $TEST_BASE_TOKEN" \
   -F "file=@unit.xml" -F "file=@integration.xml" \
   -F "project=payments-api" -F "run_key=$GITHUB_RUN_ID" -F "shard=2/4"</code></pre>
 </div>
@@ -267,7 +267,7 @@ the same bytes from fifty shards stores one copy.</p>
 <p><code>GET /api/v1/runs/{run_id}/artifacts</code> lists them;
 <code>GET /api/v1/artifacts/{artifact_id}</code> downloads one — always as an attachment,
 with the stored content type and <code>nosniff</code>, because an artifact is
-attacker-supplied content on Test Hub's own origin.</p>
+attacker-supplied content on Test Base's own origin.</p>
 
 <h2 id="overview">GET /api/v1/overview</h2>
 
@@ -398,7 +398,7 @@ owners, issue links) and <code>sort</code> (<code>recent</code> or
 <code>occurrences</code>).</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ curl -s "$HUB/api/v1/failures?project=payments-api&amp;sort=occurrences&amp;limit=1"
+<pre><code>$ curl -s "$BASE/api/v1/failures?project=payments-api&amp;sort=occurrences&amp;limit=1"
 {
   "groups": [
     {
@@ -444,8 +444,8 @@ the clock after which a failure is a regression. <code>issue_url</code> must be
 <code>http://</code> or <code>https://</code>.</p>
 
 <div class="codeblock" data-lang="shell">
-<pre><code>$ curl -s -X PATCH "$HUB/api/v1/failures/4e532a97a798b53c" \
-    -H "Authorization: Bearer $TEST_HUB_TOKEN" -H 'Content-Type: application/json' \
+<pre><code>$ curl -s -X PATCH "$BASE/api/v1/failures/4e532a97a798b53c" \
+    -H "Authorization: Bearer $TEST_BASE_TOKEN" -H 'Content-Type: application/json' \
     -d '{"status": "known", "owner": "payments", "issue_url": "https://tracker.example/browse/PAY-412"}'</code></pre>
 </div>
 
@@ -469,7 +469,7 @@ event: hello
 id: 42
 data: {"workspace_id":"b037a4b3-…","replaying":false}
 
-event: test-hub
+event: test-base
 id: 43
 data: {"event":{"specversion":"1.0","type":"test.finished", … },"received_at":"…"}
 
@@ -481,7 +481,7 @@ data: {"event":{"specversion":"1.0","type":"test.finished", … },"received_at":
   <thead><tr><th>Frame</th><th>Meaning</th></tr></thead>
   <tbody>
     <tr><td><code>hello</code></td><td>Sent on connect. <code>replaying</code> says whether a <code>Last-Event-ID</code> was honoured.</td></tr>
-    <tr><td><code>test-hub</code></td><td>An applied event, as a full CloudEvent.</td></tr>
+    <tr><td><code>test-base</code></td><td>An applied event, as a full CloudEvent.</td></tr>
     <tr><td><code>resync</code></td><td>You have been away longer than the replay buffer, or you were too slow to drain. Refetch over REST.</td></tr>
     <tr><td><code>: heartbeat</code></td><td>A comment frame. It carries no <code>id:</code>, so it cannot advance your cursor past an event you have not seen.</td></tr>
   </tbody>
@@ -494,6 +494,6 @@ Browsers send <code>Last-Event-ID</code> automatically on reconnect; a hand-writ
 should send the last <code>id:</code> it saw.</p>
 
 <div class="note note--warn"><span class="note__title">If the stream never delivers</span>
-The most common cause is a reverse proxy buffering the response. Test Hub sends
+The most common cause is a reverse proxy buffering the response. Test Base sends
 <code>X-Accel-Buffering: no</code>, but nginx needs <code>proxy_buffering off;</code> said
 explicitly — see <a href="deployment.html#proxy">Deployment</a>.</div>

@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-from test_hub.api.app import web_root
+from test_base.api.app import web_root
 
 WEB = web_root()
 MANIFEST = json.loads((WEB / "assets" / "manifest.json").read_text(encoding="utf-8"))
@@ -62,10 +62,10 @@ def brand_mark_paths() -> dict[str, str]:
     return found
 
 
-def test_the_rail_carries_the_test_hub_mark() -> None:
-    """The TH monogram, coloured by tokens — not the old lettered tile. The
+def test_the_rail_carries_the_test_base_mark() -> None:
+    """The TB monogram, coloured by tokens — not the old lettered tile. The
     markup holds an empty box for it, sized in CSS, and the boot draws into it."""
-    assert '<span class="brand__mark" id="th-brand-mark" aria-hidden="true"></span>' in (
+    assert '<span class="brand__mark" id="tb-brand-mark" aria-hidden="true"></span>' in (
         INDEX_MARKUP
     )
     assert "ui.brandMark()" in (WEB / "assets" / "js" / "90-app.js").read_text(encoding="utf-8")
@@ -115,8 +115,8 @@ def test_the_readme_logo_wears_the_same_mark() -> None:
     # Absolute, because PyPI renders the README on its own domain, where a path
     # relative to the repository resolves to nothing.
     assert (
-        '<img alt="Test Hub" '
-        'src="https://raw.githubusercontent.com/prashanth-sams/test-hub/main/docs/images/logo.svg" '
+        '<img alt="Test Base" '
+        'src="https://raw.githubusercontent.com/prashanth-sams/test-base/main/docs/images/logo.svg" '
         'width="400">'
     ) in readme
     assert "logo-dark" not in readme and "logo-light" not in readme
@@ -133,7 +133,7 @@ def test_favicon_ico_answers_with_the_mark(client: Any) -> None:
 
 
 def test_nothing_is_loaded_from_the_network() -> None:
-    """No CDN, no webfonts. A Test Hub behind a firewall, or on a machine with no
+    """No CDN, no webfonts. A Test Base behind a firewall, or on a machine with no
     route to the internet, has to render exactly like one that is online."""
     for match in re.finditer(r'(?:src|href)\s*=\s*"([^"]+)"', INDEX_MARKUP):
         url = match.group(1)
@@ -360,7 +360,7 @@ def test_every_rail_link_has_a_view_and_a_route() -> None:
     assert len(routes) == len(set(routes)), "a route is in the rail twice"
 
     app = (WEB / "assets/js/90-app.js").read_text(encoding="utf-8")
-    views = set(re.findall(r"^\s+(\w+): function \(\) \{ return TestHub\.views\.", app, re.M))
+    views = set(re.findall(r"^\s+(\w+): function \(\) \{ return TestBase\.views\.", app, re.M))
     store = store_source()
 
     for route in routes:
@@ -380,8 +380,8 @@ def test_every_registered_view_is_defined_somewhere() -> None:
     runtime error on a click rather than anything a load catches."""
     app = (WEB / "assets/js/90-app.js").read_text(encoding="utf-8")
     source = js_source()
-    for name in re.findall(r"^\s+(\w+): function \(\) \{ return TestHub\.views\.", app, re.M):
-        assert f"TestHub.views.{name} = {{" in source, f"no view module defines {name}"
+    for name in re.findall(r"^\s+(\w+): function \(\) \{ return TestBase\.views\.", app, re.M):
+        assert f"TestBase.views.{name} = {{" in source, f"no view module defines {name}"
 
 
 def test_the_rail_is_dark_in_both_themes() -> None:
@@ -406,7 +406,7 @@ def test_the_rail_folds_to_icons_and_remembers() -> None:
     assert "if (storageGet(RAIL_KEY) === 'collapsed') { applyRail(true); }" in boot
     assert "rail: rail," in boot
 
-    assert 'id="th-rail-head"' in INDEX_MARKUP, "the rail has nowhere to mount its toggle"
+    assert 'id="tb-rail-head"' in INDEX_MARKUP, "the rail has nowhere to mount its toggle"
     assert "railToggle: railToggle," in components_source()
     app = (WEB / "assets/js/90-app.js").read_text(encoding="utf-8")
     assert "ui.railToggle(" in app
@@ -434,7 +434,7 @@ def test_only_the_page_title_is_lifted_into_the_header() -> None:
     lifting, because the detail views redraw their heading on every live update
     and no view knows the header exists."""
     header = re.search(r'<header class="topbar">(.*?)</header>', INDEX_MARKUP, re.S)
-    assert header and 'id="th-page-title"' in header.group(1), "the header has no title slot"
+    assert header and 'id="tb-page-title"' in header.group(1), "the header has no title slot"
 
     app = (WEB / "assets/js/90-app.js").read_text(encoding="utf-8")
     assert "new window.MutationObserver(liftTitle)" in app
@@ -499,7 +499,7 @@ def components_source() -> str:
 
 
 def test_the_header_hosts_the_settings_menu() -> None:
-    assert 'id="th-settings"' in INDEX_MARKUP
+    assert 'id="tb-settings"' in INDEX_MARKUP
 
 
 def test_the_old_header_theme_toggle_is_gone() -> None:
@@ -507,7 +507,7 @@ def test_the_old_header_theme_toggle_is_gone() -> None:
     button is gone. A stale reference to it would fail silently at runtime."""
     for path in [*JS_FILES, WEB / "index.html", CSS_FILES[0]]:
         source = path.read_text(encoding="utf-8")
-        assert "th-theme" not in source, f"{path.name} still references the removed toggle"
+        assert "tb-theme" not in source, f"{path.name} still references the removed toggle"
         assert "theme-toggle" not in source, f"{path.name} still references the removed toggle"
 
 
@@ -525,7 +525,7 @@ def test_the_theme_control_is_a_single_row_in_the_rail() -> None:
     """It started as three full-width menu rows and a hint sentence, which spent
     half the settings panel on a display preference. It is now one switch at the
     foot of the rail, one click from anywhere."""
-    assert 'id="th-appearance"' in INDEX_MARKUP, "the rail has nowhere to mount it"
+    assert 'id="tb-appearance"' in INDEX_MARKUP, "the rail has nowhere to mount it"
     assert "sidebar__foot" in INDEX_MARKUP
 
     settings = settings_source()
@@ -611,7 +611,7 @@ def test_the_dashboard_is_revalidated_rather_than_cached_blind(client: Any) -> N
     """The bug this exists to stop: `StaticFiles` sends an ETag and no
     `Cache-Control`, and a validator with no freshness directive is one a
     browser may cache heuristically for hours. The symptom is an upgraded Test
-    Hub running the previous release's JavaScript against the current release's
+    Base running the previous release's JavaScript against the current release's
     markup — silently, because nothing errors.
     """
     for route in ("/", "/assets/js/90-app.js", "/assets/css/app.css"):
@@ -742,7 +742,7 @@ def test_changing_any_input_invalidates_the_preview() -> None:
     reader has already changed."""
     source = settings_view_source()
     body = source[source.index("function formCard") : source.index("function previewCard")]
-    for field in ("th-retention-amount", "th-retention-keep", "th-retention-unfinished"):
+    for field in ("tb-retention-amount", "tb-retention-keep", "tb-retention-unfinished"):
         assert field in body
     assert body.count("invalidatePreview") >= 4
 
@@ -772,8 +772,8 @@ def test_settings_holds_settings_and_help_holds_the_how_to() -> None:
     settings = settings_view_source()
     for how_to in (
         "docker run",
-        "test-hub token create",
-        "TEST_HUB_API_TOKEN_HASHES",
+        "test-base token create",
+        "TEST_BASE_API_TOKEN_HASHES",
         "pg_isready",
     ):
         assert how_to not in settings, how_to
@@ -785,8 +785,8 @@ def test_settings_holds_settings_and_help_holds_the_how_to() -> None:
     help_source = help_view_source()
     for how_to in (
         "docker run",
-        "test-hub token create",
-        "TEST_HUB_API_TOKEN_HASHES",
+        "test-base token create",
+        "TEST_BASE_API_TOKEN_HASHES",
         "pg_isready",
     ):
         assert how_to in help_source, how_to
@@ -804,8 +804,8 @@ def test_the_help_page_is_a_route_and_in_the_nav() -> None:
     store = (WEB / "assets" / "js" / "30-store.js").read_text(encoding="utf-8")
     assert "head === 'help'" in store
     assert "section: segments[1] || null" in store, "#/help/<section> opens at that section"
-    assert "help: function () { return TestHub.views.help; }" in app_source()
-    assert "TestHub.views.help = { create: create };" in help_view_source()
+    assert "help: function () { return TestBase.views.help; }" in app_source()
+    assert "TestBase.views.help = { create: create };" in help_view_source()
     index = (WEB / "index.html").read_text(encoding="utf-8")
     assert 'data-route="help"' in index
     menu = (WEB / "assets" / "js" / "80-settings.js").read_text(encoding="utf-8")
@@ -825,10 +825,10 @@ def test_the_token_steps_cover_every_platform_and_hold_no_secret() -> None:
     source = help_view_source()
     steps = source[source.index("function tokenSteps") : source.index("function retentionBody")]
     for step in (
-        "test-hub init",
-        "test-hub token create",
-        "TEST_HUB_API_TOKEN_HASHES",
-        "test-hub publish",
+        "test-base init",
+        "test-base token create",
+        "TEST_BASE_API_TOKEN_HASHES",
+        "test-base publish",
     ):
         assert step in steps, step
     for platform in ("macos", "linux", "windows"):
@@ -840,16 +840,16 @@ def test_the_token_steps_cover_every_platform_and_hold_no_secret() -> None:
 def test_the_settings_file_paths_on_the_help_page_are_the_ones_init_uses(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    from test_hub.config import default_config_file
+    from test_base.config import default_config_file
 
     paths = dict(re.findall(r"(macos|linux|windows): \{\s*file: '([^']+)'", help_view_source()))
-    monkeypatch.delenv("TEST_HUB_CONFIG", raising=False)
+    monkeypatch.delenv("TEST_BASE_CONFIG", raising=False)
     monkeypatch.delenv("XDG_CONFIG_HOME", raising=False)
     monkeypatch.setenv("HOME", "/home/you")
     for platform, key in (("darwin", "macos"), ("linux", "linux")):
         monkeypatch.setattr(sys, "platform", platform)
         assert paths[key].replace("~", "/home/you", 1) == str(default_config_file())
-    assert paths["windows"] == "%APPDATA%\\\\test-hub\\\\config.env"
+    assert paths["windows"] == "%APPDATA%\\\\test-base\\\\config.env"
 
 
 def test_the_retention_card_names_the_real_cause() -> None:
@@ -859,7 +859,7 @@ def test_the_retention_card_names_the_real_cause() -> None:
     card = source[source.index("function unavailableCard") : source.index("function render")]
     assert "server.auth_enabled" in card
     assert "not the database" in card
-    assert "test-hub prune --older-than 90d" in card
+    assert "test-base prune --older-than 90d" in card
     assert "helpLink('retention'" in card
     result = source[source.index("function resultCard") : source.index("function unavailableCard")]
     assert "autovacuum" in result, "after a prune, PostgreSQL is not told about SQLite pages"
@@ -884,10 +884,10 @@ def test_the_docker_suggestion_keeps_its_database_off_the_network() -> None:
     command = re.search(r"var DOCKER_POSTGRES = ((?:'[^']*'\s*\+?\s*)+);", source)
     assert command, "the command is one constant"
     text = "".join(re.findall(r"'([^']*)'", command.group(1)))
-    assert text.startswith("docker run -d --name test-hub-postgres ")
+    assert text.startswith("docker run -d --name test-base-postgres ")
     assert "-p 127.0.0.1:5432:5432" in text
     assert " -p 5432:5432" not in text
-    assert "-v test-hub-postgres:/var/lib/postgresql/data" in text, "results outlive the container"
+    assert "-v test-base-postgres:/var/lib/postgresql/data" in text, "results outlive the container"
     section = source[source.index("function postgresBody") : source.index("function tokensBody")]
     assert "pg_isready" in section
     assert "codeBlock(DOCKER_POSTGRES)" in section
@@ -1098,7 +1098,7 @@ def test_live_reloads_are_one_at_a_time_per_section() -> None:
 
 def test_a_background_tab_gives_its_stream_back() -> None:
     """Regression: a browser allows six connections per server over HTTP/1.1
-    and each open stream holds one, so six Test Hub tabs left no room for any
+    and each open stream holds one, so six Test Base tabs left no room for any
     request and every one of them timed out."""
     source = live_provider_source()
     assert re.search(r"var HIDDEN_RELEASE_MS = \d+;", source)
@@ -1179,7 +1179,7 @@ def test_the_windows_ceilings_are_the_apis(client: Any) -> None:
 def test_the_browser_buckets_with_the_servers_numbers() -> None:
     """05-windows.js transcribes SqlRunRepository.trend_step; a filtered slice
     is bucketed in the browser and must chart like the server's answer."""
-    from test_hub.storage.repositories import SqlRunRepository
+    from test_base.storage.repositories import SqlRunRepository
 
     source = windows_source()
     steps = re.search(r"var CLOCK_STEPS = \[([\d, ]+)\];", source)
@@ -1239,7 +1239,7 @@ def app_source() -> str:
 def test_a_dropped_stream_moves_nothing_on_the_page() -> None:
     """The old banner sat above the view and pushed every page down 82px while
     the stream was away, and the pill doubled in width. Neither may come back."""
-    assert 'id="th-banner"' not in INDEX_MARKUP
+    assert 'id="tb-banner"' not in INDEX_MARKUP
     app = app_source()
     assert "ui.banner(" not in app, "the status is shown in a banner again"
 
@@ -1247,7 +1247,7 @@ def test_a_dropped_stream_moves_nothing_on_the_page() -> None:
     assert re.search(r"\.conn-slot > \* \{ grid-area: 1 / 1; \}", css)
     assert re.search(r"\.conn-slot__sizer \{ visibility: hidden;", css)
     assert re.search(
-        r'<span class="conn-slot" id="th-conn-slot">\s*<button class="conn"', INDEX_MARKUP
+        r'<span class="conn-slot" id="tb-conn-slot">\s*<button class="conn"', INDEX_MARKUP
     )
     sizers = app[app.index("var conn = (function ()") :]
     assert "Object.keys(STATUS_TEXT)" in sizers[: sizers.index("ui.popover(")], (
@@ -1261,7 +1261,7 @@ def test_the_status_details_and_retry_live_in_a_popover() -> None:
     assert "trigger: connPill" in block
     assert "provider.reconnect()" in block and "Retry now" in block
     # Announced once per change by a live region, not by the button itself.
-    assert 'id="th-conn-announce" role="status" aria-live="polite"' in INDEX_MARKUP
+    assert 'id="tb-conn-announce" role="status" aria-live="polite"' in INDEX_MARKUP
 
 
 def test_a_popover_lets_go_of_the_document_when_it_closes() -> None:
@@ -1402,17 +1402,17 @@ def test_the_activity_panel_is_a_column_of_the_shell() -> None:
     order — with its show / hide button in the header."""
     shell = INDEX_MARKUP[INDEX_MARKUP.index('<div class="shell">') :]
     body = shell.index('<div class="shell__body">')
-    aside = shell.index('<aside class="activity" id="th-activity" aria-label="Activity">')
+    aside = shell.index('<aside class="activity" id="tb-activity" aria-label="Activity">')
     assert aside > shell.index("</footer>") > body, "the panel is not the column after the page"
 
     header = re.search(r'<header class="topbar">(.*?)</header>', INDEX_MARKUP, re.S)
-    assert header and 'id="th-activity-toggle"' in header.group(1), "the header has no toggle slot"
+    assert header and 'id="tb-activity-toggle"' in header.group(1), "the header has no toggle slot"
 
     order = MANIFEST["js"]
     assert order.index("assets/js/40-components.js") < order.index("assets/js/85-activity.js")
     assert order.index("assets/js/85-activity.js") < order.index("assets/js/90-app.js")
-    assert "TestHub.activity = { create: create" in activity_source()
-    assert "TestHub.activity.create(ctx," in app_source()
+    assert "TestBase.activity = { create: create" in activity_source()
+    assert "TestBase.activity.create(ctx," in app_source()
 
 
 def test_the_activity_choice_is_on_the_page_before_first_paint() -> None:

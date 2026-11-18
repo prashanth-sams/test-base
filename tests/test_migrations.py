@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 import sqlalchemy as sa
 
-from test_hub.config import Settings
-from test_hub.storage import create_database
+from test_base.config import Settings
+from test_base.storage import create_database
 
 
 @pytest.fixture
@@ -60,7 +60,7 @@ def test_the_migration_and_the_orm_agree(database: Any) -> None:
     Comparing the migrated schema against ``metadata.create_all`` catches it in
     CI instead.
     """
-    from test_hub.storage.models import Base
+    from test_base.storage.models import Base
 
     database.upgrade()
     migrated = table_names(database)
@@ -71,7 +71,7 @@ def test_the_migration_and_the_orm_agree(database: Any) -> None:
 
 
 def test_columns_match_between_migration_and_orm(database: Any) -> None:
-    from test_hub.storage.models import Base
+    from test_base.storage.models import Base
 
     database.upgrade()
     with database.engine.connect() as connection:
@@ -98,7 +98,7 @@ def test_timestamps_round_trip_as_utc_aware(database: Any) -> None:
     """SQLite drops tzinfo. Losing it silently makes every duration wrong."""
     from datetime import UTC, datetime
 
-    from test_hub.storage.models import WorkspaceRow
+    from test_base.storage.models import WorkspaceRow
 
     database.upgrade()
     moment = datetime(2026, 3, 11, 8, 41, 2, tzinfo=UTC)
@@ -130,7 +130,7 @@ def test_downgrade_removes_the_schema(database: Any) -> None:
     from alembic import command
     from alembic.config import Config
 
-    from test_hub.storage import migrations_path
+    from test_base.storage import migrations_path
 
     database.upgrade()
     config = Config()

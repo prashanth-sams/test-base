@@ -5,7 +5,7 @@ The layout, who owns what, and the order the first release is built in.
 ## Tree
 
 ```
-test-hub/
+test-base/
 ├── pyproject.toml              # packaging, tool config (ruff, mypy, pytest)
 ├── README.md  LICENSE  CHANGELOG.md  CONTRIBUTING.md  SECURITY.md
 ├── Dockerfile  docker-compose.yml  .dockerignore
@@ -25,8 +25,8 @@ test-hub/
 │   ├── tools/build.py          # wraps fragments in the shared shell → site/docs/
 │   ├── assets/css/site.css  assets/js/site.js
 │   └── docs/                   # built output, committed, served by GitHub Pages
-├── src/test_hub/
-│   ├── config.py               # Settings (env: TEST_HUB_*), secure defaults
+├── src/test_base/
+│   ├── config.py               # Settings (env: TEST_BASE_*), secure defaults
 │   ├── logging.py              # structured logs + configurable secret redaction
 │   ├── errors.py               # one error taxonomy, mapped to HTTP once
 │   ├── domain/                 # the contract — no I/O in this package
@@ -59,13 +59,13 @@ cli ──▶ api ──▶ service ──▶ storage ──▶ (sqlite / filesy
 
 `domain` imports nothing from the project. `adapters` import only `domain`.
 `storage` never imports `api`. This is enforced by review, and by the fact that a
-cycle breaks `python -c "import test_hub.domain"`.
+cycle breaks `python -c "import test_base.domain"`.
 
 ## Build order (vertical slice first)
 
 | # | Milestone | Done when |
 |---|---|---|
-| 1 | Spine: packaging, config, domain, protocols | `import test_hub` works; `pytest tests/test_domain*.py` green |
+| 1 | Spine: packaging, config, domain, protocols | `import test_base` works; `pytest tests/test_domain*.py` green |
 | 2 | Storage + migrations | `alembic upgrade head` creates the schema; repositories round-trip |
 | 3 | Adapters | JUnit XML and canonical JSON produce identical event streams for equivalent input |
 | 4 | Service + API | `POST /api/v1/imports` returns a run id; `GET /api/v1/runs/{id}` shows it |
@@ -81,8 +81,8 @@ change the wire contract without a `schema_version` bump.
 
 ## Naming
 
-- Distribution: `test-hub` (override with `TEST_HUB_DIST_NAME` at build time if PyPI
+- Distribution: `test-base` (override with `TEST_BASE_DIST_NAME` at build time if PyPI
   rejects it as confusable — see `docs/deployment.md#packaging-name`).
-- Import package: `test_hub`. Console script: `test-hub`.
-- Entry-point group for plugins: `test_hub.adapters`.
-- Environment prefix: `TEST_HUB_`.
+- Import package: `test_base`. Console script: `test-base`.
+- Entry-point group for plugins: `test_base.adapters`.
+- Environment prefix: `TEST_BASE_`.

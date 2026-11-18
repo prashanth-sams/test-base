@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from test_hub.domain.status import (
+from test_base.domain.status import (
     RUN_TERMINAL_STATUSES,
     TERMINAL_STATUSES,
     RunStatus,

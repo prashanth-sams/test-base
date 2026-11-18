@@ -15,8 +15,8 @@ from typing import Any
 
 import sqlalchemy as sa
 
-from test_hub.domain.models import TriggerType, utcnow
-from test_hub.domain.status import TestStatus
+from test_base.domain.models import TriggerType, utcnow
+from test_base.domain.status import TestStatus
 from tests.conftest import EventFactory
 
 

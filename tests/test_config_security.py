@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from test_hub.config import DEFAULT_REDACTION_PATTERNS, Settings, default_data_dir
-from test_hub.errors import ConfigurationError
-from test_hub.logging import Redactor
+from test_base.config import DEFAULT_REDACTION_PATTERNS, Settings, default_data_dir
+from test_base.errors import ConfigurationError
+from test_base.logging import Redactor
 
 
 def test_defaults_are_the_safe_ones() -> None:
@@ -83,12 +83,12 @@ def test_list_settings_parse_from_the_environment(
 
     pydantic-settings JSON-decodes a complex field's raw environment value
     before any field validator runs, so before ``CsvList`` carried ``NoDecode``,
-    ``TEST_HUB_API_TOKENS=alpha,beta`` raised ``SettingsError`` and the process
+    ``TEST_BASE_API_TOKENS=alpha,beta`` raised ``SettingsError`` and the process
     exited before it bound a port — while the identical string passed to
     ``Settings(...)`` worked perfectly. The container failed on first boot and
     the unit test stayed green.
     """
-    monkeypatch.setenv("TEST_HUB_API_TOKENS", raw)
+    monkeypatch.setenv("TEST_BASE_API_TOKENS", raw)
     assert Settings().api_tokens == expected
 
 
@@ -97,25 +97,25 @@ def test_token_hashes_survive_the_environment_with_their_dollar_signs(
 ) -> None:
     """A PBKDF2 hash is four ``$``-separated fields; splitting must not touch them."""
     digest = "pbkdf2_sha256$120000$0011aabb$ccdd2233"
-    monkeypatch.setenv("TEST_HUB_API_TOKEN_HASHES", f"{digest},{digest}")
+    monkeypatch.setenv("TEST_BASE_API_TOKEN_HASHES", f"{digest},{digest}")
     settings = Settings()
     assert settings.api_token_hashes == [digest, digest]
     assert settings.auth_enabled is True
 
 
 def test_a_malformed_json_array_is_rejected_clearly(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("TEST_HUB_CORS_ALLOW_ORIGINS", "[not json")
+    monkeypatch.setenv("TEST_BASE_CORS_ALLOW_ORIGINS", "[not json")
     with pytest.raises(ValueError, match="JSON array"):
         Settings()
 
 
 def test_every_list_setting_accepts_the_comma_form(monkeypatch: pytest.MonkeyPatch) -> None:
     """All five, because the bug was per-field and only one was covered."""
-    monkeypatch.setenv("TEST_HUB_API_TOKENS", "a,b")
-    monkeypatch.setenv("TEST_HUB_API_TOKEN_HASHES", "x,y")
-    monkeypatch.setenv("TEST_HUB_CORS_ALLOW_ORIGINS", "https://a,https://b")
-    monkeypatch.setenv("TEST_HUB_TRUSTED_HOSTS", "a.example,b.example")
-    monkeypatch.setenv("TEST_HUB_REDACTION_PATTERNS", r"secret=(\w+),token=(\w+)")
+    monkeypatch.setenv("TEST_BASE_API_TOKENS", "a,b")
+    monkeypatch.setenv("TEST_BASE_API_TOKEN_HASHES", "x,y")
+    monkeypatch.setenv("TEST_BASE_CORS_ALLOW_ORIGINS", "https://a,https://b")
+    monkeypatch.setenv("TEST_BASE_TRUSTED_HOSTS", "a.example,b.example")
+    monkeypatch.setenv("TEST_BASE_REDACTION_PATTERNS", r"secret=(\w+),token=(\w+)")
     settings = Settings()
     assert settings.api_tokens == ["a", "b"]
     assert settings.api_token_hashes == ["x", "y"]
@@ -130,7 +130,7 @@ def test_invalid_redaction_pattern_is_rejected_at_startup() -> None:
 
 
 def test_data_directory_is_outside_the_working_tree(tmp_path: Path) -> None:
-    """Two `test-hub serve` runs from different folders must be one Test Hub."""
+    """Two `test-base serve` runs from different folders must be one Test Base."""
     assert default_data_dir().is_absolute()
     assert Settings(data_dir=tmp_path).resolved_artifacts_dir == tmp_path / "artifacts"
 
@@ -145,7 +145,7 @@ def test_ensure_directories_creates_private_directories(tmp_path: Path) -> None:
 def test_sqlite_url_is_derived_from_the_data_directory(tmp_path: Path) -> None:
     settings = Settings(data_dir=tmp_path)
     assert settings.resolved_database_url.startswith("sqlite+pysqlite:///")
-    assert settings.resolved_database_url.endswith("test-hub.db")
+    assert settings.resolved_database_url.endswith("test-base.db")
     assert Settings(database_url="sqlite://").resolved_database_url == "sqlite://"
 
 

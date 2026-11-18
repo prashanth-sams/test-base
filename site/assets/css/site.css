@@ -1,4 +1,4 @@
-/* Test Hub documentation site.
+/* Test Base documentation site.
  *
  * Two rules govern this file, and they are the same two the product's own
  * dashboard stylesheet is written under:
@@ -14,7 +14,7 @@
  *    lighter, and the status language survives the switch so that a screenshot
  *    taken in either theme reads identically to a colleague.
  *
- * The palette is lifted from `src/test_hub/web/assets/css/app.css` on purpose.
+ * The palette is lifted from `src/test_base/web/assets/css/app.css` on purpose.
  * A reader who has the dashboard open in one tab and these docs in the other
  * should not be looking at two products.
  *
@@ -50,7 +50,7 @@
   --text-on-accent: #ffffff;
 
   --accent: #2f4fd8;
-  /* The mark: off-white T and H, a lime slash, on a near-black tile. */
+  /* The mark: off-white T and B, a lime slash, on a near-black tile. */
   --brand-tile: #080a0b;
   --brand-ink: #f7f4e7;
   --brand-lime: #c9fc0b;

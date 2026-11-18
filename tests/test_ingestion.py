@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from test_hub.domain.models import TestType
-from test_hub.domain.status import RunStatus, TestStatus
-from test_hub.errors import AdapterError, PayloadTooLargeError, UnknownFormatError
-from test_hub.service.imports import ImportRequest, ImportService
+from test_base.domain.models import TestType
+from test_base.domain.status import RunStatus, TestStatus
+from test_base.errors import AdapterError, PayloadTooLargeError, UnknownFormatError
+from test_base.service.imports import ImportRequest, ImportService
 from tests.paths import canonical, junit
 
 
@@ -146,7 +146,7 @@ def test_an_unknown_format_lists_what_is_supported(context: Any) -> None:
     with pytest.raises(UnknownFormatError) as error:
         ImportService(context).import_stream(io.BytesIO(b"just some prose"), request)
     installed = error.value.detail["installed_adapters"]
-    assert {row["name"] for row in installed} >= {"junit-xml", "testhub-json"}
+    assert {row["name"] for row in installed} >= {"junit-xml", "testbase-json"}
 
 
 def test_an_empty_upload_is_rejected(context: Any) -> None:
@@ -168,7 +168,7 @@ def test_an_oversized_upload_is_refused_while_reading(context: Any) -> None:
 def test_an_explicit_format_overrides_detection(context: Any) -> None:
     with pytest.raises(AdapterError):
         ImportService(context).import_stream(
-            io.BytesIO(b'{"kind": "test-hub-report", "run": {}}'),
+            io.BytesIO(b'{"kind": "test-base-report", "run": {}}'),
             ImportRequest(project_key="p", filename="x.json", explicit_format="junit-xml"),
         )
 
@@ -186,7 +186,7 @@ def test_an_unknown_explicit_format_is_rejected(context: Any) -> None:
 
 def test_canonical_json_report_imports(context: Any) -> None:
     result = import_file(context, canonical("report.json"))
-    assert result.adapter == "testhub-json"
+    assert result.adapter == "testbase-json"
     assert result.detection_confidence == 1.0
     assert result.counts.total > 0
 
@@ -212,7 +212,7 @@ def test_the_two_adapters_agree_on_equivalent_input(context: Any, tmp_path: Path
     junit_result = import_file(context, junit("simple.xml"))
 
     equivalent = {
-        "kind": "test-hub-report",
+        "kind": "test-base-report",
         "schema_version": 1,
         "run": {"project_key": "payments-api"},
         "tests": [
@@ -274,7 +274,7 @@ def test_run_status_is_folded_not_taken_from_the_file(context: Any) -> None:
 
 
 def test_context_metadata_from_the_caller_reaches_the_run(context: Any) -> None:
-    from test_hub.domain.models import RunContext
+    from test_base.domain.models import RunContext
 
     request = ImportRequest(
         project_key="payments-api",
@@ -338,7 +338,7 @@ def test_truncated_gzip_is_a_clear_error_not_a_crash(context: Any) -> None:
 
 def test_uncompressed_input_is_untouched(context: Any) -> None:
     """The gzip check must not disturb the common path."""
-    from test_hub.service.imports import decompress_bounded
+    from test_base.service.imports import decompress_bounded
 
     original = io.BytesIO(b"<testsuites/>")
     assert decompress_bounded(original, 1024) is original
