@@ -128,15 +128,12 @@ def test_the_event_uniqueness_constraint_exists(database: Any) -> None:
 def test_downgrade_removes_the_schema(database: Any) -> None:
     """An irreversible migration is one nobody can safely deploy."""
     from alembic import command
-    from alembic.config import Config
-
-    from test_base.storage import migrations_path
 
     database.upgrade()
-    config = Config()
-    config.set_main_option("script_location", str(migrations_path()))
-    config.set_main_option("sqlalchemy.url", database.engine.url.render_as_string(False))
-    command.downgrade(config, "base")
+    # The application's own Config. A hand-built one handed alembic the rendered
+    # URL, which on Windows is percent-encoded (`C%3A%5C…`), and alembic's
+    # ConfigParser reads `%` as the start of an interpolation.
+    command.downgrade(database.alembic_config(), "base")
 
     remaining = table_names(database) - {"alembic_version"}
     assert remaining == set(), f"downgrade left tables behind: {remaining}"

@@ -118,7 +118,7 @@ class Coalescer(Generic[T]):
             key
             for key, computation in self._latest.items()
             if computation.finished_at is not None
-            and (computation.failed or now - computation.finished_at > self._ttl)
+            and (computation.failed or now - computation.finished_at >= self._ttl)
         ]
         for key in stale:
             del self._latest[key]
@@ -130,4 +130,7 @@ class Coalescer(Generic[T]):
             return False
         if computation.finished_at is None:
             return True  # still running, and started late enough to be fresh
-        return reuse_finished and now - computation.finished_at <= self._ttl
+        # Strictly younger than ttl. Windows' monotonic clock ticks every ~15 ms,
+        # so two calls in one tick read an age of exactly 0, and with `<=` a ttl
+        # of 0 would still hand out the answer finished a moment ago.
+        return reuse_finished and now - computation.finished_at < self._ttl

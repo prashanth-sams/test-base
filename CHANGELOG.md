@@ -48,6 +48,9 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   is now on the query alone. Nothing needs repairing: migrations run in a single
   transaction, so the failed attempt left the database as it found it. SQLite
   was never affected.
+- **On Windows, the SQLite database's path read as `C%3A%5CUsers%5C…`.** The
+  `serve` banner, `db check` and error messages percent-encoded the colon and
+  backslashes of a Windows path. They now show the path as Windows writes it.
 
 ## [0.1.1] — 2026-11-18
 

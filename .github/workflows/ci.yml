@@ -62,10 +62,7 @@ jobs:
           # directory — none of which vary by Python version, so a full matrix
           # would buy repetition rather than coverage.
           - { os: macos-latest, python: "3.12" }
-          # TEMPORARILY off: seven tests still fail only on Windows (clock
-          # resolution, text encoding, percent-encoded paths). Uncomment once
-          # they pass there.
-          # - { os: windows-latest, python: "3.12" }
+          - { os: windows-latest, python: "3.12" }
 
     steps:
       - name: Check out

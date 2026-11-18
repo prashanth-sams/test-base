@@ -64,6 +64,7 @@ from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import sqlalchemy as sa
 from sqlalchemy import Connection, Engine, create_engine, event
@@ -196,11 +197,18 @@ def is_contention(exc: BaseException) -> bool:
 
 
 def describe_database_url(url: str) -> str:
-    """The URL with its password masked — safe for banners, logs and errors."""
+    """The URL with its password masked — safe for banners, logs and errors.
+
+    A SQLite URL names its file the way the file system does. Rendered, a
+    Windows path comes out percent-encoded (``C%3A%5CUsers…``), and the path is
+    what a person reading it is looking for. A SQLite URL has no password to mask.
+    """
     try:
-        return make_url(url).render_as_string(hide_password=True)
+        parsed = make_url(url)
     except sa_exc.ArgumentError:
         return "<unparseable database URL>"
+    shown = parsed.render_as_string(hide_password=True)
+    return unquote(shown) if parsed.get_backend_name() == "sqlite" else shown
 
 
 def _parse_supported(url: str) -> URL:

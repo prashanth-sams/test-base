@@ -829,7 +829,7 @@ def store_run(tmp_path: Path, steps: list[dict[str, Any]]) -> Any:
     result = subprocess.run(
         [str(NODE), str(harness), json.dumps([str(p) for p in STORE_SCRIPTS]), json.dumps(steps)],
         capture_output=True,
-        text=True,
+        encoding="utf-8",  # Node's, not the locale's: see test_dashboard_windows.run_js
         env={**os.environ, "TZ": "UTC"},
         timeout=60,
         check=False,
