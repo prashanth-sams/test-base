@@ -1,4 +1,4 @@
-<!--META {"title": "CLI reference", "eyebrow": "Reference", "description": "Every test-base command, every option, what it exits with, and why there is no --token flag.", "lede": "Nine commands, two of which have sub-commands of their own. None of them holds any logic of its own — each is a thin wrapper over the same service layer the HTTP API calls, which is why anything you can do here you can also do over HTTP. Everything below was run against test-base 0.1.0; the outputs are copied out of a terminal, not paraphrased."} -->
+<!--META {"title": "CLI reference", "eyebrow": "Reference", "description": "Every test-base command, every option, what it exits with, and why there is no --token flag.", "lede": "Ten commands, three of which have sub-commands of their own. None of them holds any logic of its own — each is a thin wrapper over the same service layer the HTTP API calls, which is why anything you can do here you can also do over HTTP. Everything below was run against test-base 0.1.0; the outputs are copied out of a terminal, not paraphrased."} -->
 
 <h2 id="shape">The shape of the command line</h2>
 
@@ -19,12 +19,13 @@ test-base 0.1.1 (canonical schema v1)</code></pre>
   demo     Populate the store with realistic sample data.
   prune    Delete runs older than a retention cutoff.
   formats  List the installed report adapters.
+  gate     Check a run against its project's quality gate; keep the gates.
   token    Create and hash API tokens.
   db       Check the configured database and migrate it.</code></pre>
 </div>
 
 <p>Sub-commands are registered lazily, inside a function, so <code>test-base --help</code> does not
-import FastAPI, SQLAlchemy and every adapter to print nine lines. That is the difference between
+import FastAPI, SQLAlchemy and every adapter to print ten lines. That is the difference between
 a help screen that feels instant and one that does not, and it is the reason each command imports
 its own service module in its first line of body rather than at module scope.</p>
 
@@ -134,7 +135,7 @@ switch; nothing is copied between databases, and it names the one whose runs sta
   server    PostgreSQL 17.11
   schema    empty
   Create Test Base's tables now? [Y/n]:
-  schema    empty → 0005_failure_groups
+  schema    empty → 0006_quality_gates
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you</code></pre>
 </div>
@@ -449,18 +450,148 @@ will be exactly as malformed on the second attempt. Retries reuse the same
 <code>X-Idempotency-Key</code>, so a timeout that had actually succeeded server-side does not
 produce a second run.</p>
 
-<div class="note note--warn"><span class="note__title">Server-side failures surface as exit
-1</span>A rejected token, an unreachable host or a 5xx comes back as
-<code>TestBaseClientError</code>, which is a <code>RuntimeError</code> rather than one of Test Base's
-own error classes — so it escapes the CLI's error handler and prints a Python traceback with exit
-code <b>1</b>, not the exit 5 the taxonomy would suggest. The message on the last line is accurate
-(<code>a valid bearer token is required; send it as `Authorization: Bearer &lt;token&gt;` or
-`X-API-Key: &lt;token&gt;`</code>); the presentation is not. Branch on 0-vs-non-zero for publish,
-not on the specific code.</div>
+<p>A request the server refused exits with the code its reason has everywhere else, as one line
+on stderr: <b>5</b> for a rejected token, <b>3</b> for something that does not exist, <b>2</b> for
+an input it would not take. A server that could not be reached, or failed on its own side after
+the retries, exits <b>75</b> — <code>EX_TEMPFAIL</code>, "try again later" — never 1:</p>
+
+<div class="codeblock" data-lang="output" data-caption="Publishing to a port nothing listens on">
+<pre><code>$ test-base publish results.xml --project payments-api --url http://127.0.0.1:9
+error: could not reach http://127.0.0.1:9: [Errno 61] Connection refused
+$ echo $?
+75</code></pre>
+</div>
 
 <p>You do not need Test Base installed on the build agent at all. The equivalent
 <code>curl</code>, with the same authentication, is on the
 <a href="getting-started.html#publish-from-ci">getting started</a> page.</p>
+
+<h2 id="gate">gate</h2>
+
+<p>Quality gates: whether a run is good enough, by rules each project sets, and the check that
+puts the verdict on a pull request. Five sub-commands, all HTTP clients of a running server:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Sub-command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>gate check</code></td><td>A run's verdict against its project's gate, printed
+    condition by condition; exits with it. <code>--github</code> / <code>--gitlab</code> post it to
+    the pull request.</td></tr>
+    <tr><td><code>gate show</code></td><td>The gate a project's runs are judged by — its own, or the
+    default — and the <code>gate set</code> line that recreates it.</td></tr>
+    <tr><td><code>gate list</code></td><td>Every project with a gate of its own, and the default.</td></tr>
+    <tr><td><code>gate set</code></td><td>Replace a project's gate with exactly the rules given. Needs an
+    administrator token.</td></tr>
+    <tr><td><code>gate clear</code></td><td>Judge the project by the default gate again. Needs an
+    administrator token.</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="gate-check">gate check</h3>
+
+<p>Name the run the way <code>publish</code> did: <code>--run-key</code> with
+<code>--project</code> — the shards' run is found without being told its id — or
+<code>--run-id</code>. The verdict is worked out by the server; the command prints it and exits
+with it, so in any CI the step itself is the gate.</p>
+
+<div class="codeblock" data-lang="output" data-caption="A run that missed its pass rate and broke three tests that pass on main">
+<pre><code>$ test-base gate check --project payments-api --run-key "$GITHUB_RUN_ID" --url http://127.0.0.1:8917
+
+  quality gate FAILED  test-base/payments-api/component
+  Failed: 75% passed (needs 80%); 3 tests newly failing vs main (allows 0).
+
+    passed   Run finished           finished
+    passed   Tests that ran         12        at least 1
+    FAILED   Pass rate              75%       at least 80%
+    FAILED   Newly failing vs main  3         at most 0
+
+    Newly failing (3)
+      test_retries_a_soft_decline_once  tests/checkout/test_authorization.py
+      test_refunds_partially_twice  tests/checkout/test_refunds.py
+      test_declines_when_the_issuer_times_out  tests/checkout/test_authorization.py
+
+  12 tests  9 passed  1 failed  2 error  75.0% pass
+  run       http://127.0.0.1:8917/#/runs/bb068ec5-1ad8-41dd-8ca9-553cfb8f0c9e
+  judged by the project's gate
+$ echo $?
+1</code></pre>
+</div>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--run-id</code> / <code>--run-key</code></td><td>—</td><td>The run. A run key needs
+    <code>--project</code>.</td></tr>
+    <tr><td><code>--wait</code></td><td><code>0</code></td><td>How long to wait for a run still going:
+    <code>90s</code>, <code>10m</code>, <code>1h</code>, at most <code>6h</code>. It asks again
+    every few seconds, then every 15. <code>0</code> answers at once.</td></tr>
+    <tr><td><code>--github</code></td><td>off</td><td>Post a commit status on the pull request's head
+    commit and write the job summary. Token from <code>--github-token-env</code>
+    (<code>GITHUB_TOKEN</code>).</td></tr>
+    <tr><td><code>--gitlab</code></td><td>off</td><td>Post a commit status, filed under the pipeline.
+    Token from <code>--gitlab-token-env</code> (<code>GITLAB_TOKEN</code>) — not
+    <code>CI_JOB_TOKEN</code>, which cannot set one.</td></tr>
+    <tr><td><code>--comment</code></td><td>off</td><td>Also keep one comment on the pull request or
+    merge request up to date.</td></tr>
+    <tr><td><code>--context</code></td><td><code>test-base/PROJECT/TYPE</code></td><td>The status's
+    name — what branch protection requires.</td></tr>
+    <tr><td><code>--dashboard-url</code></td><td><code>--url</code></td><td>The address people open
+    Test Base at, for the links on the pull request. Also reads
+    <code>TEST_BASE_DASHBOARD_URL</code>.</td></tr>
+    <tr><td><code>--repo</code>, <code>--sha</code>, <code>--pr</code></td><td>from the CI job</td><td>Where
+    to post, outside GitHub Actions and GitLab CI: <code>OWNER/NAME</code> or a GitLab project, the
+    commit, the pull request number.</td></tr>
+    <tr><td><code>--json</code></td><td>off</td><td>Print the server's answer. Progress lines go to
+    stderr, so stdout stays parseable.</td></tr>
+  </tbody>
+</table></div>
+
+<p><code>--url</code>, <code>--token-env</code>, <code>--token-file</code>, <code>--timeout</code>
+and <code>--insecure</code> are as for <code>publish</code>. The exit code is the contract, and no
+two outcomes share one:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Exit</th><th>Means</th></tr></thead>
+  <tbody>
+    <tr><td><code>0</code></td><td>The gate passed.</td></tr>
+    <tr><td><code>1</code></td><td>The gate failed.</td></tr>
+    <tr><td><code>75</code></td><td>The run is still going, so there is no verdict yet — or the server
+    could not be reached.</td></tr>
+    <tr><td><code>7</code></td><td>The gate passed, but GitHub or GitLab refused the check — a token
+    without the permission, usually. A failed gate still exits 1.</td></tr>
+    <tr><td><code>3</code>, <code>5</code>, <code>78</code></td><td>No such run; a token the server
+    refused; <code>--github</code> or <code>--gitlab</code> without a token or a commit to post on —
+    found before the server is asked.</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="gate-set">gate set, show, list, clear</h3>
+
+<p>A gate belongs to the project and lives on the server. Changing it needs an administrator
+token — <code>--token-env</code> defaults to <code>TEST_BASE_ADMIN_TOKEN</code> here — because the
+publishing token in CI must not be able to lower the bar its own results are judged by. A local
+server with no tokens configured needs none.</p>
+
+<div class="codeblock" data-lang="output">
+<pre><code>$ test-base gate set --project payments-api --min-pass-rate 80 --max-newly-failing 0 \
+    --baseline-branch main
+
+  payments-api  its own gate, set 2026-11-18T21:21:10.519002Z
+    min_tests          1
+    min_pass_rate      80
+    max_newly_failing  0
+    baseline_branch    main
+
+  test-base gate set --project payments-api --min-pass-rate 80 --max-newly-failing 0 --baseline-branch main</code></pre>
+</div>
+
+<p><code>set</code> replaces the whole gate: a rule left out is no longer checked, and naming no
+rule at all is refused. The rules are <code>--min-tests</code> (1 unless set to 0),
+<code>--max-failures</code>, <code>--min-pass-rate</code>, <code>--max-flaky</code>,
+<code>--max-newly-failing</code>, <code>--max-pass-rate-drop</code>,
+<code>--max-new-failure-groups</code> and <code>--max-regressions</code>, with
+<code>--baseline-branch</code> naming what the comparing ones compare with. What each passes on is
+on the <a href="features.html#quality-gates">features</a> page.</p>
 
 <h2 id="demo">demo</h2>
 
@@ -672,6 +803,15 @@ than only on the fact that it did.</p>
     <td>A valid token that is not allowed to do this.</td></tr>
     <tr><td><code>6</code></td><td><code>PayloadTooLargeError</code></td><td><code>payload_too_large</code></td><td>413</td>
     <td>A report, an artifact or a decompressed upload past its configured ceiling.</td></tr>
+    <tr><td><code>7</code></td><td><code>IntegrationError</code></td><td><code>integration_error</code></td><td>—</td>
+    <td>GitHub or GitLab refused a <a href="#gate-check">gate check</a>'s status or comment, or could
+    not be reached. The verdict was still reached and printed.</td></tr>
+    <tr><td><code>75</code></td><td><code>StorageBusyError</code></td><td><code>storage_busy</code></td><td>503</td>
+    <td><code>EX_TEMPFAIL</code>: other writers held the database longer than this one would wait.
+    Nothing was written; the same request succeeds a moment later.</td></tr>
+    <tr><td><code>75</code></td><td><code>UnavailableError</code></td><td><code>unavailable</code></td><td>503</td>
+    <td>A server the CLI called could not be reached, or failed on its own side after the retries.
+    Also what <code>gate check</code> exits with for a run still going.</td></tr>
     <tr><td><code>78</code></td><td><code>ConfigurationError</code></td><td><code>configuration_error</code></td><td>500</td>
     <td><code>EX_CONFIG</code>. Test Base was asked to start, or to run, in a state that is not safe
     or not coherent.</td></tr>
@@ -697,10 +837,12 @@ $ echo $?
 along with the message itself. Standard output stays clean, so <code>--json</code> piped into
 <code>jq</code> is not polluted by an error.</p>
 
-<div class="note note--info"><span class="note__title">Two honest gaps</span>Codes 3, 4 and 5 are
-defined and are what the HTTP API returns, but the CLI does not currently reach them: the SDK
-client raises its own <code>TestBaseClientError</code>, which is not part of the taxonomy, so an
-authentication failure during <code>publish</code> exits 1 with a traceback. Likewise an invalid
-value for a <code>TEST_BASE_*</code> variable surfaces as a Pydantic
-<code>ValidationError</code> traceback and exit 1 rather than exit 78. Both were verified against
-0.1.0.</div>
+<p>The commands that call a server — <code>publish</code> and <code>gate</code> — exit the same
+way. The server says which error it raised, and the CLI raises the same one, so a rejected token
+is 5 over HTTP as it would be locally; an answer with no error code of Test Base's own — a proxy's
+502, a server that does not know the route — is placed by its HTTP status, and no answer at all
+is 75.</p>
+
+<div class="note note--info"><span class="note__title">One honest gap</span>An invalid value for
+a <code>TEST_BASE_*</code> variable surfaces as a Pydantic <code>ValidationError</code> traceback
+and exit 1 rather than exit 78.</div>

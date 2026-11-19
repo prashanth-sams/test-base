@@ -139,6 +139,10 @@ UNKNOWN_PROJECT = "unknown"
 #: Statuses that mean "still expected to produce events".
 _LIVE_STATUSES = (RunStatus.QUEUED.value, RunStatus.RUNNING.value)
 
+#: A run that finished with results worth comparing against: not in flight, not
+#: cancelled part-way, not a finish with no tests in it (``unknown``).
+_FINISHED_STATUSES = (RunStatus.PASSED.value, RunStatus.FAILED.value, RunStatus.ERROR.value)
+
 _HTTP_URL = TypeAdapter(HttpUrl)
 _LIKE_ESCAPE = "\\"
 
@@ -851,32 +855,52 @@ class SqlRunRepository:
 
     # ------------------------------------------------------- comparison
 
-    def compare_run(self, run_id: uuid.UUID) -> RunComparison | None:
+    def compare_run(
+        self,
+        run_id: uuid.UUID,
+        *,
+        baseline_branch: str | None = None,
+        finished_only: bool = False,
+    ) -> RunComparison | None:
         """Measure a run against the last comparable one.
 
         "Comparable" is the narrowest honest slice: same project, team,
         component, test type, environment and branch. Comparing a nightly
         regression run on ``main`` against a smoke run on a feature branch
         produces deltas that look like regressions and are not.
+
+        ``baseline_branch`` relaxes exactly one of those: the branch. A pull
+        request's question is "what does this break that works on main?", so
+        a quality gate compares it with ``main`` — and everything else still has
+        to match. ``finished_only`` skips baselines that are still in flight or
+        were cancelled, whose missing results would read as tests that pass.
         """
         current = self._session.get(RunRow, run_id)
         if current is None:
             return None
 
         current_key = current.started_at or current.created_at
+        branch = (
+            RunRow.branch == baseline_branch
+            if baseline_branch is not None
+            else _eq_or_null(RunRow.branch, current.branch)
+        )
+        conditions = [
+            RunRow.id != current.id,
+            RunRow.workspace_id == current.workspace_id,
+            RunRow.project_key == current.project_key,
+            _eq_or_null(RunRow.team, current.team),
+            _eq_or_null(RunRow.component, current.component),
+            RunRow.test_type == current.test_type,
+            _eq_or_null(RunRow.environment, current.environment),
+            branch,
+            sa.func.coalesce(RunRow.started_at, RunRow.created_at) < current_key,
+        ]
+        if finished_only:
+            conditions.append(RunRow.status.in_(_FINISHED_STATUSES))
         baseline = self._session.execute(
             select(RunRow)
-            .where(
-                RunRow.id != current.id,
-                RunRow.workspace_id == current.workspace_id,
-                RunRow.project_key == current.project_key,
-                _eq_or_null(RunRow.team, current.team),
-                _eq_or_null(RunRow.component, current.component),
-                RunRow.test_type == current.test_type,
-                _eq_or_null(RunRow.environment, current.environment),
-                _eq_or_null(RunRow.branch, current.branch),
-                sa.func.coalesce(RunRow.started_at, RunRow.created_at) < current_key,
-            )
+            .where(*conditions)
             .order_by(sa.func.coalesce(RunRow.started_at, RunRow.created_at).desc())
             .limit(1)
         ).scalar_one_or_none()

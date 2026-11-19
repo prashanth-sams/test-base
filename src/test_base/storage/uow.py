@@ -29,6 +29,7 @@ from test_base.config import Settings
 from test_base.storage.artifacts import FilesystemArtifactStore
 from test_base.storage.db import Database
 from test_base.storage.failures import SqlFailureRepository
+from test_base.storage.gates import SqlGateRepository
 from test_base.storage.locks import WriteLocks
 from test_base.storage.repositories import SqlEventRepository, SqlRunRepository
 
@@ -57,6 +58,7 @@ class SqlUnitOfWork:
         self.runs = SqlRunRepository(self._session, settings)
         self.events = SqlEventRepository(self._session, settings, self.runs, locks=self._locks)
         self.failures = SqlFailureRepository(self._session)
+        self.gates = SqlGateRepository(self._session)
         self.artifacts = FilesystemArtifactStore(
             settings.resolved_artifacts_dir, self._session, settings
         )

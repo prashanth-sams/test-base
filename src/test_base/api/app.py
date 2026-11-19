@@ -36,6 +36,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from test_base.api.routes import (
     failures,
+    gates,
     health,
     imports,
     queries,
@@ -71,6 +72,8 @@ HTTP. There is no required client library: `curl` is a first-class publisher.
   `POST /api/v1/runs/{run_id}/finish`.
 * **Watch** — `GET /api/v1/events/stream` is Server-Sent Events with heartbeats
   and `Last-Event-ID` replay.
+* **Gate** — `GET /api/v1/runs/{run_id}/gate` judges a run by its project's
+  quality gate: `passed`, `failed`, or `pending` while it is still going.
 
 Every write is idempotent. Reposting an event, a batch or a whole report never
 duplicates a test or moves a count.
@@ -262,6 +265,7 @@ def create_app(
     app.include_router(runs.router, prefix=API_PREFIX)
     app.include_router(queries.router, prefix=API_PREFIX)
     app.include_router(failures.router, prefix=API_PREFIX)
+    app.include_router(gates.router, prefix=API_PREFIX)
     app.include_router(stream.router, prefix=API_PREFIX)
     app.include_router(retention.router, prefix=API_PREFIX)
     app.include_router(server.router, prefix=API_PREFIX)

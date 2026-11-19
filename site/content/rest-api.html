@@ -30,6 +30,11 @@ changes a result, so a team whose dashboard readers do the triaging may set
 <code>TEST_BASE_OPEN_TRIAGE=true</code>, which opens that one endpoint to everyone who can
 read, and nothing else.</p>
 
+<p>Retention and changing a quality gate need an <em>administrator</em> token, a separate list
+(<code>TEST_BASE_ADMIN_TOKEN_HASHES</code>): the publishing token lives in every repository's CI
+settings, and must not be able to delete a year of runs or lower the bar its own results are
+judged by.</p>
+
 <h2 id="errors">Errors</h2>
 
 <p>Every failing endpoint returns the same shape, so a client needs exactly one error
@@ -451,6 +456,52 @@ the clock after which a failure is a regression. <code>issue_url</code> must be
 
 <p>The answer is the group as listed. Triage never changes a result: an ignored failure
 still fails its run.</p>
+
+<h2 id="gate">GET /api/v1/runs/{run_id}/gate</h2>
+
+<p>The run's verdict against its project's <a href="features.html#quality-gates">quality
+gate</a> — <code>passed</code>, <code>failed</code>, or <code>pending</code> while the run is
+still going — with every condition behind it. Worked out from the stored results on every
+request and never stored, so it is safe to poll: a sharded run reads <code>pending</code> until
+its last shard is in. A read, as open as every other.</p>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ curl -s "$BASE/api/v1/runs/bb068ec5-1ad8-41dd-8ca9-553cfb8f0c9e/gate" | jq '{verdict, summary, source}'
+{
+  "verdict": "failed",
+  "summary": "Failed: 75% passed (needs 80%); 3 tests newly failing vs main (allows 0).",
+  "source": "project"
+}</code></pre>
+</div>
+
+<p>Each entry of <code>conditions</code> carries <code>rule</code>, <code>label</code> and
+<code>status</code> (<code>passed</code>, <code>failed</code>, <code>skipped</code> — a comparison
+with no finished baseline — or <code>pending</code>), the numbers for scripts
+(<code>threshold</code>, <code>actual</code>), the same written for a person
+(<code>expected</code>, <code>observed</code>, <code>summary</code>), and up to 25
+<code>items</code> — the tests or failure groups behind the number — with
+<code>items_total</code>. <code>baseline</code> is the run the comparing conditions were measured
+against: the newest finished comparable run that started earlier, on the gate's
+<code>baseline_branch</code> when it names one. A client should ignore fields it does not know.</p>
+
+<h3 id="gates">GET, PUT and DELETE /api/v1/gates/{project_key}</h3>
+
+<p>The gate a project's runs are judged by — its own, or the default (<code>configured</code>
+says which); <code>GET /api/v1/gates</code> lists every project that has one. <code>PUT</code>
+replaces the gate with exactly the rules sent, and <code>DELETE</code> returns the project to the
+default gate. Both need the admin scope.</p>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ curl -s -X PUT "$BASE/api/v1/gates/payments-api" \
+    -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"min_pass_rate": 95, "max_newly_failing": 0, "baseline_branch": "main"}'</code></pre>
+</div>
+
+<p>The rules are <code>min_tests</code> (1 unless sent as 0), <code>max_failures</code>,
+<code>min_pass_rate</code>, <code>max_flaky</code>, <code>max_newly_failing</code>,
+<code>max_pass_rate_drop</code>, <code>max_new_failure_groups</code> and
+<code>max_regressions</code>, plus <code>baseline_branch</code>. A misspelt rule, a threshold out of
+range, or a gate with no rule at all is a 422 — never a rule silently dropped.</p>
 
 <h2 id="projects">GET /api/v1/projects</h2>
 

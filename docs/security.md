@@ -147,6 +147,34 @@ issue link is accepted only as `http://` or `https://`, so it can never become a
 `javascript:` URL in somebody else's browser. There is no record of who changed
 a verdict ([there is no audit log](#what-test-base-does-not-protect-against)).
 
+### Quality gates are admin to change, and read by everyone
+
+Changing a project's quality gate — `PUT` or `DELETE /api/v1/gates/{project_key}`
+— needs the admin scope, like retention. The publishing token is the one in every
+repository's CI settings; if it could set gates, any pipeline could lower the bar
+its own results are judged by. Reading a gate, and a run's verdict, stays as open
+as every other read, so a failing check can always say what it checked
+([ADR-0005](adr/0005-quality-gates.md)).
+
+### Pull request checks are posted from CI, with CI's token
+
+`test-base gate check --github` / `--gitlab` call GitHub and GitLab from the CI
+job, not from the server: the server holds no credential for either and makes no
+outbound request. The tokens come from the environment — `GITHUB_TOKEN`,
+`GITLAB_TOKEN`, or the variables `--github-token-env` / `--gitlab-token-env` name —
+and never from a flag. Give them the least they need: on GitHub,
+`permissions: statuses: write`, and `pull-requests: write` only with `--comment`;
+on GitLab, a project access token with the `api` scope, in a masked variable.
+
+A comment is Markdown, with HTML and @-mentions, and test names are written by
+whoever wrote the tests. Every value from a run therefore reaches a comment only
+inside a code span — where neither service renders Markdown, HTML or mentions —
+with backticks fenced and pipes escaped, so a test named `@everyone` or
+`[sign in](https://…)` arrives as those characters. Only commit status
+descriptions, which both services show as plain text, carry run data outside a
+code span. `tests/test_checks.py` holds this with a failing test whose name is
+all of those at once — a mention, a link, an image tag, a backtick and a pipe.
+
 ## Untrusted test output in a browser
 
 The dashboard's rule, enforced by review: **no `innerHTML` with interpolated

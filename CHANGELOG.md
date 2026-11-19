@@ -34,8 +34,67 @@ Write for the person reading `pip list --outdated` and deciding whether to
 upgrade, not for the person who wrote the patch. Link the issue or pull request.
 -->
 
+### Added
+
+- **Quality gates: whether a run is good enough, by rules each project sets.**
+  A gate answers `passed`, `failed`, or `pending` while the run is still going —
+  a gate never passes a run that has not finished, so a sharded run stays
+  pending until its last shard is in. The rules: at least so many tests ran
+  (`min_tests`, 1 unless set to 0, so an empty report cannot pass), at most so
+  many failed — by each test's last attempt, so a flake that passed on a retry
+  did not fail — a minimum pass rate, at most so many flaky tests, at most so
+  many tests newly failing or a pass rate that fell by at most so many points
+  against a baseline run, at most so many failure groups seen for the first
+  time, and at most so many failures marked fixed that came back. The baseline
+  is the newest *finished* comparable run, on `main` when the gate names a
+  `baseline_branch`, so a pull request is not blamed for what `main` already
+  broke; with nothing to compare against, a comparing rule is *skipped* and
+  says so rather than passing quietly. A project with no gate of its own is
+  judged by the default: no test failed, and at least one ran. The verdict is
+  worked out by the server from the stored results on every request and never
+  stored. API: [`GET /api/v1/runs/{run_id}/gate`](docs/api.md#get-apiv1runsrun_idgate),
+  `GET /api/v1/gates`, and `GET`, `PUT`, `DELETE /api/v1/gates/{project_key}`.
+  Changing a gate needs the admin scope — the publishing token in CI must not
+  be able to lower the bar its own results are judged by; reading one is open.
+  Migration `0006_quality_gates` adds the table. See
+  [quality gates](docs/quality-gates.md) and [ADR-0005](docs/adr/0005-quality-gates.md).
+- **`test-base gate`: check a run in CI, and keep the gates.** `gate check`
+  names the run the way `publish` did (`--run-key` and `--project`, or
+  `--run-id`), prints every condition and exits with the verdict — `0` passed,
+  `1` failed, `75` still running — so in any CI the step itself is the gate.
+  `--wait 10m` waits for a run still going. `gate set`, `show`, `list` and
+  `clear` manage the gates; `show` prints the `gate set` line that recreates a
+  gate. SDK: `get_run_gate`, `list_gates`, `get_gate`, `set_gate`,
+  `clear_gate` and `run_id_for_key`.
+- **Pull request checks on GitHub and GitLab.** `gate check --github` posts the
+  verdict as a commit status on the pull request's head commit — named
+  `test-base/<project>/<type>`, linking to the run, and requirable in branch
+  protection — and writes the table to the job summary; `--gitlab` sets a
+  commit status filed under the pipeline that ran. `--comment` keeps one
+  comment on the pull request or merge request up to date instead of adding one
+  per push. The check is posted from the CI job with the job's own token
+  (`GITHUB_TOKEN`; a GitLab project token in `GITLAB_TOKEN`): the server holds
+  no GitHub or GitLab credential and makes no outbound request, so an
+  air-gapped Test Base can gate pull requests too. Test names reach a comment
+  only inside code spans, so a test named `@everyone` notifies nobody. A pull
+  request from a fork, whose token GitHub makes read-only, is reported and the
+  job carries on. A verdict that could not be posted exits `7` when the gate
+  passed. Worked pipelines: [GitHub Actions](docs/ci/github-actions.md#gate-the-pull-request),
+  a new [GitLab CI](docs/ci/gitlab.md) guide, and [Jenkins](docs/ci/jenkins.md#gate-the-build).
+- **The run page shows the run's quality gate**: the verdict, every condition
+  with what it needs and what it got, and the tests behind each number, one
+  click from their pages. The Help page has a *Quality gates* topic
+  (`#/help/gates`). `test-base demo` gives `payments-api` a gate, so its runs
+  show one failing as well as passing.
+
 ### Fixed
 
+- **`publish` to an unreachable server, or with a rejected token, ended in a
+  Python traceback and exit 1.** Failed requests to a Test Base server now exit
+  with the code their reason has everywhere else, printed as one line: `5` for
+  a rejected token, `3` for something that does not exist, `75` for a server
+  that could not be reached or failed on its side. `test-base gate check` needs
+  exactly this — its `1` means *the gate failed* — and `publish` gets it too.
 - **PostgreSQL could not be used at all.** Every command that opens the
   database — `serve`, `init`, `db upgrade` and the rest — stopped on a
   PostgreSQL database at migration `0005_failure_groups` with `syntax error at

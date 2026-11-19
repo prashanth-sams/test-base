@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>CI integrations · Test Base</title>
-<meta name="description" content="Publishing results from GitHub Actions, Jenkins or anything else that can make an HTTP request.">
+<meta name="description" content="Publishing results from GitHub Actions, GitLab CI, Jenkins or anything else that can make an HTTP request — and gating pull requests on them.">
 <meta name="color-scheme" content="light dark">
 <meta name="generator" content="test-base site/tools/build.py">
 <meta property="og:title" content="CI integrations · Test Base">
-<meta property="og:description" content="Publishing results from GitHub Actions, Jenkins or anything else that can make an HTTP request.">
+<meta property="og:description" content="Publishing results from GitHub Actions, GitLab CI, Jenkins or anything else that can make an HTTP request — and gating pull requests on them.">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Test Base">
 <link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
@@ -266,6 +266,68 @@ turns a failure green becomes the test's second attempt, so the test shows as fl
 instead of the failure vanishing. Keep <code>$GITHUB_RUN_ATTEMPT</code> in the key to make
 "Re-run jobs" a new Test Base run instead.</p>
 
+<h2 id="gate">Gate the pull request</h2>
+
+<p>One more step, after the tests have published: ask Test Base for the run's verdict against
+the project's <a href="features.html#quality-gates">quality gate</a>, post it to the pull
+request, and fail when the gate does. The same <code>--run-key</code> the shards used finds
+their run; <code>--wait</code> covers a shard still uploading.</p>
+
+<div class="codeblock" data-lang="yaml" data-caption="GitHub Actions — a job after the shards"><div class="codeblock__head"><span class="codeblock__lang">yaml</span><span class="codeblock__cap">GitHub Actions — a job after the shards</span></div>
+<pre><code>  gate:
+    needs: test
+    if: always()             # the gate is what says why, on the pull request
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write        # the commit status
+      pull-requests: write   # only for --comment
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install test-base
+      - env:
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          test-base gate check --url https://test-base.internal \
+            --project payments-api --run-key "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --wait 10m --github --comment</code></pre>
+</div>
+
+<div class="codeblock" data-lang="yaml" data-caption="GitLab CI — a job in a later stage"><div class="codeblock__head"><span class="codeblock__lang">yaml</span><span class="codeblock__cap">GitLab CI — a job in a later stage</span></div>
+<pre><code>quality-gate:
+  stage: gate
+  when: always
+  image: python:3.12-slim
+  script:
+    - pip install --quiet test-base
+    - test-base gate check --url "$TEST_BASE_URL" --project payments-api
+        --run-key "$CI_PIPELINE_ID" --wait 10m --gitlab --comment</code></pre>
+</div>
+
+<p>On GitHub the verdict lands as a commit status named
+<code>test-base/payments-api/component</code> on the pull request's head commit — not the merge
+commit <code>GITHUB_SHA</code> names — with the table in the job summary and, with
+<code>--comment</code>, in one comment kept up to date. On GitLab it is a commit status filed
+under the pipeline, and a note on the merge request. GitLab needs a project access token with the
+<code>api</code> scope in <code>GITLAB_TOKEN</code>: <code>CI_JOB_TOKEN</code> cannot set
+statuses. Require the status in branch protection, or let the failing job block the merge — it
+exits 0 when the gate passed, 1 when it failed, 75 while the run is still going.</p>
+
+<p>The rules live on the server, set once with an administrator token, so every pipeline and the
+run page judge a project by the same gate:</p>
+
+<div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
+<pre><code>test-base gate set --project payments-api --url https://test-base.internal \
+  --max-newly-failing 0 --min-pass-rate 95 --baseline-branch main</code></pre>
+</div>
+
+<p>Elsewhere — Jenkins building a GitHub pull request, say — pass <code>--repo</code>,
+<code>--sha</code> and <code>--pr</code>, and a token in <code>GITHUB_TOKEN</code>. The full
+pipelines: <a href="https://github.com/prashanth-sams/test-base/blob/main/docs/ci/github-actions.md#gate-the-pull-request">GitHub Actions</a>
+· <a href="https://github.com/prashanth-sams/test-base/blob/main/docs/ci/gitlab.md">GitLab CI</a>
+· <a href="https://github.com/prashanth-sams/test-base/blob/main/docs/ci/jenkins.md#gate-the-build">Jenkins</a>.</p>
+
 <h2 id="streaming">Stream while the suite runs</h2>
 
 <p>Open a run, post results as they finish, close it at the end. Each call is safe to
@@ -316,6 +378,9 @@ plugin; the <a href="rest-api.html">REST API</a> is the whole contract if you ar
     <tr><td><code>401 unauthorized</code></td><td>The secret is unset — in most CI systems a missing secret expands to an empty string rather than failing.</td></tr>
     <tr><td>Branch shows as <code>HEAD</code> or <code>&lt;n&gt;/merge</code></td><td>On a GitHub pull request <code>GITHUB_REF_NAME</code> is the merge ref; use <code>github.head_ref</code>. On Jenkins prefer <code>BRANCH_NAME</code> over <code>GIT_BRANCH</code>, which includes the remote.</td></tr>
     <tr><td>Publish times out on a large report</td><td>Raise <code>--timeout</code>, and check <code>TEST_BASE_MAX_REPORT_BYTES</code> on the server. Gzipped reports are accepted and decompressed with their own limit.</td></tr>
+    <tr><td>Gate exits 7: <code>Resource not accessible by integration</code></td><td>The GitHub job lacks <code>permissions: statuses: write</code>, or a GitLab token lacks the <code>api</code> scope.</td></tr>
+    <tr><td>Gate exits 75</td><td>The run is still going — a shard never published, or the gate ran before the shards. Add <code>needs:</code> and <code>--wait</code>.</td></tr>
+    <tr><td>Gate: <em>nothing to compare with</em></td><td>No finished run on the baseline branch with the same team, component, type and environment: publish <code>main</code> the way the pull request publishes.</td></tr>
   </tbody>
 </table>
 </div>
@@ -338,6 +403,7 @@ repository.</p>
 <li class="lvl-3"><a href="#jenkins-finish">Jenkins</a></li>
 <li class="lvl-3"><a href="#cli-form">Or the CLI, if Python is already there</a></li>
 <li class="lvl-2"><a href="#shards">One run from many shards</a></li>
+<li class="lvl-2"><a href="#gate">Gate the pull request</a></li>
 <li class="lvl-2"><a href="#streaming">Stream while the suite runs</a></li>
 <li class="lvl-2"><a href="#artifacts">Screenshots and traces</a></li>
 <li class="lvl-2"><a href="#troubleshooting">Things that go wrong</a></li>

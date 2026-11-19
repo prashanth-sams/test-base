@@ -67,7 +67,7 @@ Three, and the third one matters:
 |---|---|---|
 | read | Every `GET`. Open by default even with auth on; `TEST_BASE_REQUIRE_AUTH_FOR_READS=true` closes it. | `TEST_BASE_API_TOKEN_HASHES` |
 | write | Imports, run creation, events, artifacts. | `TEST_BASE_API_TOKEN_HASHES` |
-| **admin** | `/retention/*` — the only endpoints that delete anything. | `TEST_BASE_ADMIN_TOKEN_HASHES` |
+| **admin** | `/retention/*` — the only endpoints that delete anything — and changing a quality gate (`PUT` and `DELETE /gates/{project_key}`). | `TEST_BASE_ADMIN_TOKEN_HASHES` |
 
 `PATCH /failures/{fingerprint}` — triage — is a write by default. It annotates a
 failure and never changes a result, so an operator whose dashboard readers are
@@ -77,7 +77,8 @@ one endpoint to everyone who can read and nothing else.
 Admin is a separate list, not a flag on a write token, because the write token is
 the one that lives in every repository's CI settings and gets copied between
 projects. A credential that can post a test result must not also be able to delete
-a year of them ([ADR-0002](adr/0002-data-retention.md) D8).
+a year of them ([ADR-0002](adr/0002-data-retention.md) D8), or lower the bar its
+results are judged by ([ADR-0005](adr/0005-quality-gates.md) D2).
 
 ```shell
 $ test-base token create --admin
@@ -899,6 +900,104 @@ The answer is the group, as listed. `triage` now reads:
 422 for an empty body, an unknown field or status, `status: null` or a non-web
 link; 404 for an unknown fingerprint. Triage never changes a result: an ignored
 failure still fails its run.
+
+## `GET /api/v1/runs/{run_id}/gate`
+
+The run's verdict against its project's [quality gate](quality-gates.md) —
+`passed`, `failed`, or `pending` while the run is still going — with every
+condition behind it. Worked out from the stored results on every request and
+never stored, so it is safe to poll: asking writes nothing, and a sharded run
+reads `pending` until its last shard is in. A read, open as every read is.
+
+```shell
+$ curl -s "$BASE/api/v1/runs/bb068ec5-1ad8-41dd-8ca9-553cfb8f0c9e/gate"
+{
+  "schema_version": 1,
+  "run_id": "bb068ec5-1ad8-41dd-8ca9-553cfb8f0c9e",
+  "project_key": "payments-api",
+  "test_type": "component",
+  "branch": "main",
+  "run_status": "error",
+  "counts": {"total": 12, "passed": 9, "failed": 1, "error": 2, "pass_rate": 75.0, …},
+  "verdict": "failed",
+  "summary": "Failed: 75% passed (needs 80%); 3 tests newly failing vs main (allows 0).",
+  "source": "project",
+  "baseline_branch": "main",
+  "baseline": {"run_id": "c485ff2f-7e04-40fa-9031-79f301eb3c2b", "branch": "main",
+               "started_at": "2026-11-07T03:53:32.526038Z"},
+  "conditions": [
+    {"rule": "run_finished", "label": "Run finished", "status": "passed",
+     "expected": "finished", "observed": "finished", "summary": "the run finished", …},
+    {"rule": "min_pass_rate", "label": "Pass rate", "status": "failed",
+     "threshold": 80.0, "actual": 75.0, "expected": "at least 80%", "observed": "75%",
+     "summary": "75% passed (needs 80%)", "compares": false, "items": [], "items_total": 0},
+    {"rule": "max_newly_failing", "label": "Newly failing", "status": "failed",
+     "threshold": 0.0, "actual": 3.0, "expected": "at most 0", "observed": "3",
+     "summary": "3 tests newly failing vs main (allows 0)", "compares": true,
+     "items": [{"kind": "test", "id": "93caf7bd-f621-5925-8f0c-ef570c1b383a",
+                "name": "test_retries_a_soft_decline_once",
+                "detail": "tests/checkout/test_authorization.py"}, …],
+     "items_total": 3}
+  ],
+  "evaluated_at": "2026-11-18T21:23:32.408366Z"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `verdict` | `passed`, `failed` or `pending`. |
+| `source` | `project` — the project's own gate — or `default`: no test failed, and at least one ran. |
+| `conditions[].status` | `passed`, `failed`, `skipped` (a comparison with no finished baseline; shown, never failed), or `pending` (only `run_finished`, while the run is in flight). |
+| `conditions[].threshold`, `actual` | The numbers, for scripts. |
+| `conditions[].expected`, `observed`, `summary` | The same, written for a person — the dashboard, the CLI and pull request comments print these, so all three read alike. |
+| `conditions[].compares` | The condition reads the baseline: label it "vs `baseline_branch`", or "vs the previous run" when that is null. |
+| `conditions[].items` | The tests, or failure groups, behind the number — the first 25; `items_total` counts them all. |
+| `baseline` | The run the comparing conditions were measured against: the newest **finished** comparable run that started before this one, on `baseline_branch` when the gate names one. Null when there is none. |
+
+A client should ignore fields it does not know — a newer server may add
+conditions, which arrive with their label and sentences ready to show. 404 when
+the run does not exist.
+
+## `GET /api/v1/gates` and `GET /api/v1/gates/{project_key}`
+
+The gates verdicts are made by. The list holds every project with a gate of its
+own, by project key, and `default`, the gate every other project is judged by.
+One project's answers whether or not it has one — `configured` says which:
+
+```shell
+$ curl -s "$BASE/api/v1/gates/payments-api"
+{"project_key": "payments-api", "configured": true,
+ "rules": {"min_tests": 1, "min_pass_rate": 80.0, "max_failures": null, "max_flaky": null,
+           "max_newly_failing": 0, "max_pass_rate_drop": null, "max_new_failure_groups": null,
+           "max_regressions": null, "baseline_branch": "main"},
+ "updated_at": "2026-11-18T21:21:10.519002Z"}
+```
+
+The rules, and what each passes on, are in [Quality gates](quality-gates.md#the-rules).
+
+## `PUT /api/v1/gates/{project_key}`
+
+Replace the project's gate with exactly the rules sent: a rule left out is no
+longer checked, and `min_tests` returns to 1 unless sent. Needs the **admin
+scope** ([Scopes](#scopes)): the publishing token must not be able to lower the
+bar its own results are judged by. A project may be given a gate before its first
+run; no empty project is created for it.
+
+```shell
+$ curl -s -X PUT "$BASE/api/v1/gates/payments-api" \
+    -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"min_pass_rate": 95, "max_newly_failing": 0, "baseline_branch": "main"}'
+```
+
+The answer is the gate, as read. 422 for a misspelt rule — never silently
+dropped — a threshold out of range (percentages 0–100, counts from 0), a gate
+with no rule at all (`{"min_tests": 0}` would pass every run), or a project key
+that is not one; 403 without the admin scope.
+
+## `DELETE /api/v1/gates/{project_key}`
+
+Judge the project by the default gate again. Admin scope. Removing a gate the
+project does not have is not an error; the answer is the gate now in force.
 
 ## `GET /api/v1/overview`
 

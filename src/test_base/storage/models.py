@@ -58,6 +58,7 @@ __all__ = [
     "EventRow",
     "IdempotencyKeyRow",
     "ProjectRow",
+    "QualityGateRow",
     "RunRow",
     "SuiteRow",
     "TestCaseRow",
@@ -381,6 +382,26 @@ class FailureGroupRow(Base):
     note: Mapped[str | None] = mapped_column(Text)
     triaged_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     resolved_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class QualityGateRow(Base):
+    """A project's quality gate: the rules its runs are judged by.
+
+    Keyed by project key rather than by a foreign key to ``projects``, because
+    a gate is commonly set *before* the project's first run — the moment a team
+    wires up its pipeline — and creating a project row to hang it on would put
+    an empty project in every list and facet. Like a failure group's triage it
+    is a person's decision, not history, so retention never deletes it.
+    """
+
+    __tablename__ = "quality_gates"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), primary_key=True)
+    project_key: Mapped[str] = mapped_column(String(SLUG_MAX), primary_key=True)
+    #: ``domain.gates.GateRules``, as it serializes itself.
+    rules: Mapped[dict[str, Any]] = mapped_column(sa.JSON, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
 

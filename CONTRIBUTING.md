@@ -81,7 +81,8 @@ which is the only place any of them are defined.
 cli ──▶ api ──▶ service ──▶ storage ──▶ (sqlite / filesystem)
  │       │         │
  │       │         └──▶ domain ◀── adapters
- └──▶ sdk ─(http)─▶ api
+ ├──▶ sdk ─(http)─▶ api
+ └──▶ checks ─(http)─▶ GitHub / GitLab
 ```
 
 **Arrows are imports, and they only point one way.** That is the single
@@ -96,6 +97,7 @@ architectural rule of this project and most review comments come back to it.
 | `api/` | FastAPI app, auth, request/response models | `service` and below |
 | `cli/` | The Typer app | anything |
 | `sdk/` | The Python publishing client | `domain`; talks to the API over HTTP |
+| `checks/` | Posting a quality gate's verdict to a GitHub or GitLab pull request | `domain`; talks to GitHub and GitLab over HTTP. Only `cli` imports it |
 | `web/` | The dashboard, shipped in the wheel | — |
 
 Three consequences worth internalising:

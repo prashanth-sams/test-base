@@ -179,6 +179,49 @@ leaves the run waiting for its shard; close it with
 An aborted build never reaches the close stage, and the run stays open in the
 dashboard. That is the honest representation: nobody told Test Base it finished.
 
+## Gate the build
+
+After the tests have published, one step asks Test Base for the run's verdict
+against the project's [quality gate](../quality-gates.md) and fails the build
+when the gate does — 0 passed, 1 failed, 75 still running:
+
+```groovy
+    stage('Quality gate') {
+      steps {
+        sh '''
+          set -eu
+          test-base gate check \
+            --url "$TEST_BASE_URL" \
+            --project payments-api \
+            --run-key "$BUILD_TAG" \
+            --wait 10m
+        '''
+      }
+    }
+```
+
+A multibranch pipeline building GitHub pull requests can post the verdict to the
+pull request too. Jenkins is not GitHub Actions, so name what Actions would have
+provided: the repository, the commit, and `GITHUB_TOKEN` from a credential that
+may write commit statuses (a classic token's `repo:status` scope, or a
+fine-grained token's *Commit statuses: write*):
+
+```groovy
+        withCredentials([string(credentialsId: 'github-status-token', variable: 'GITHUB_TOKEN')]) {
+          sh '''
+            set -eu
+            # On a pull request build, CHANGE_ID is its number: comment there too.
+            test-base gate check --url "$TEST_BASE_URL" --project payments-api \
+              --run-key "$BUILD_TAG" --wait 10m \
+              --github --repo acme/payments-api --sha "$GIT_COMMIT" \
+              ${CHANGE_ID:+--pr "$CHANGE_ID" --comment}
+          '''
+        }
+```
+
+`--gitlab` does the same for GitLab, with `--repo` the project's id or path and a
+token in `GITLAB_TOKEN`.
+
 ## A scripted-pipeline equivalent
 
 ```groovy

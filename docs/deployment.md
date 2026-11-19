@@ -240,7 +240,7 @@ $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-base test-base db check
   database  postgresql+psycopg://test_base@postgres:5432/test_base
   server    PostgreSQL 17.11
-  schema    0005_failure_groups (up to date)
+  schema    0006_quality_gates (up to date)
   ready
 ```
 
@@ -321,7 +321,7 @@ $ test-base init
   server    PostgreSQL 17.11
   schema    empty
   Create Test Base's tables now? [Y/n]:
-  schema    empty → 0005_failure_groups
+  schema    empty → 0006_quality_gates
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you
 
@@ -785,7 +785,7 @@ Check what a database is stamped with — SQLite or PostgreSQL alike:
 $ test-base db check
   database  sqlite+pysqlite:////var/lib/test-base/test-base.db
   server    SQLite 3.46.1
-  schema    0005_failure_groups (up to date)
+  schema    0006_quality_gates (up to date)
   ready
 ```
 

@@ -382,6 +382,18 @@ CI provider, pipeline id and a link to the pipeline, hostname, OS, and who start
 field is optional, because publishers know varying amounts, and the panel shows what it was
 told rather than inventing placeholders.</p>
 
+<h3 id="run-gate">Quality gate</h3>
+
+<p>The run against its project's <a href="features.html#quality-gates">quality gate</a>: the
+verdict a pull request's check showed — <b>Passed</b>, <b>Failed</b>, or <b>Pending</b> while the
+run is still going — and one row per condition, with what it needs, what it got and the reason in
+words. A condition that compares with a baseline names it ("Newly failing vs main"), and one with
+nothing to compare against is <b>Skipped</b> rather than hidden. Under the table, the tests behind
+each number fold open, one click from their pages. The hint beside the title says whose rules
+these are: the project's own gate, or the default — no test failed, and at least one ran. The
+server works all of it out; the card only lays it out, so it cannot disagree with the check on the
+pull request. A server older than quality gates simply shows no card.</p>
+
 <h3 id="run-comparison">Compared with the previous run</h3>
 
 <p>The panel that earns its place. It shows deltas for pass rate, duration and test count,

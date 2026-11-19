@@ -257,6 +257,49 @@ marked fixed that fails again is flagged <b>Regressed</b>. The counts are read f
 never stored, and triage never changes a result. <a href="metrics.html#failure-groups">The
 rules.</a></p>
 
+<h2 id="quality-gates">Quality gates, and the check on the pull request</h2>
+
+<p>A run's status says what happened; a gate says whether that is good enough to merge —
+<b>passed</b>, <b>failed</b>, or <b>pending</b> while the run is still going. Each project sets
+its own, and every number a rule reads is one the dashboard already shows, worked out by the
+server on every request so the run page and the pull request cannot disagree:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Rule</th><th>Passes when</th></tr></thead>
+  <tbody>
+    <tr><td><code>--min-tests</code></td><td>At least this many tests ran — skipped ones did not. 1
+    unless set to 0, so a report that lost every test cannot pass.</td></tr>
+    <tr><td><code>--max-failures</code></td><td>At most this many tests failed, by their last
+    attempt: a flake that passed on a retry did not fail.</td></tr>
+    <tr><td><code>--min-pass-rate</code></td><td>The pass rate is at least this percentage.</td></tr>
+    <tr><td><code>--max-flaky</code></td><td>At most this many tests failed and passed within the
+    run.</td></tr>
+    <tr><td><code>--max-newly-failing</code></td><td>At most this many tests fail that did not fail
+    in the baseline — with <code>--baseline-branch main</code>, the newest finished run on main, so
+    a pull request is not blamed for what main already broke.</td></tr>
+    <tr><td><code>--max-pass-rate-drop</code></td><td>The pass rate fell by at most this many points
+    against the baseline.</td></tr>
+    <tr><td><code>--max-new-failure-groups</code></td><td>At most this many failures never seen in
+    any earlier run.</td></tr>
+    <tr><td><code>--max-regressions</code></td><td>At most this many failures marked fixed came
+    back.</td></tr>
+  </tbody>
+</table></div>
+
+<p>A gate never passes a run that has not finished: a sharded run with a shard still uploading
+has, so far, no failures in the shard that will fail. A comparison with nothing to compare
+against is <em>skipped</em> and shown, never quietly met. A project with no gate of its own is
+judged by the default — no test failed, and at least one ran.</p>
+
+<p><code>test-base gate check --github</code> (or <code>--gitlab</code>) asks for the verdict
+after the tests publish, posts it as a commit status branch protection can require — and, with
+<code>--comment</code>, as one comment kept up to date — and exits with it: 0 passed, 1 failed,
+75 still running. It posts from the CI job, with the job's own token, so the server holds no
+GitHub or GitLab credential and an air-gapped Test Base can gate pull requests too. Changing a
+gate needs an administrator token: the publishing token in CI must not be able to lower the bar
+its own results are judged by. <a href="ci-integrations.html#gate">Wiring it into a
+pipeline.</a></p>
+
 <h2 id="flaky">Flaky detection, two definitions, both written down</h2>
 
 <p>Within a run, a test is flaky when it both failed and succeeded across its attempts in that
@@ -339,9 +382,10 @@ features is a sales document:</p>
   <li>SSO, SAML and SCIM.</li>
   <li>Full multi-tenancy. Every row already carries a <code>workspace_id</code>; there is one
   workspace and no UI to change it.</li>
-  <li>Kubernetes manifests, licence enforcement, notifications and issue-tracker
+  <li>Kubernetes manifests, licence enforcement, server-side notifications and issue-tracker
   integrations. A failure group links to an issue by URL; nothing is created in, or synced
-  with, a tracker.</li>
+  with, a tracker. Pull request checks are posted from CI by <code>test-base gate check</code>;
+  the server itself sends nothing.</li>
 </ul>
 
 <p>Two known limits of the first release are documented rather than hidden: single-process
@@ -363,6 +407,7 @@ write throughput, and an in-process SSE bus that stops one Uvicorn worker from b
 <li class="lvl-2"><a href="#idempotent">Idempotent ingestion, everywhere</a></li>
 <li class="lvl-2"><a href="#comparison">Run comparison against the previous comparable run</a></li>
 <li class="lvl-2"><a href="#failure-groups">Failure groups, and triage that outlives the runs</a></li>
+<li class="lvl-2"><a href="#quality-gates">Quality gates, and the check on the pull request</a></li>
 <li class="lvl-2"><a href="#flaky">Flaky detection, two definitions, both written down</a></li>
 <li class="lvl-2"><a href="#altitudes">Two altitudes, kept apart on purpose</a></li>
 <li class="lvl-2"><a href="#adapters-feature">Formats are plugins, including ours</a></li>

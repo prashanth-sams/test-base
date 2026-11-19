@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import IO, Any, Protocol, runtime_checkable
 
 from test_base.domain.events import DomainEvent
+from test_base.domain.gates import GateRules, ProjectGate
 from test_base.domain.models import (
     Artifact,
     FailureGroupDetail,
@@ -40,6 +41,7 @@ __all__ = [
     "ArtifactSweep",
     "EventBus",
     "EventRepository",
+    "GateRepository",
     "OverviewWindow",
     "RunFilter",
     "RunRepository",
@@ -199,7 +201,22 @@ class RunRepository(Protocol):
         self, test_id: uuid.UUID, *, workspace_id: uuid.UUID, history: int = 30
     ) -> TestDetail | None: ...
 
-    def compare_run(self, run_id: uuid.UUID) -> RunComparison | None: ...
+    def compare_run(
+        self,
+        run_id: uuid.UUID,
+        *,
+        baseline_branch: str | None = None,
+        finished_only: bool = False,
+    ) -> RunComparison | None:
+        """Measure a run against the newest earlier comparable run.
+
+        ``baseline_branch`` looks for that run on another branch — a pull
+        request's against ``main`` — instead of the run's own. ``finished_only``
+        passes over runs still in flight or cancelled: half a baseline's
+        failures compared as if they were all of them is a wrong answer, which
+        a quality gate cannot afford to give.
+        """
+        ...
 
     def facets(self, workspace_id: uuid.UUID) -> dict[str, list[str]]: ...
 
@@ -333,12 +350,26 @@ class FailureRepository(Protocol):
     ) -> FailureGroupSummary | None: ...
 
 
+@runtime_checkable
+class GateRepository(Protocol):
+    """Projects' quality gates. A project without one is judged by the default."""
+
+    def get(self, workspace_id: uuid.UUID, project_key: str) -> ProjectGate | None: ...
+
+    def list(self, workspace_id: uuid.UUID) -> list[ProjectGate]: ...
+
+    def put(self, workspace_id: uuid.UUID, project_key: str, rules: GateRules) -> ProjectGate: ...
+
+    def delete(self, workspace_id: uuid.UUID, project_key: str) -> bool: ...
+
+
 class UnitOfWork(Protocol):
     """Groups repositories into one transactional scope."""
 
     runs: RunRepository
     events: EventRepository
     failures: FailureRepository
+    gates: GateRepository
     artifacts: ArtifactStore
 
     def __enter__(self) -> UnitOfWork: ...

@@ -12,6 +12,7 @@
  *   getOverview(filters)   -> Promise<OverviewSnapshot>
  *   listRuns(filters)      -> Promise<{runs: RunSummary[], total: number, ...}>
  *   getRun(runId)          -> Promise<RunDetail>
+ *   getRunGate(runId)      -> Promise<GateResult>
  *   getTest(testId)        -> Promise<TestDetail>
  *   getFacets()            -> Promise<{teams: [], components: [], ...}>
  *   listFailures(filters, options)        -> Promise<FailureGroupList>

@@ -5,12 +5,13 @@
  * it that matters, and settings in a help page get read and not found — so
  * each page links to the other instead of repeating it.
  *
- * Five sections, each reachable directly at #/help/<id>, so a Settings row, an
+ * Six sections, each reachable directly at #/help/<id>, so a Settings row, an
  * error message or a colleague can point at the paragraph that answers it:
  *
  *   database         SQLite or PostgreSQL, and switching between them
  *   postgres         a PostgreSQL in Docker, for trying it on one machine
  *   tokens           publishing tokens, step by step, per platform
+ *   gates            quality gates: setting one, and checking pull requests
  *   retention        clearing old data: Settings, the terminal, a schedule
  *   troubleshooting  the messages people actually meet, and what fixes each
  *
@@ -31,6 +32,7 @@
     { id: 'database', title: 'Database', icon: 'database' },
     { id: 'postgres', title: 'PostgreSQL in Docker', icon: 'layers' },
     { id: 'tokens', title: 'Publishing tokens', icon: 'shield' },
+    { id: 'gates', title: 'Quality gates', icon: 'check' },
     { id: 'retention', title: 'Retention', icon: 'archive' },
     { id: 'troubleshooting', title: 'Troubleshooting', icon: 'bug' }
   ];
@@ -235,7 +237,7 @@
   function create(ctx) {
     var provider = ctx.provider;
     var platform = guessPlatform();
-    var now = { database: nowLine(), tokens: nowLine(), retention: nowLine() };
+    var now = { database: nowLine(), tokens: nowLine(), gates: nowLine(), retention: nowLine() };
     var links = {};
     var sections = {};
 
@@ -267,8 +269,9 @@
       sections.database = section(SECTIONS[0], databaseBody()),
       sections.postgres = section(SECTIONS[1], postgresBody()),
       sections.tokens = section(SECTIONS[2], tokensBody()),
-      sections.retention = section(SECTIONS[3], retentionBody()),
-      sections.troubleshooting = section(SECTIONS[4], troubleshootingBody())
+      sections.gates = section(SECTIONS[3], gatesBody()),
+      sections.retention = section(SECTIONS[4], retentionBody()),
+      sections.troubleshooting = section(SECTIONS[5], troubleshootingBody())
     ]);
     root.appendChild(el('div', { className: 'help' }, [nav, content]));
 
@@ -448,6 +451,62 @@
       ];
     }
 
+    /* What a gate is, how a project gets one, and the one step that puts its
+     * verdict on a pull request. The rules are listed with the flag that sets
+     * each, because the flag is what a person types. */
+    function gatesBody() {
+      var rules = [
+        ['--min-tests 1', 'At least this many tests ran — skipped ones did not. On unless set to 0, ',
+          'so a report that lost every test cannot pass.'],
+        ['--max-failures 0', 'At most this many tests failed, by their last attempt: a test that ',
+          'passed on a retry did not fail.'],
+        ['--min-pass-rate 95', 'The pass rate is at least this percentage.'],
+        ['--max-flaky 0', 'At most this many tests both failed and passed within the run.'],
+        ['--max-newly-failing 0', 'At most this many tests fail that did not fail in the run it is ',
+          'compared with. Add --baseline-branch main to compare a pull request with main.'],
+        ['--max-pass-rate-drop 2', 'The pass rate fell by at most this many points against that run.'],
+        ['--max-new-failure-groups 0', 'At most this many failures never seen in any earlier run.'],
+        ['--max-regressions 0', 'At most this many failures someone marked fixed came back.']
+      ];
+      return [
+        para(['A quality gate says whether a run is good enough — ', strong('passed'), ', ',
+          strong('failed'), ', or ', strong('pending'), ' while it is still going — by rules ',
+          'each project chooses. The verdict is on every run’s page, and a pipeline can ',
+          'put it on the pull request it tested.'], 'helplead'),
+        now.gates,
+        subhead('Set a project’s gate'),
+        steps([
+          { title: 'Have an administrator token', body: [
+            para(['Changing a gate needs one, so the publishing token in CI cannot lower the bar ',
+              'its own results are judged by. A local server without tokens needs none.']),
+            codeBlock('test-base token create --admin')
+          ] },
+          { title: 'Choose the rules', body: [
+            codeBlock('test-base gate set --project payments-api --min-pass-rate 95 ' +
+              '--max-newly-failing 0 --baseline-branch main'),
+            para(['A project without a gate of its own is judged by the default: no test ',
+              'failed, and at least one ran.'])
+          ] }
+        ]),
+        subhead('Check a pull request'),
+        para(['Once the tests have published, one step asks for the verdict and exits with it — ',
+          code('0'), ' passed, ', code('1'), ' failed, ', code('75'), ' still running — so in ',
+          'any CI the step itself is the gate:']),
+        codeBlock('test-base gate check --project payments-api --run-key "$GITHUB_RUN_ID" --github',
+          'the GitHub step'),
+        para([code('--github'), ' also posts a commit status named ', code('test-base/<project>'),
+          ', which branch protection can require, and ', code('--gitlab'), ' does the same on ',
+          'GitLab. ', code('--comment'), ' keeps one comment on the pull request up to date.']),
+        subhead('The rules'),
+        el('div', { className: 'helpfaq' }, rules.map(function (rule) {
+          return el('div', { className: 'helpfaq__item' }, [
+            el('div', { className: 'helpfaq__q' }, [ui.icon('check', 16), code(rule[0])]),
+            el('div', { className: 'helpfaq__a' }, [para(rule.slice(1))])
+          ]);
+        }))
+      ];
+    }
+
     function troubleshootingBody() {
       var items = [
         {
@@ -506,6 +565,10 @@
       fillNow(now.tokens, server.auth_enabled
         ? ['On this server, publishing ', strong('needs a token'), '.']
         : ['On this server, publishing is ', strong('open'), ' — no token is set.']);
+      fillNow(now.gates, server.admin
+        ? ['On this server, changing a gate ', strong('needs no token'), ' — it is a local server ',
+          'without tokens.']
+        : ['On this server, changing a gate ', strong('needs an administrator token'), '.']);
       fillNow(now.retention, server.admin
         ? ['On this server, ', ui.link('#/settings', 'Settings'), ' ', strong('can'), ' clear data.']
         : ['On this server, Settings ', strong('cannot'), ' clear data — ',

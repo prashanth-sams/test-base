@@ -41,6 +41,7 @@ from test_base.domain.events import (
     TestFinishedData,
     make_event,
 )
+from test_base.domain.gates import GateRules
 from test_base.domain.identity import suite_id as derive_suite_id
 from test_base.domain.identity import test_identity
 from test_base.domain.models import (
@@ -52,6 +53,7 @@ from test_base.domain.models import (
 )
 from test_base.domain.status import RunStatus, TestStatus
 from test_base.logging import get_logger
+from test_base.service.gates import GateService
 from test_base.service.runs import RunService
 from test_base.service.runtime import AppContext
 
@@ -331,6 +333,7 @@ class DemoResult:
     failures: int = 0
     flaky: int = 0
     artifacts: int = 0
+    gate_project: str | None = None
 
 
 def seed_demo(
@@ -375,6 +378,16 @@ def seed_demo(
             result.attempts += stats[1]
             result.failures += stats[2]
             result.flaky += stats[3]
+
+    # One project gets a quality gate of its own, set the way a person sets it,
+    # so a run page shows a gate's verdict and its reasons rather than only the
+    # default. Payments has the most red in it, and its feature-branch runs are
+    # compared with main, as a team gating its pull requests would compare them.
+    gated = PROJECTS[0].key
+    GateService(context).set_gate(
+        gated, GateRules(min_pass_rate=80, max_newly_failing=0, baseline_branch="main")
+    )
+    result.gate_project = gated
 
     if include_live_run:
         project = PROJECTS[0]

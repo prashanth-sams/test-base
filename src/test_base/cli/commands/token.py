@@ -53,8 +53,8 @@ def create(
     if admin:
         typer.secho("  This token may delete data:", bold=True)
         typer.secho(
-            "  It unlocks the Settings page in the dashboard and the /retention endpoints. "
-            "Keep it out of CI.",
+            "  It unlocks the Settings page in the dashboard, the /retention endpoints and "
+            "changing quality gates. Keep it out of CI.",
             fg=typer.colors.YELLOW,
         )
     else:

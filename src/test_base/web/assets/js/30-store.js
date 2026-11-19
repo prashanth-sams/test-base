@@ -89,6 +89,11 @@
       overview: null,
       runs: null,
       run: null,
+      // The run's quality-gate verdict, loaded with the run (see loadRun), and
+      // the error when it did not load — a server too old to have gates says
+      // so with a 404, and the run page simply has no gate card.
+      runGate: null,
+      runGateError: null,
       test: null,
       analytics: null,
       timeline: null,
@@ -365,13 +370,33 @@
     function loadRun(runId, options) {
       if (!runId) { return Promise.resolve(); }
       var token = begin('run');
-      if (!options || !options.keepPrevious) { state.run = null; }
-      return provider.getRun(runId).then(function (detail) {
+      if (!options || !options.keepPrevious) {
+        state.run = null;
+        state.runGate = null;
+        state.runGateError = null;
+      }
+      // Asked for beside the run, never instead of it: a gate that cannot be
+      // evaluated costs the page its gate card, not the run. Both land in one
+      // update, so the page is drawn once rather than redrawn for the card.
+      var gate = provider.getRunGate
+        ? provider.getRunGate(runId).then(function (verdict) {
+          return { verdict: verdict, error: null };
+        }, function (error) {
+          return { verdict: null, error: error };
+        })
+        : Promise.resolve({ verdict: null, error: null });
+      return Promise.all([provider.getRun(runId), gate]).then(function (results) {
         if (token !== tokens.run) { return; }
-        state.run = detail;
+        state.run = results[0];
+        state.runGate = results[1].verdict;
+        state.runGateError = results[1].error;
         settle('run', token, null);
       }, function (error) {
-        if (token === tokens.run) { state.run = null; }
+        if (token === tokens.run) {
+          state.run = null;
+          state.runGate = null;
+          state.runGateError = null;
+        }
         settle('run', token, error);
       });
     }

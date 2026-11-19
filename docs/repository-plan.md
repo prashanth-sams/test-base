@@ -34,14 +34,16 @@ test-base/
 │   │   ├── identity.py         # stable test identity hashing
 │   │   ├── models.py           # Pydantic v2 canonical models (schema_version 1)
 │   │   ├── events.py           # CloudEvents envelope + typed payloads
-│   │   └── metrics.py          # pass rate / failure rate / duration / flaky
+│   │   ├── metrics.py          # pass rate / failure rate / duration / flaky
+│   │   └── gates.py            # quality gates: the rules, and the one function that judges
 │   ├── adapters/               # base.py protocol + registry, canonical_json, junit_xml
 │   ├── storage/                # base.py protocols, db, ORM models, repositories,
 │   │   └── migrations/         # artifacts store, Alembic
 │   ├── service/                # ingest (fold events → rows), queries, event bus
 │   ├── api/                    # FastAPI app, security, public request/response models
-│   ├── cli/                    # Typer app: serve, ingest, publish, demo, prune, token
+│   ├── cli/                    # Typer app: serve, ingest, publish, gate, demo, prune, token
 │   ├── sdk/                    # Python publishing client
+│   ├── checks/                 # a gate's verdict, posted to GitHub / GitLab from CI
 │   ├── demo/                   # realistic seed data
 │   └── web/                    # static dashboard shipped in the wheel
 └── tests/                      # pytest; fixtures/ holds invented reports

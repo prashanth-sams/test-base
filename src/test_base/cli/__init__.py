@@ -7,6 +7,7 @@ business logic::
     test-base serve      start the API and the dashboard
     test-base ingest     import a report into the local store
     test-base publish    send a report to a remote Test Base
+    test-base gate       check a run against its project's quality gate; keep the gates
     test-base demo       fill the store with realistic sample data
     test-base prune      delete runs older than a retention cutoff
     test-base db         check the configured database and migrate it
@@ -80,6 +81,7 @@ def _register() -> None:
         db,
         demo,
         formats,
+        gate,
         ingest,
         prune,
         publish,
@@ -97,6 +99,11 @@ def _register() -> None:
     app.command("demo", help="Populate the store with realistic sample data.")(demo.demo)
     app.command("prune", help="Delete runs older than a retention cutoff.")(prune.prune)
     app.command("formats", help="List the installed report adapters.")(formats.formats)
+    app.add_typer(
+        gate.app,
+        name="gate",
+        help="Check a run against its project's quality gate; keep the gates.",
+    )
     app.add_typer(token.app, name="token", help="Create and hash API tokens.")
     app.add_typer(db.app, name="db", help="Check the configured database and migrate it.")
 

@@ -45,6 +45,7 @@ checks it answers, creates the tables and remembers the choice for every command
 - **Flakiness you can see.** A retry is a new attempt, never an overwrite; flaky tests are caught within a run and across runs.
 - **Every run compared.** Against the previous comparable run: newly failing, newly passing, still failing.
 - **Failures, grouped and triaged.** One row per distinct failure across tests and runs, with an owner, an issue link and a verdict that outlives the runs — and *Regressed* when a fixed one comes back.
+- **Quality gates on every pull request.** Each project sets the bar — a pass rate, nothing newly failing against `main`, no new kind of failure — and one CI step puts the verdict on the GitHub pull request or GitLab merge request, and fails when the gate does.
 - **Stable test identity.** A test keeps its history when it is reordered, moved or run on another machine.
 - **Safe to retry.** Repost an event, a batch or a whole report — nothing duplicates, no count moves.
 - **Secure by default.** Loopback-only bind, hashed tokens, hardened XML parsing, a strict CSP.
@@ -163,7 +164,35 @@ curl -X POST "$BASE/api/v1/runs/$RUN/events" -H 'content-type: application/json'
 curl -X POST "$BASE/api/v1/runs/$RUN/finish" -H 'content-type: application/json' -d '{}'
 ```
 
-Worked pipelines: [GitHub Actions](https://github.com/prashanth-sams/test-base/blob/main/docs/ci/github-actions.md) · [Jenkins](https://github.com/prashanth-sams/test-base/blob/main/docs/ci/jenkins.md). Every endpoint: [REST API](https://github.com/prashanth-sams/test-base/blob/main/docs/api.md).
+Worked pipelines: [GitHub Actions](https://github.com/prashanth-sams/test-base/blob/main/docs/ci/github-actions.md) · [GitLab CI](https://github.com/prashanth-sams/test-base/blob/main/docs/ci/gitlab.md) · [Jenkins](https://github.com/prashanth-sams/test-base/blob/main/docs/ci/jenkins.md). Every endpoint: [REST API](https://github.com/prashanth-sams/test-base/blob/main/docs/api.md).
+
+## Gate pull requests
+
+Give a project a quality gate once — with an administrator token, so the
+publishing token in CI cannot lower its own bar:
+
+```shell
+test-base gate set --project payments-api --url https://test-base.internal \
+  --min-pass-rate 95 --max-newly-failing 0 --baseline-branch main
+```
+
+Then, after the tests have published, one step asks for the run's verdict, posts
+it to the pull request as a commit status branch protection can require, and
+exits with it — `0` passed, `1` failed, `75` still running:
+
+```shell
+test-base gate check --project payments-api --run-key "$GITHUB_RUN_ID" \
+  --url https://test-base.internal --wait 10m --github --comment
+```
+
+`--gitlab` does the same on a merge request. The verdict is worked out by the
+server from the stored results — every shard, each test's last attempt, compared
+with `main` so a pull request is not blamed for what `main` already broke — and
+the run's page shows the same verdict with every condition behind it. The check
+is posted from CI with CI's own token: the server holds no GitHub or GitLab
+credential and makes no outbound call. Without a gate of its own, a project is
+judged by the default: no test failed, and at least one ran. Every rule:
+[quality gates](https://github.com/prashanth-sams/test-base/blob/main/docs/quality-gates.md).
 
 ## Run it for a team
 
@@ -213,18 +242,20 @@ Threat model and hardening: [SECURITY.md](https://github.com/prashanth-sams/test
 | [Canonical schemas](https://github.com/prashanth-sams/test-base/blob/main/docs/schemas/README.md) | The versioned wire contract |
 | [Event contract](https://github.com/prashanth-sams/test-base/blob/main/docs/events.md) | The CloudEvents envelope and every event type |
 | [Metrics](https://github.com/prashanth-sams/test-base/blob/main/docs/metrics.md) | Every formula, exactly |
+| [Quality gates](https://github.com/prashanth-sams/test-base/blob/main/docs/quality-gates.md) | Every rule, and the checks on GitHub and GitLab |
 | [Adapter guide](https://github.com/prashanth-sams/test-base/blob/main/docs/adapters.md) | Writing and publishing a format plugin |
 | [Deployment](https://github.com/prashanth-sams/test-base/blob/main/docs/deployment.md) | Docker, PostgreSQL, reverse proxies, backups |
 | [Scaling](https://github.com/prashanth-sams/test-base/blob/main/docs/scaling.md) | Where the ceilings are, and what lifts them |
 | [Security](https://github.com/prashanth-sams/test-base/blob/main/docs/security.md) | Threat model and hardening |
-| Decisions | [Architecture](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0001-architecture.md) · [Retention](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0002-data-retention.md) · [No offline export](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0003-drop-the-offline-export.md) · [PostgreSQL](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0004-postgresql.md) |
+| Decisions | [Architecture](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0001-architecture.md) · [Retention](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0002-data-retention.md) · [No offline export](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0003-drop-the-offline-export.md) · [PostgreSQL](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0004-postgresql.md) · [Quality gates](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0005-quality-gates.md) |
 | [Contributing](https://github.com/prashanth-sams/test-base/blob/main/CONTRIBUTING.md) | Setup, layering rules, releases |
 
 ## Not in scope yet
 
 Test authoring, test execution, AI failure analysis, SSO/SAML, multi-tenancy,
-Kubernetes manifests and notifications — deliberately, with the extension points
-left in place.
+Kubernetes manifests and server-side notifications — deliberately, with the
+extension points left in place. (Pull request checks are posted from CI by
+`test-base gate check`; the server itself still sends nothing.)
 
 ## Licence
 

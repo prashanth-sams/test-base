@@ -34,6 +34,7 @@ __all__ = [
     "get_run_service",
     "is_admin",
     "require_admin",
+    "require_gate_admin",
     "require_read",
     "require_write",
 ]
@@ -159,6 +160,26 @@ def require_admin(
         "this endpoint needs an administrator token. Create one with "
         "`test-base token create --admin` and set TEST_BASE_ADMIN_TOKEN_HASHES, "
         "or run `test-base prune` on the host."
+    )
+
+
+def require_gate_admin(
+    request: Request,
+    authorization: Annotated[str | None, Header()] = None,
+    x_api_key: Annotated[str | None, Header()] = None,
+) -> None:
+    """Guard changes to a quality gate: the admin scope, by :func:`is_admin`'s rules.
+
+    The publishing token lives in every repository's CI settings, and a token
+    that can post a run must not also be able to lower the bar that run is
+    judged by — any more than it may delete a year of them (ADR-0005 D2).
+    """
+    if is_admin(request, authorization, x_api_key):
+        return
+    raise AuthorizationError(
+        "changing a quality gate needs an administrator token: the publishing token must "
+        "not be able to lower the bar its own results are judged by. Create one with "
+        "`test-base token create --admin` and set TEST_BASE_ADMIN_TOKEN_HASHES."
     )
 
 

@@ -405,6 +405,13 @@
       return request('runs/' + encodeURIComponent(runId));
     };
 
+    /* The run's verdict against its project's quality gate. Computed by the
+     * server from the stored results — never here — so the page and the pull
+     * request's check cannot disagree (test_base.domain.gates). */
+    self.getRunGate = function (runId) {
+      return request('runs/' + encodeURIComponent(runId) + '/gate');
+    };
+
     self.getTest = function (testId) {
       return request('tests/' + encodeURIComponent(testId));
     };
