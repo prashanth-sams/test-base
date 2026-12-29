@@ -1,10 +1,11 @@
 """``test-base prune`` — delete runs older than the operator wants to keep.
 
-The only destructive command in the CLI, and the only way to delete anything at
-all: there is deliberately no REST equivalent, because authentication has two
-scopes and ``require_write`` is the one every CI publisher token holds. A prune
-endpoint behind it would let a token that lives in a repository's CI settings
-delete a year of history (ADR-0002 D8).
+Deletes runs on the host, against the database directly. Over HTTP the same
+service answers ``POST /api/v1/retention/prune``, behind the ``admin`` role and
+never the write token every CI publisher holds: a token that lives in a
+repository's CI settings must not be able to delete a year of history (ADR-0002
+D8). Either way, the prune is recorded in the audit log, which pruning runs never
+touches (ADR-0006 D6).
 
 Nothing sweeps on its own. ``TEST_BASE_RETENTION_DAYS`` is the default cutoff for
 *this command*, and a retention policy is this command in a cron entry — put at

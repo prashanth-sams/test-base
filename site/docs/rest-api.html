@@ -119,7 +119,8 @@ and <code>/api/redoc</code>.</p>
 <h2 id="auth">Authentication</h2>
 
 <p>Off by default, because the default bind is loopback. It turns itself on as soon as any
-token is configured. Then every <em>write</em> needs one:</p>
+token that is not an administrator token exists — in the environment or in the token store.
+Then every <em>write</em> needs one:</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
 <pre><code>curl -H "Authorization: Bearer $TEST_BASE_TOKEN" …
@@ -129,19 +130,79 @@ curl -H "X-API-Key: $TEST_BASE_TOKEN" …          # same token, same check</cod
 <p><code>X-API-Key</code> is accepted because a surprising number of CI systems make it
 awkward to set an <code>Authorization</code> header on a generic HTTP step.</p>
 
+<p>A token from <code>test-base token create --label ci</code> lives in the environment, as a
+hash in <code>TEST_BASE_API_TOKEN_HASHES</code>: revoking it means removing the hash and
+restarting (<a href="security.html#tokens">Security</a> shows the command's output). Give it a
+name instead and it is kept in the database — it can be limited to some projects and roles,
+can expire, shows when it was last used, and is refused from the next request once
+revoked:</p>
+
+<div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
+<pre><code>$ test-base token create --name ci-payments --project 'payments-*' --expires 90d
+$ test-base token revoke ci-payments</code></pre>
+</div>
+
+<p>Run that where the server runs — it writes to the server's database, like
+<code>prune</code> — or issue one over HTTP with
+<a href="#tokens-create"><code>POST /api/v1/tokens</code></a>. A stored token reads
+<code>ths_&lt;12 hex&gt;_&lt;43 alphanumerics&gt;</code>, so the server finds its one row by the
+id.</p>
+
 <p>Reads stay open even with authentication on — the common deployment is "anyone in the
 team may look, only CI may write". Set
-<code>TEST_BASE_REQUIRE_AUTH_FOR_READS=true</code> to close them too.</p>
+<code>TEST_BASE_REQUIRE_AUTH_FOR_READS=true</code> to close them too. Even then, a caller with a
+role on one project reads every project: reads are not scoped by project yet
+(<a href="security.html#no-authorization">Security</a>).</p>
 
-<p>Triage — <code>PATCH /api/v1/failures/{fingerprint}</code> — is a write too. It never
-changes a result, so a team whose dashboard readers do the triaging may set
-<code>TEST_BASE_OPEN_TRIAGE=true</code>, which opens that one endpoint to everyone who can
-read, and nothing else.</p>
+<h3 id="roles">Roles</h3>
 
-<p>Retention and changing a quality gate need an <em>administrator</em> token, a separate list
-(<code>TEST_BASE_ADMIN_TOKEN_HASHES</code>): the publishing token lives in every repository's CI
-settings, and must not be able to delete a year of runs or lower the bar its own results are
-judged by.</p>
+<p>What a caller may do is a set of roles, each on a project pattern — a key, a prefix ending
+in <code>*</code> such as <code>payments-*</code>, or <code>*</code> for every project:</p>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Role</th><th>Allows</th></tr></thead>
+  <tbody>
+    <tr><td><code>read</code></td><td>Reading results. Only meaningful when <code>TEST_BASE_REQUIRE_AUTH_FOR_READS=true</code>: reads are open otherwise.</td></tr>
+    <tr><td><code>publish</code></td><td>Imports, opening and finishing runs, events and artifacts — for its projects.</td></tr>
+    <tr><td><code>triage</code></td><td><code>PATCH /failures/{fingerprint}</code> — for its projects.</td></tr>
+    <tr><td><code>maintain</code></td><td>Triage, plus <code>PUT</code> and <code>DELETE /gates/{project_key}</code> — for its projects.</td></tr>
+    <tr><td><strong><code>admin</code></strong></td><td>Everything, on every project: <code>/retention/*</code> — the only endpoints that delete runs — the token store, grants and the audit log.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p><code>publish</code>, <code>triage</code> and <code>maintain</code> include <code>read</code>;
+<code>maintain</code> includes <code>triage</code>. A token never holds both
+<code>publish</code> and <code>maintain</code>: the credential that posts a project's results
+must not be able to lower the bar they are judged by. Issuing one is a 422.</p>
+
+<p>Tokens from the environment keep the powers they always had: a write token
+(<code>TEST_BASE_API_TOKEN_HASHES</code>) holds <code>publish</code> and <code>triage</code> on
+every project, an admin token (<code>TEST_BASE_ADMIN_TOKEN_HASHES</code>) holds
+<code>admin</code>. Admin is a separate list, not a flag on a write token, because the write
+token is the one that lives in every repository's CI settings and gets copied between projects.
+A credential that can post a test result must not also be able to delete a year of them.</p>
+
+<div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
+<pre><code>$ test-base token create --admin                     # for the environment
+$ test-base token create --name ops --admin          # in the token store
+$ test-base token create --name pay-lead --role maintain --project payments-api</code></pre>
+</div>
+
+<p>Triage annotates a failure and never changes a result, so a team whose dashboard readers do
+the triaging may set <code>TEST_BASE_OPEN_TRIAGE=true</code>, which hands <code>triage</code> on
+every project to everyone who can read, and nothing else.</p>
+
+<p>An unauthenticated <strong>loopback</strong> instance is admin without a token — anyone who
+can reach that port can already run <code>test-base prune</code> on the host. A public bind with
+<code>--insecure-no-auth</code> is not: writes are open there, deletes and gates are not.</p>
+
+<p>People can be callers too: a person a trusted reverse proxy signs in, or a browser signed in
+with a token (<a href="#session"><code>POST /api/v1/session</code></a>). A write carried only by
+a session cookie or a proxy's header must come from this site —
+<code>Sec-Fetch-Site: same-origin</code>, or a matching <code>Origin</code> — or it is refused
+with a 403; see <a href="security.html#same-origin">Security</a>.</p>
 
 <h2 id="errors">Errors</h2>
 
@@ -161,7 +222,7 @@ parser:</p>
   <thead><tr><th>Status</th><th><code>error</code></th><th>Means</th></tr></thead>
   <tbody>
     <tr><td>401</td><td><code>unauthorized</code></td><td>Missing, malformed or wrong token. The message is identical for all three on purpose.</td></tr>
-    <tr><td>403</td><td><code>forbidden</code></td><td>Authenticated but not allowed.</td></tr>
+    <tr><td>403</td><td><code>forbidden</code></td><td>The caller lacks the role. <code>detail.needed</code> names the role and <code>detail.project</code> the project, when there is one; a cross-site write that only a session cookie or a proxy's header would have authorized has <code>needed: same-origin</code>.</td></tr>
     <tr><td>404</td><td><code>not_found</code></td><td>No such run, test or artifact.</td></tr>
     <tr><td>409</td><td><code>conflict</code></td><td>A write contradicted one that already landed.</td></tr>
     <tr><td>413</td><td><code>payload_too_large</code></td><td>Over a configured size limit.</td></tr>
@@ -179,6 +240,13 @@ parser:</p>
 optional <code>X-Idempotency-Key</code> header. Reposting returns
 <code>applied: 0</code> and moves no count. Retry freely — CI steps get retried, and a
 network timeout after the server already committed is a normal Tuesday.</p>
+
+<h2 id="request-ids">Request ids</h2>
+
+<p>Every response carries <code>X-Request-ID</code>: the one a proxy sent, when it looks like
+one — up to 64 of <code>A–Z a–z 0–9 . _ : -</code> — otherwise a new one. The
+<a href="#audit">audit log</a> records it, so an entry can be matched with the proxy's own log
+line for the same request.</p>
 
 <h2 id="healthz">GET /healthz</h2>
 
@@ -554,7 +622,9 @@ deleted is still found, with its triage and zero occurrences.</p>
 <code>owner</code>, <code>issue_url</code> and <code>note</code>. <code>status</code> can
 only be set — <code>untriaged</code> takes a verdict back — and <code>fixed</code> starts
 the clock after which a failure is a regression. <code>issue_url</code> must be
-<code>http://</code> or <code>https://</code>.</p>
+<code>http://</code> or <code>https://</code>. Needs <code>triage</code> on the group's project
+(<a href="#roles">Roles</a>), unless the server runs with
+<code>TEST_BASE_OPEN_TRIAGE=true</code>.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
 <pre><code>$ curl -s -X PATCH "$BASE/api/v1/failures/4e532a97a798b53c" \
@@ -563,7 +633,8 @@ the clock after which a failure is a regression. <code>issue_url</code> must be
 </div>
 
 <p>The answer is the group as listed. Triage never changes a result: an ignored failure
-still fails its run.</p>
+still fails its run. Each change is recorded with who made it, field by field, in the
+failure's <a href="#history">history</a>.</p>
 
 <h2 id="gate">GET /api/v1/runs/{run_id}/gate</h2>
 
@@ -597,7 +668,9 @@ against: the newest finished comparable run that started earlier, on the gate's
 <p>The gate a project's runs are judged by — its own, or the default (<code>configured</code>
 says which); <code>GET /api/v1/gates</code> lists every project that has one. <code>PUT</code>
 replaces the gate with exactly the rules sent, and <code>DELETE</code> returns the project to the
-default gate. Both need the admin scope.</p>
+default gate. Both need <code>maintain</code> on the project, or <code>admin</code>
+(<a href="#roles">Roles</a>): a role no publishing token can hold, because the publishing token
+must not be able to lower the bar its own results are judged by.</p>
 
 <div class="codeblock" data-lang="shell"><div class="codeblock__head"><span class="codeblock__lang">shell</span></div>
 <pre><code>$ curl -s -X PUT "$BASE/api/v1/gates/payments-api" \
@@ -609,7 +682,9 @@ default gate. Both need the admin scope.</p>
 <code>min_pass_rate</code>, <code>max_flaky</code>, <code>max_newly_failing</code>,
 <code>max_pass_rate_drop</code>, <code>max_new_failure_groups</code> and
 <code>max_regressions</code>, plus <code>baseline_branch</code>. A misspelt rule, a threshold out of
-range, or a gate with no rule at all is a 422 — never a rule silently dropped.</p>
+range, or a gate with no rule at all is a 422 — never a rule silently dropped. 403 without
+<code>maintain</code> on the project. Who changed a gate, and from what, is in its
+<a href="#history">history</a>.</p>
 
 <h2 id="projects">GET /api/v1/projects</h2>
 
@@ -656,6 +731,203 @@ should send the last <code>id:</code> it saw.</p>
 The most common cause is a reverse proxy buffering the response. Test Base sends
 <code>X-Accel-Buffering: no</code>, but nginx needs <code>proxy_buffering off;</code> said
 explicitly — see <a href="deployment.html#proxy">Deployment</a>.</div>
+
+<h2 id="me">GET /api/v1/me</h2>
+
+<p>Who the server thinks is asking, and what it may do. Open to every caller, including the
+anonymous one: "who am I" is the question a refused request makes you ask. The dashboard reads
+it once and shows a form only to someone who can submit it.</p>
+
+<div class="codeblock" data-lang="shell" data-caption="Real response"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Real response</span></div>
+<pre><code>$ curl -s "$BASE/api/v1/me" -H "Authorization: Bearer $TEST_BASE_TOKEN" | jq -c
+{"id":"token:58818eae0daf","name":"ci-payments","via":"token","grants":[{"role":"publish","project":"payments-*"},{"role":"triage","project":"payments-*"}],"groups":[],"admin":false,"authenticated":true}</code></pre>
+</div>
+
+<p><code>via</code> says how the caller proved itself, and <code>id</code> is the name the
+audit log keys on:</p>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th><code>via</code></th><th>Who</th><th><code>id</code></th></tr></thead>
+  <tbody>
+    <tr><td><code>token</code></td><td>A token from the token store.</td><td><code>token:&lt;id&gt;</code></td></tr>
+    <tr><td><code>env</code></td><td>A token from the environment.</td><td><code>env:&lt;salt&gt;</code>, or <code>env-admin:&lt;salt&gt;</code> for an admin token</td></tr>
+    <tr><td><code>proxy</code></td><td>A person a trusted reverse proxy signed in.</td><td><code>user:&lt;login&gt;</code></td></tr>
+    <tr><td><code>session</code></td><td>A browser signed in with a token.</td><td>The token's own id</td></tr>
+    <tr><td><code>loopback</code></td><td>Anyone, on a loopback server without tokens — an administrator.</td><td><code>local</code></td></tr>
+    <tr><td><code>open</code></td><td>Nobody: <code>authenticated</code> is false.</td><td><code>anonymous</code></td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2 id="session">POST and DELETE /api/v1/session</h2>
+
+<p>Sign a browser in with a token, and out again. The answer to <code>POST</code> is the
+principal, as <a href="#me"><code>/me</code></a> gives it, and a cookie the page cannot
+read:</p>
+
+<div class="codeblock" data-lang="shell" data-caption="Real response, with the cookie value elided"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Real response, with the cookie value elided</span></div>
+<pre><code>$ curl -si -X POST "$BASE/api/v1/session" -H 'content-type: application/json' \
+    -d "{\"token\": \"$TEST_BASE_ADMIN_TOKEN\"}" | grep -i set-cookie
+set-cookie: test_base_session=Mz8Y_KQgjA3d…T59EY5yQiTQ; expires=Fri, 20 Nov 2026 08:29:31 GMT; HttpOnly; Max-Age=43200; Path=/; SameSite=strict</code></pre>
+</div>
+
+<p>The session acts as the token — its grants, its name in the audit log, with
+<code>via: session</code> — for <code>TEST_BASE_SESSION_HOURS</code> (12), and ends at once
+when the token is revoked or expires. The server keeps a SHA-256 of the cookie, never the
+cookie, and never the token. <code>Secure</code> is added when the browser reached the server
+over HTTPS — behind a <a href="deployment.html#trusted-proxies">trusted proxy</a>, by
+<code>X-Forwarded-Proto</code>.</p>
+
+<p>401 for a token the server does not accept; 403 when a browser says the request came from
+another site. <code>DELETE</code> ends this browser's session and clears the cookie; signing
+out when not signed in is not an error. Both are recorded, as <code>session.started</code> and
+<code>session.ended</code>.</p>
+
+<h2 id="tokens">GET /api/v1/tokens</h2>
+
+<p>Every token, for the <strong><code>admin</code></strong> role: the stored ones, revoked
+included, then the ones in the environment, named by the salt of their hash. Nothing that can
+give a token back is ever stored, so none is ever listed.</p>
+
+<div class="codeblock" data-lang="shell" data-caption="Real response"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Real response</span></div>
+<pre><code>$ curl -s "$BASE/api/v1/tokens" -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" | jq -c '.tokens[]'
+{"id":"58818eae0daf","name":"ci-payments","source":"stored","grants":[{"role":"publish","project":"payments-*"},{"role":"triage","project":"payments-*"}],"state":"active","created_at":"2026-11-19T20:29:31.415745Z","created_by":"env-admin:ed4c640c","expires_at":"2027-02-17T20:29:31.415707Z","revoked_at":null,"last_used_at":null}
+{"id":"env-admin:ed4c640c","name":"env-admin:ed4c640c","source":"environment","grants":[{"role":"admin","project":"*"}],"state":"active","created_at":null,"created_by":null,"expires_at":null,"revoked_at":null,"last_used_at":"2026-11-19T20:29:31.455976Z"}</code></pre>
+</div>
+
+<p><code>state</code> is <code>active</code>, <code>expired</code> or <code>revoked</code>. A
+stored token's <code>last_used_at</code> is written once a minute rather than on every request,
+so that authentication never queues behind a write — it can trail by that much. An environment
+token's is known only to the running process.</p>
+
+<h3 id="tokens-create">POST /api/v1/tokens</h3>
+
+<p>Issue a stored token. <strong><code>admin</code> role.</strong> Answers 201, and the answer
+is the only place the token ever appears:</p>
+
+<div class="codeblock" data-lang="shell" data-caption="Real response, with the token's secret elided"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Real response, with the token's secret elided</span></div>
+<pre><code>$ curl -s -X POST "$BASE/api/v1/tokens" -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" \
+    -H 'content-type: application/json' \
+    -d '{"name": "ci-payments", "projects": ["payments-*"], "expires_in": "90d"}' | jq -c
+{"token":"ths_58818eae0daf_onI0b9Ye…Njd8J8Ey","info":{"id":"58818eae0daf","name":"ci-payments","source":"stored","grants":[{"role":"publish","project":"payments-*"},{"role":"triage","project":"payments-*"}],"state":"active","created_at":"2026-11-19T20:29:31.415745Z","created_by":"env-admin:ed4c640c","expires_at":"2027-02-17T20:29:31.415707Z","revoked_at":null,"last_used_at":null}}</code></pre>
+</div>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Field</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td><code>name</code></td><td><strong>Required.</strong> Unique among tokens that are not revoked; a revoked token gives its name up.</td></tr>
+    <tr><td><code>roles</code></td><td><code>read</code>, <code>publish</code>, <code>triage</code>, <code>maintain</code>. Empty means <code>publish</code> and <code>triage</code>.</td></tr>
+    <tr><td><code>projects</code></td><td>Project keys, or prefixes ending in <code>*</code>. Empty means every project. Every role applies to every pattern.</td></tr>
+    <tr><td><code>admin</code></td><td><code>true</code> for an administrator token, with no <code>roles</code> or <code>projects</code>.</td></tr>
+    <tr><td><code>expires_in</code></td><td><code>12h</code>, <code>90d</code>, <code>2w</code>, <code>6m</code>, <code>1y</code> — the grammar of <code>prune --older-than</code>. Empty: never.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>409 when the name is taken; 422 for <code>publish</code> with <code>maintain</code>, an
+<code>admin</code> with anything else, or a pattern or duration that cannot be read. Issuing a
+token that is not an admin token turns authentication on, if it was off.</p>
+
+<h3 id="tokens-revoke">DELETE /api/v1/tokens/{token}</h3>
+
+<p>Revoke a stored token, by name or id. <strong><code>admin</code> role.</strong> It is refused
+from the next request — no restart — and every dashboard session it opened ends with it. The
+answer is the token as listed; revoking a revoked token answers it again, unchanged. 404 for an
+unknown token; 422 for an environment token, which only the environment can take away.</p>
+
+<h2 id="access">GET, POST and DELETE /api/v1/access</h2>
+
+<p>Grants for people and groups, for the <strong><code>admin</code></strong> role. A person is
+<code>user:&lt;login&gt;</code> — as the proxy's <code>TEST_BASE_IDENTITY_HEADER</code> names
+them, lower-cased — and a group <code>group:&lt;name&gt;</code>, as its
+<code>TEST_BASE_IDENTITY_GROUPS_HEADER</code> lists it. Setting the proxy up is in
+<a href="deployment.html#proxy-sign-in">Deployment</a>.</p>
+
+<div class="codeblock" data-lang="shell" data-caption="Real response"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Real response</span></div>
+<pre><code>$ curl -s -X POST "$BASE/api/v1/access" -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" \
+    -H 'content-type: application/json' \
+    -d '{"subject": "group:payments-qa", "role": "triage", "project": "payments-*"}' | jq -c
+{"grants":[{"subject":"group:payments-qa","role":"triage","project":"payments-*","created_at":"2026-11-19T20:29:31.490302Z","created_by":"env-admin:ed4c640c"}]}
+$ curl -s -X DELETE "$BASE/api/v1/access?subject=group:payments-qa&amp;role=triage&amp;project=payments-*" \
+    -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN"</code></pre>
+</div>
+
+<p><code>DELETE</code> names the grant in the query string; <code>project</code> is
+<code>*</code> when left out. Every answer is the whole list. A token's grants are not here:
+they are fixed when it is issued, and changing them is revoking it and issuing another, which
+leaves both in the audit log.</p>
+
+<h2 id="audit">GET /api/v1/audit</h2>
+
+<p>The audit log, newest first, for the <strong><code>admin</code></strong> role. Every entry
+was written in the same transaction as the change it records, so an entry exists if and only if
+the change was saved.</p>
+
+<div class="codeblock" data-lang="shell" data-caption="Real response"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Real response</span></div>
+<pre><code>$ curl -s "$BASE/api/v1/audit?limit=2" -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" | jq -c '.entries[], .next_cursor'
+{"id":3,"at":"2026-11-19T20:29:31.448711Z","actor_id":"token:58818eae0daf","actor_name":"ci-payments","via":"token","action":"access.denied","project_key":"ledger-worker","target_type":null,"target_id":null,"changes":{"needed":"publish"},"request_id":"0863bd2d40304a41bcdda6501ea34102","client":"203.0.113.9","user_agent":"curl/8.7.1"}
+{"id":2,"at":"2026-11-19T20:29:31.446270Z","actor_id":"token:58818eae0daf","actor_name":"ci-payments","via":"token","action":"run.opened","project_key":"payments-api","target_type":"run","target_id":"dc6a2fdd-662d-5100-b9a3-234646bbd669","changes":{"test_type":"other","run_key":"build-812"},"request_id":"8f14e45f-ceea-467a","client":"203.0.113.9","user_agent":"curl/8.7.1"}
+2</code></pre>
+</div>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Parameter</th><th>Filters on</th></tr></thead>
+  <tbody>
+    <tr><td><code>since</code>, <code>until</code></td><td>RFC 3339 instants, with an offset: at or after, and before.</td></tr>
+    <tr><td><code>actor</code></td><td>A principal id (<code>token:…</code>, <code>env:…</code>, <code>user:…</code>) or a name.</td></tr>
+    <tr><td><code>action</code></td><td>Repeat it, or comma-separate.</td></tr>
+    <tr><td><code>project</code>, <code>target_type</code>, <code>target_id</code></td><td><code>target_type</code> is <code>run</code>, <code>failure_group</code>, <code>gate</code>, <code>token</code>, <code>grant</code>, <code>retention</code> or <code>audit</code>.</td></tr>
+    <tr><td><code>before</code></td><td>The previous page's <code>next_cursor</code>. It is <code>null</code> on the last page.</td></tr>
+    <tr><td><code>limit</code></td><td>1–500, default 100.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h3 id="audit-actions">What is recorded</h3>
+
+<div class="tablewrap">
+<table>
+  <thead><tr><th>Action</th><th>Written when</th></tr></thead>
+  <tbody>
+    <tr><td><code>run.opened</code></td><td><code>POST /runs</code> created a run, or a batch of events did.</td></tr>
+    <tr><td><code>run.published</code></td><td>A principal sent events or an artifact to a run for the first time. Later batches from the same principal are not recorded — the SDK sends one event per test.</td></tr>
+    <tr><td><code>run.finished</code></td><td>A finish, or a shard's finish, was applied.</td></tr>
+    <tr><td><code>import.created</code></td><td>An import wrote anything — over HTTP, or <code>test-base ingest</code> on the host. A replay is not recorded.</td></tr>
+    <tr><td><code>failure.triaged</code></td><td>A triage changed something: each field as <code>{"from", "to"}</code>.</td></tr>
+    <tr><td><code>gate.set</code>, <code>gate.cleared</code></td><td>A gate changed: the rules <code>before</code> and <code>after</code>.</td></tr>
+    <tr><td><code>retention.started</code>, <code>retention.pruned</code></td><td>A prune deleted its first batch (the policy), and finished (the totals) — so a prune that stops halfway still leaves a record.</td></tr>
+    <tr><td><code>audit.pruned</code></td><td><code>test-base audit prune</code> deleted entries: the cutoff and the count.</td></tr>
+    <tr><td><code>token.created</code>, <code>token.revoked</code></td><td>The token store changed.</td></tr>
+    <tr><td><code>access.granted</code>, <code>access.removed</code></td><td>A grant for a person or group changed.</td></tr>
+    <tr><td><code>session.started</code>, <code>session.ended</code></td><td>A browser signed in or out.</td></tr>
+    <tr><td><code>access.denied</code></td><td>A known caller was refused with a 403 — at most once a minute per caller, role and project. Unknown tokens (401) are never recorded; they are usually scanners.</td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Reads are never recorded: a dashboard polls, and a row per read would bury every write.
+Strings in <code>changes</code> and the user agent pass through the same
+<a href="security.html#redaction">redactor</a> as test output. Pruning runs never deletes an
+entry; only <code>test-base audit prune --older-than …</code> does, and it records itself.</p>
+
+<h2 id="history">GET /api/v1/runs/{run_id}/history</h2>
+
+<p>Who opened, published to and finished one run: the audit entries whose target is it, newest
+first. A read, as open as every other — whoever may read the run may read who wrote it.</p>
+
+<div class="codeblock" data-lang="shell" data-caption="Real response"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Real response</span></div>
+<pre><code>$ curl -s "$BASE/api/v1/runs/$RUN/history" | jq -c '.entries[] | [.action, .actor_name, .via]'
+["run.opened","ci-payments","token"]</code></pre>
+</div>
+
+<p><code>GET /api/v1/failures/{fingerprint}/history</code> and
+<code>GET /api/v1/gates/{project_key}/history</code> answer the same for a failure group's
+triage and a project's gate. They are where "published by", "marked fixed by" and "last changed
+by" on the run, failure and gate panels come from. Who did what lives in the audit log, not on
+the results, so the wire contract — and every SDK already reading it — is unchanged.</p>
 <nav class="pagenav" aria-label="Pagination">
 <a class="pagenav__prev" href="../docs/configuration.html"><span>&larr;&nbsp;Previous</span><b>Configuration</b></a>
 <a class="pagenav__next" href="../docs/python-sdk.html"><span>Next&nbsp;&rarr;</span><b>Python SDK</b></a>
@@ -667,6 +939,7 @@ explicitly — see <a href="deployment.html#proxy">Deployment</a>.</div>
 <li class="lvl-2"><a href="#auth">Authentication</a></li>
 <li class="lvl-2"><a href="#errors">Errors</a></li>
 <li class="lvl-2"><a href="#idempotency">Idempotency</a></li>
+<li class="lvl-2"><a href="#request-ids">Request ids</a></li>
 <li class="lvl-2"><a href="#healthz">GET /healthz</a></li>
 <li class="lvl-2"><a href="#imports">POST /api/v1/imports</a></li>
 <li class="lvl-2"><a href="#adapters-endpoint">GET /api/v1/adapters</a></li>
@@ -682,6 +955,12 @@ explicitly — see <a href="deployment.html#proxy">Deployment</a>.</div>
 <li class="lvl-2"><a href="#gate">GET /api/v1/runs/{run_id}/gate</a></li>
 <li class="lvl-2"><a href="#projects">GET /api/v1/projects</a></li>
 <li class="lvl-2"><a href="#events-stream">GET /api/v1/events/stream</a></li>
+<li class="lvl-2"><a href="#me">GET /api/v1/me</a></li>
+<li class="lvl-2"><a href="#session">POST and DELETE /api/v1/session</a></li>
+<li class="lvl-2"><a href="#tokens">GET /api/v1/tokens</a></li>
+<li class="lvl-2"><a href="#access">GET, POST and DELETE /api/v1/access</a></li>
+<li class="lvl-2"><a href="#audit">GET /api/v1/audit</a></li>
+<li class="lvl-2"><a href="#history">GET /api/v1/runs/{run_id}/history</a></li>
   </ul>
 </aside>
 </div>

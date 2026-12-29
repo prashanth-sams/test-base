@@ -20,6 +20,7 @@ import uuid
 from dataclasses import dataclass
 from typing import IO, Any
 
+from test_base.domain.access import AuditAction, Caller, Role
 from test_base.domain.events import (
     DomainEvent,
     EventType,
@@ -42,9 +43,12 @@ from test_base.domain.models import (
 from test_base.domain.status import RunStatus
 from test_base.errors import ConflictError, NotFoundError, ValidationError
 from test_base.logging import get_logger
+from test_base.service.access import require_role
+from test_base.service.audit import cli_caller, note_publish, record
 from test_base.service.imports import read_bounded
 from test_base.service.runtime import AppContext
 from test_base.storage.base import WriteResult
+from test_base.storage.uow import SqlUnitOfWork
 
 __all__ = ["ArtifactUpload", "RunService", "RunSpec"]
 
@@ -97,6 +101,21 @@ class ArtifactUpload:
     metadata: dict[str, Any] | None = None
 
 
+def _queued_projects(events: list[DomainEvent]) -> list[str]:
+    """Every project the batch's ``run.queued`` events name."""
+    return [
+        str(event.data["project_key"])
+        for event in events
+        if event.type is EventType.RUN_QUEUED and event.data.get("project_key")
+    ]
+
+
+def _queued_project(events: list[DomainEvent]) -> str | None:
+    """The project a batch that opens its own run names in its ``run.queued``."""
+    named = _queued_projects(events)
+    return named[0] if named else None
+
+
 def safe_artifact_name(name: str) -> str:
     """Reduce a publisher-supplied filename to something safe to store and serve.
 
@@ -119,11 +138,18 @@ def safe_artifact_name(name: str) -> str:
 
 
 class RunService:
-    """Create runs, accept events for them, close them, attach files to them."""
+    """Create runs, accept events for them, close them, attach files to them.
 
-    def __init__(self, context: AppContext) -> None:
+    Every write is audited in its own transaction (ADR-0006 D5): opening a run,
+    the first results each principal sends to it, and each finish. ``caller``
+    is who the entries name — the request's principal over the API, the
+    operating-system user for a command run on the host.
+    """
+
+    def __init__(self, context: AppContext, caller: Caller | None = None) -> None:
         self._context = context
         self._settings = context.settings
+        self._caller = caller or cli_caller()
 
     # ------------------------------------------------------------- create
 
@@ -134,12 +160,16 @@ class RunService:
         erroring: a retried CI step should not fail because the first attempt
         already announced the run.
         """
+        require_role(self._context, self._caller, Role.PUBLISH, spec.project_key)
         run_id = self._run_id_for(spec)
         with self._context.uow_factory(read_only=True) as uow:
             existing = uow.runs.get_run(run_id)
-            if existing is not None:
-                logger.debug("run %s already exists; returning it unchanged", run_id)
-                return existing
+        if existing is not None:
+            # Answering with another project's run would tell this token what is
+            # in it; the run's own project is what it needs.
+            require_role(self._context, self._caller, Role.PUBLISH, existing.project_key)
+            logger.debug("run %s already exists; returning it unchanged", run_id)
+            return existing
 
         now = utcnow()
         events = [
@@ -182,7 +212,11 @@ class RunService:
 
         with self._context.uow_factory() as uow:
             result = uow.events.apply_events(events)
+            if result.created_run:
+                self._opened(uow, run_id, spec.project_key, spec)
             uow.commit()
+        if result.created_run:
+            self._context.publish_memo.add((str(run_id), self._caller.principal.id))
         self._context.bus.publish_nowait(self._context.workspace_id, result.emitted)
 
         with self._context.uow_factory(read_only=True) as uow:
@@ -203,6 +237,35 @@ class RunService:
             raise ValidationError("give a run id or a run key, not both")
         return run_id_for_key(
             workspace=self._context.workspace_id, project=spec.project_key, run_key=run_key
+        )
+
+    def _opened(
+        self, uow: SqlUnitOfWork, run_id: uuid.UUID, project_key: str, spec: RunSpec | None
+    ) -> None:
+        """Record ``run.opened`` in ``uow``'s transaction."""
+        changes: dict[str, Any] = {}
+        if spec is not None:
+            context = spec.context or RunContext()
+            changes = {
+                key: value
+                for key, value in {
+                    "test_type": str(spec.test_type),
+                    "branch": context.branch,
+                    "commit": context.commit_sha,
+                    "run_key": spec.run_key,
+                    "shard": str(spec.shard) if spec.shard else None,
+                }.items()
+                if value is not None
+            }
+        record(
+            uow,
+            self._context.workspace_id,
+            self._caller,
+            AuditAction.RUN_OPENED,
+            project_key=project_key,
+            target_type="run",
+            target_id=str(run_id),
+            changes=changes,
         )
 
     # -------------------------------------------------------------- events
@@ -245,6 +308,15 @@ class RunService:
                 detail={"expected": str(workspace_id)},
             )
 
+        # Every project the batch writes to: the run's, and any a `run.queued`
+        # in it names. Asked before the write lock is taken (ADR-0006 D7).
+        with self._context.uow_factory(read_only=True) as uow:
+            current = uow.runs.get_run(run_id)
+        projects = {current.project_key} if current is not None else set()
+        projects.update(_queued_projects(events))
+        for project in sorted(projects):
+            require_role(self._context, self._caller, Role.PUBLISH, project)
+
         with self._context.uow_factory() as uow:
             run = uow.runs.get_run(run_id)
             opens_run = any(event.type is EventType.RUN_QUEUED for event in events)
@@ -253,7 +325,24 @@ class RunService:
 
             numbered = self._assign_sequences(uow, run_id, events)
             result = uow.events.apply_events(numbered, idempotency_key=idempotency_key)
+            remember: tuple[str, str] | None = None
+            owner = run.project_key if run is not None else _queued_project(events)
+            if result.created_run:
+                self._opened(uow, run_id, owner or "unknown", None)
+                remember = (str(run_id), self._caller.principal.id)
+            elif result.applied:
+                remember = note_publish(
+                    uow,
+                    workspace_id,
+                    self._context.publish_memo,
+                    self._caller,
+                    run_id,
+                    owner,
+                    changes={"events": result.applied},
+                )
             uow.commit()
+        if remember is not None:
+            self._context.publish_memo.add(remember)
 
         self._context.bus.publish_nowait(workspace_id, result.emitted)
         logger.debug(
@@ -308,6 +397,7 @@ class RunService:
             if run is None:
                 raise NotFoundError(f"run {run_id} does not exist")
             sequence = uow.events.next_sequence(run_id)
+        require_role(self._context, self._caller, Role.PUBLISH, run.project_key)
 
         event = make_event(
             EventType.RUN_FINISHED,
@@ -325,6 +415,25 @@ class RunService:
         )
         with self._context.uow_factory() as uow:
             result = uow.events.apply_events([event])
+            if result.applied:
+                folded = uow.runs.get_run(run_id)
+                record(
+                    uow,
+                    self._context.workspace_id,
+                    self._caller,
+                    AuditAction.RUN_FINISHED,
+                    project_key=run.project_key,
+                    target_type="run",
+                    target_id=str(run_id),
+                    changes={
+                        key: value
+                        for key, value in {
+                            "status": str(folded.status) if folded is not None else None,
+                            "shard": str(shard) if shard else None,
+                        }.items()
+                        if value is not None
+                    },
+                )
             uow.commit()
         self._context.bus.publish_nowait(self._context.workspace_id, result.emitted)
 
@@ -340,8 +449,10 @@ class RunService:
     def add_artifact(self, run_id: uuid.UUID, upload: ArtifactUpload) -> Artifact:
         """Store a file against a run and announce it as an event."""
         with self._context.uow_factory(read_only=True) as uow:
-            if uow.runs.get_run(run_id) is None:
+            owner = uow.runs.get_run(run_id)
+            if owner is None:
                 raise NotFoundError(f"run {run_id} does not exist")
+        require_role(self._context, self._caller, Role.PUBLISH, owner.project_key)
 
         buffer = read_bounded(upload.stream, self._settings.max_artifact_bytes, what="artifact")
         size = buffer.getbuffer().nbytes
@@ -387,7 +498,18 @@ class RunService:
                 },
             )
             result = uow.events.apply_events([event])
+            remember = note_publish(
+                uow,
+                self._context.workspace_id,
+                self._context.publish_memo,
+                self._caller,
+                run_id,
+                owner.project_key,
+                changes={"artifact": name},
+            )
             uow.commit()
+        if remember is not None:
+            self._context.publish_memo.add(remember)
 
         self._context.bus.publish_nowait(self._context.workspace_id, result.emitted)
         logger.info("artifact %s (%s bytes) attached to run %s", name, size, run_id)

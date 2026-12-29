@@ -11,14 +11,15 @@ business logic::
     test-base demo       fill the store with realistic sample data
     test-base prune      delete runs older than a retention cutoff
     test-base db         check the configured database and migrate it
-    test-base token      create and hash API tokens
+    test-base token      issue, list and revoke API tokens
+    test-base audit      read, export and prune the audit log
+    test-base access     grant people and groups roles on projects
     test-base formats    list the installed report adapters
 
-Everything here is also reachable over HTTP and from Python, with one deliberate
-exception: ``prune`` is the terminal only. Authentication has two scopes, and the
-write one is what every CI publisher token holds, so a prune endpoint behind it
-would let a token that lives in a repository's CI settings delete a year of
-history (ADR-0002 D8).
+Everything here is also reachable over HTTP and from Python. The destructive
+parts — pruning runs, issuing and revoking tokens, reading the audit log — need
+the ``admin`` role over HTTP, never the write token every CI publisher holds
+(ADR-0002 D8, ADR-0006); on the host they need only the database.
 
 One rule shows up everywhere: **tokens are never taken as arguments.** A token on
 a command line lands in shell history, in ``ps`` output for every user on the
@@ -78,6 +79,8 @@ def _register() -> None:
     is the difference between a command that feels instant and one that does not.
     """
     from test_base.cli.commands import (
+        access,
+        audit,
         db,
         demo,
         formats,
@@ -104,7 +107,9 @@ def _register() -> None:
         name="gate",
         help="Check a run against its project's quality gate; keep the gates.",
     )
-    app.add_typer(token.app, name="token", help="Create and hash API tokens.")
+    app.add_typer(token.app, name="token", help="Issue, list and revoke API tokens.")
+    app.add_typer(audit.app, name="audit", help="Read, export and prune the audit log.")
+    app.add_typer(access.app, name="access", help="Grant people and groups roles on projects.")
     app.add_typer(db.app, name="db", help="Check the configured database and migrate it.")
 
 

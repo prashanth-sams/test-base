@@ -20,6 +20,15 @@ It prints two things. The **token** goes into your repository's secrets as
 into the server's `TEST_BASE_API_TOKEN_HASHES`. The server never sees the token
 itself, and nothing can recover it from the server if you lose it.
 
+Or keep the token in the server's own database, limited to this project's
+results — run this where the server runs. There is then no hash to configure and
+nothing to restart, and `test-base token revoke ci-payments` stops it working at
+once:
+
+```shell
+$ test-base token create --name ci-payments --project payments-api
+```
+
 ## Upload a report when the suite finishes
 
 ```yaml
@@ -188,7 +197,8 @@ required, add the status (or the `gate` job) under branch protection's required
 checks.
 
 The rules come from the server, not from this file: set them once with
-`test-base gate set` and an administrator token. Without a gate of its own the
+`test-base gate set` and an administrator token, or a token with the `maintain`
+role on the project. Without a gate of its own the
 project is judged by the default — no test failed, and at least one ran. For a
 pull request, compare with `main`:
 

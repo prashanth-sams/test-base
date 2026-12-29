@@ -373,6 +373,25 @@
             'publishes. To rotate, repeat these steps and replace the old line rather than adding ',
             'a second.'])
         ]),
+        el('h3', { className: 'helpsub', text: 'Tokens you can name, limit and revoke' }),
+        para(['Give a token a name and Test Base keeps it in its database instead — run this ',
+          'where the server runs. It can be limited to some projects and roles, can expire, ',
+          'shows when it was last used, and stops working the moment it is revoked, with no ',
+          'restart:']),
+        codeBlock("test-base token create --name ci-payments --project 'payments-*' --expires 90d"),
+        codeBlock('test-base token list'),
+        codeBlock('test-base token revoke ci-payments'),
+        para(['Every token, and who issued and revoked each one, is also under Settings for an ',
+          'administrator.'], 'helpnote'),
+        el('h3', { className: 'helpsub', text: 'Who did what' }),
+        para(['The audit log records who opened, published to and finished each run, every ',
+          'import, every triage and gate change, every prune and every token issued or revoked — ',
+          'in the same transaction as the change. Runs, failures and gates show their own ',
+          'history; the whole log is in Settings, or on the host:']),
+        codeBlock('test-base audit list --since 7d'),
+        para(['Pruning runs never touches it. It is kept until you prune it yourself:'],
+          'helpnote'),
+        codeBlock('test-base audit prune --older-than 1y'),
         para(['While a token is set, Settings can no longer clear old data — ',
           ui.link('#/help/retention', 'see Retention'), '.'], 'helpnote')
       ];
@@ -476,10 +495,11 @@
         now.gates,
         subhead('Set a project’s gate'),
         steps([
-          { title: 'Have an administrator token', body: [
-            para(['Changing a gate needs one, so the publishing token in CI cannot lower the bar ',
-              'its own results are judged by. A local server without tokens needs none.']),
-            codeBlock('test-base token create --admin')
+          { title: 'Have a token that may change it', body: [
+            para(['An administrator token, or one with the maintain role on the project — a ',
+              'role no publishing token can hold, so the token in CI cannot lower the bar its ',
+              'own results are judged by. A local server without tokens needs none.']),
+            codeBlock('test-base token create --name pay-lead --role maintain --project payments-api')
           ] },
           { title: 'Choose the rules', body: [
             codeBlock('test-base gate set --project payments-api --min-pass-rate 95 ' +
@@ -568,7 +588,8 @@
       fillNow(now.gates, server.admin
         ? ['On this server, changing a gate ', strong('needs no token'), ' — it is a local server ',
           'without tokens.']
-        : ['On this server, changing a gate ', strong('needs an administrator token'), '.']);
+        : ['On this server, changing a gate ', strong('needs the maintain role'),
+          ' on the project, or an administrator token.']);
       fillNow(now.retention, server.admin
         ? ['On this server, ', ui.link('#/settings', 'Settings'), ' ', strong('can'), ' clear data.']
         : ['On this server, Settings ', strong('cannot'), ' clear data — ',

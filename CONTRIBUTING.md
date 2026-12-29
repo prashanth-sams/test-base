@@ -98,6 +98,7 @@ architectural rule of this project and most review comments come back to it.
 | `cli/` | The Typer app | anything |
 | `sdk/` | The Python publishing client | `domain`; talks to the API over HTTP |
 | `checks/` | Posting a quality gate's verdict to a GitHub or GitLab pull request | `domain`; talks to GitHub and GitLab over HTTP. Only `cli` imports it |
+| `config.py` `errors.py` `logging.py` `credentials.py` | Settings, the error taxonomy, logging with redaction, token hashing | Shared by every layer except `domain` |
 | `web/` | The dashboard, shipped in the wheel | — |
 
 Three consequences worth internalising:

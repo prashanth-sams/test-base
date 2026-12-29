@@ -129,8 +129,8 @@
       // Always rendered, comparison or not. "There is no comparable run yet" is
       // an answer; an absent panel is the reader wondering whether the feature
       // is broken, and the first run of any new branch would silently lose it.
-      var nodes = [backLink(), header(run), summaryRow(detail)];
-      var gate = gateCard(state.runGate, state.runGateError);
+      var nodes = [backLink(), header(run), summaryRow(detail, state.runHistory)];
+      var gate = gateCard(state.runGate, state.runGateError, state.gateHistory);
       if (gate) { nodes.push(gate); }
       nodes.push(comparisonCard(detail));
       var grouped = failuresCard(detail);
@@ -207,7 +207,18 @@
         : waiting.join(', '));
     }
 
-    function summaryRow(detail) {
+    /* Who wrote this run's results, from the audit log — the token names, never
+     * what the publisher typed (ADR-0006 D12). Absent on a server too old to keep
+     * the log; "not recorded" for a run published before it existed. */
+    function publishedBy(history) {
+      if (history === null || history === undefined) { return null; }
+      var names = TestBase.audit.publishers(history);
+      return ['Published by', names.length
+        ? el('span', { attrs: { title: 'From the audit log' }, text: names.join(', ') })
+        : el('span', { className: 'subtle', text: 'not recorded' })];
+    }
+
+    function summaryRow(detail, history) {
       var run = detail.run;
       var counts = TestBase.provider.normalizeCounts(run.counts);
       var context = run.context || {};
@@ -239,7 +250,8 @@
             ['Finished', text(util.formatDateTime(run.finished_at))],
             ['Duration', text(util.formatDuration(run.duration_ms))],
             run.shards ? ['Shards', text(shardSummary(run.shards))] : null,
-            ['Adapter', text(run.source_adapter)]
+            ['Adapter', text(run.source_adapter)],
+            publishedBy(history)
           ])
         }),
         ui.card({
@@ -343,7 +355,20 @@
       });
     }
 
-    function gateCard(gate, error) {
+    /* "Last changed by alice, 2 days ago" — the newest gate entry in the audit log. */
+    function gateChange(history) {
+      var change = TestBase.audit.latest(history, ['gate.set', 'gate.cleared']);
+      if (!change) { return null; }
+      return el('p', { className: 'subtle' }, [
+        document.createTextNode('Last changed by '),
+        el('strong', { text: change.actor_name }),
+        document.createTextNode(' '),
+        TestBase.audit.when(change.at),
+        document.createTextNode(' — ' + TestBase.audit.describe(change) + '.')
+      ]);
+    }
+
+    function gateCard(gate, error, history) {
       if (!gate) {
         // A 404 that carries no error code is a server older than gates: no
         // card, rather than an error about a feature it never had.
@@ -393,9 +418,10 @@
             rows: conditions
           }),
           lists.length ? el('div', { className: 'stack--sm' }, lists) : null,
+          gateChange(history),
           el('p', { className: 'subtle' }, [
             document.createTextNode(gate.source === 'project'
-              ? 'An administrator sets a project’s gate. '
+              ? 'Someone with the maintain role on the project, or an administrator, sets its gate. '
               : 'This project has no gate of its own, so any failure fails it. '),
             ui.link('#/help/gates', 'How quality gates work')
           ])

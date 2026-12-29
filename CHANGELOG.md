@@ -86,6 +86,75 @@ upgrade, not for the person who wrote the patch. Link the issue or pull request.
   click from their pages. The Help page has a *Quality gates* topic
   (`#/help/gates`). `test-base demo` gives `payments-api` a gate, so its runs
   show one failing as well as passing.
+- **A token store: tokens with names, limits and an expiry, revoked without a
+  restart.** `test-base token create --name ci-payments --project 'payments-*'
+  --expires 90d` keeps a token in the database the server uses; `token list`
+  shows every token — stored and from the environment — with when it was last
+  used, and `token revoke` stops one working from the next request. A stored
+  token reads `ths_<12 hex>_<43 alphanumerics>` so the server finds its one row
+  by id. Over HTTP, for the `admin` role: `GET`, `POST /api/v1/tokens` and
+  `DELETE /api/v1/tokens/{token}`. `token create` without `--name` still prints a
+  hash for the environment, now with a line pointing at the token store. Any token that is not an admin token
+  turns authentication on, wherever it is stored. See
+  [ADR-0006](docs/adr/0006-access-identity-audit.md).
+- **Project permissions.** What a token, person or session may do is a set of
+  roles — `read`, `publish`, `triage`, `maintain`, `admin` — each on a project
+  key, a prefix such as `payments-*`, or every project. A token scoped to
+  `payments-*` that posts to `ledger-worker` gets a 403 naming the role and the
+  project. `maintain` lets a team lead set their own project's quality gate
+  without the global admin token; no token may hold `publish` and `maintain`
+  together, so a publishing credential still cannot lower its own bar. Reads
+  are not scoped by project yet. `GET /api/v1/me` says who the server thinks is
+  asking and what it may do, and the dashboard's triage form reads it rather
+  than failing on save.
+- **An audit log.** Runs opened, published to and finished, imports, triage,
+  gate changes, prunes, tokens, grants, sign-ins and refused requests are each
+  recorded in the same transaction as the change — who, how they
+  authenticated, the request id, the client's address and the user agent, and
+  what changed, before and after. A run records each principal's first write,
+  not every batch. `test-base audit list|export|prune`, `GET /api/v1/audit` for
+  administrators, an *Audit log* card in Settings, and per-item history readers
+  can see: *published by* on the run page, *last changed by* on its gate, *triage
+  history* on a failure (`GET /runs/{id}/history`, `/failures/{fingerprint}/history`,
+  `/gates/{project}/history`). Pruning runs never deletes from it; only
+  `audit prune` does, and it records itself. Every response now carries
+  `X-Request-ID`.
+- **People in the dashboard.** Behind a reverse proxy that signs people in,
+  `TEST_BASE_IDENTITY_HEADER` (and optionally `TEST_BASE_IDENTITY_GROUPS_HEADER`)
+  names the person, believed only from `TEST_BASE_TRUSTED_PROXIES`; grant them
+  roles with `test-base access grant user:… | group:…` or `/api/v1/access`, and
+  `TEST_BASE_DEFAULT_PERSON_ROLE` for everyone signed in. Without a proxy, a
+  person signs in from Settings with a token, exchanged for an `HttpOnly`,
+  `SameSite=Strict` session cookie that ends when the token is revoked
+  (`POST`/`DELETE /api/v1/session`, `TEST_BASE_SESSION_HOURS`). That is also how
+  an administrator reaches Settings' retention, tokens and audit log on a server
+  other machines can reach. The header menu says who you are signed in as.
+  Migrations `0007_access_and_audit` and `0008_sessions` add four tables and
+  change none.
+
+### Changed
+
+- **Changing a quality gate needs `maintain` on the project, or `admin`** —
+  previously the admin token only. Environment write tokens still cannot.
+- **An environment admin token can now also publish and triage.** `admin`
+  includes every role; before, an admin-only token was refused a `POST /runs`.
+- **`403 forbidden` is now common, and says why**: `detail.needed` names the role
+  and `detail.project` the project.
+- **`test-base serve` runs Uvicorn with its proxy-header handling off.** Test
+  Base reads `X-Forwarded-For` and `X-Forwarded-Proto` itself, only from
+  `TEST_BASE_TRUSTED_PROXIES`. Nothing read the client address before this
+  release, so nothing that worked changes; set the variable to your proxy's
+  address for the audit log to record clients rather than the proxy.
+
+### Security
+
+- **Writes carried only by a session cookie or a proxy's identity header must be
+  same-origin** (`Sec-Fetch-Site: same-origin`, or a matching `Origin`), so a
+  hostile page cannot make a signed-in browser publish, triage or prune —
+  `POST /imports` is a multipart upload that needs no CORS preflight. Bearer
+  tokens are not ambient and are not checked.
+- Strings recorded in the audit log, and user agents, pass through the same
+  redactor as test output.
 
 ### Fixed
 

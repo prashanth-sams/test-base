@@ -147,7 +147,7 @@ def test_the_gate_comes_from_the_server_through_the_provider() -> None:
     assert "getRunGate(runId)" in source("10-provider.js"), "the interface lists it"
     view = source("60-view-run.js")
     assert "fetch" not in view
-    assert "gateCard(state.runGate, state.runGateError)" in view
+    assert "gateCard(state.runGate, state.runGateError" in view
 
 
 def test_an_old_server_hides_the_card_rather_than_showing_an_error() -> None:

@@ -47,6 +47,7 @@ checks it answers, creates the tables and remembers the choice for every command
 - **Failures, grouped and triaged.** One row per distinct failure across tests and runs, with an owner, an issue link and a verdict that outlives the runs — and *Regressed* when a fixed one comes back.
 - **Quality gates on every pull request.** Each project sets the bar — a pass rate, nothing newly failing against `main`, no new kind of failure — and one CI step puts the verdict on the GitHub pull request or GitLab merge request, and fails when the gate does.
 - **Stable test identity.** A test keeps its history when it is reordered, moved or run on another machine.
+- **Who did what, and who may.** Tokens with names, roles and per-project grants, revocable without a restart; people signed in through your proxy or with a token; and an audit log of every run opened, import, triage, gate change, prune and token — written with the change itself.
 - **Safe to retry.** Repost an event, a batch or a whole report — nothing duplicates, no count moves.
 - **Secure by default.** Loopback-only bind, hashed tokens, hardened XML parsing, a strict CSP.
 - **Runs anywhere.** SQLite by default, PostgreSQL through `test-base init` or one variable, Docker Compose included.
@@ -168,8 +169,9 @@ Worked pipelines: [GitHub Actions](https://github.com/prashanth-sams/test-base/b
 
 ## Gate pull requests
 
-Give a project a quality gate once — with an administrator token, so the
-publishing token in CI cannot lower its own bar:
+Give a project a quality gate once — with an administrator token, or one with the
+`maintain` role on the project, so the publishing token in CI cannot lower its own
+bar:
 
 ```shell
 test-base gate set --project payments-api --url https://test-base.internal \
@@ -200,7 +202,9 @@ judged by the default: no test failed, and at least one ran. Every rule:
 |---|---|
 | **Database** | SQLite by default — the faster choice for one Test Base. For PostgreSQL, `pip install "test-base[postgres]"` and run `test-base init`, or set `TEST_BASE_DATABASE_URL=postgresql://…`; confirm with `test-base db check`. Settings shows which one is in use. See [choosing a database](https://github.com/prashanth-sams/test-base/blob/main/docs/deployment.md#choosing-a-database). |
 | **Docker** | `docker compose up -d` — add `-f docker-compose.postgres.yml` for PostgreSQL. See [deployment](https://github.com/prashanth-sams/test-base/blob/main/docs/deployment.md). |
-| **Tokens** | `test-base init` (or `test-base token create`) prints a token once and keeps only its hash. The dashboard's Help page has the steps for macOS, Linux and Windows. |
+| **Tokens** | `test-base token create --name ci-payments --project 'payments-*'` keeps a token in the database: limited to its projects, revocable at once with `test-base token revoke`. `test-base init` (or `token create` without `--name`) puts a hash in the environment instead. The dashboard's Help page has the steps for macOS, Linux and Windows. |
+| **People** | Behind oauth2-proxy, Authelia, Cloudflare Access or Tailscale, set `TEST_BASE_IDENTITY_HEADER` and `TEST_BASE_TRUSTED_PROXIES` and grant roles with `test-base access grant`; without one, people sign in to the dashboard with a token. See [people in the dashboard](https://github.com/prashanth-sams/test-base/blob/main/docs/security.md#people-in-the-dashboard). |
+| **Audit** | `test-base audit list --since 7d`, the Audit log card in Settings, or `GET /api/v1/audit`. Kept until you run `test-base audit prune`. |
 | **Retention** | `test-base prune --older-than 90d --dry-run` — SQLite or PostgreSQL — or the Settings page of a local server without tokens, which previews exactly what would go before anything does. |
 | **Scale** | Where the ceilings are, measured: [scaling](https://github.com/prashanth-sams/test-base/blob/main/docs/scaling.md). |
 
@@ -225,7 +229,8 @@ Input that matches no adapter is refused with a list of what is installed — ne
 ## Security
 
 - Binds `127.0.0.1`. Any other interface requires authentication, or an explicit `--insecure-no-auth` that warns on every start.
-- API tokens are stored as PBKDF2 hashes; the plaintext is shown once.
+- API tokens are stored as PBKDF2 hashes; the plaintext is shown once. A stored token is checked against its row on every request, so revoking one takes effect on the next.
+- Writes are authorized per project: a token, session or person writes only where it holds the role, and every refusal is audited.
 - XML is parsed with DTDs and external entities refused, and uploads are size-capped while they are read.
 - Artifacts are content-addressed, and every value reaches the page as text under a `default-src 'none'` CSP.
 - Secret redaction runs over everything stored.
@@ -247,12 +252,13 @@ Threat model and hardening: [SECURITY.md](https://github.com/prashanth-sams/test
 | [Deployment](https://github.com/prashanth-sams/test-base/blob/main/docs/deployment.md) | Docker, PostgreSQL, reverse proxies, backups |
 | [Scaling](https://github.com/prashanth-sams/test-base/blob/main/docs/scaling.md) | Where the ceilings are, and what lifts them |
 | [Security](https://github.com/prashanth-sams/test-base/blob/main/docs/security.md) | Threat model and hardening |
-| Decisions | [Architecture](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0001-architecture.md) · [Retention](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0002-data-retention.md) · [No offline export](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0003-drop-the-offline-export.md) · [PostgreSQL](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0004-postgresql.md) · [Quality gates](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0005-quality-gates.md) |
+| Decisions | [Architecture](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0001-architecture.md) · [Retention](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0002-data-retention.md) · [No offline export](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0003-drop-the-offline-export.md) · [PostgreSQL](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0004-postgresql.md) · [Quality gates](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0005-quality-gates.md) · [Access, identity and audit](https://github.com/prashanth-sams/test-base/blob/main/docs/adr/0006-access-identity-audit.md) |
 | [Contributing](https://github.com/prashanth-sams/test-base/blob/main/CONTRIBUTING.md) | Setup, layering rules, releases |
 
 ## Not in scope yet
 
-Test authoring, test execution, AI failure analysis, SSO/SAML, multi-tenancy,
+Test authoring, test execution, AI failure analysis, SSO/SAML in the server (a
+reverse proxy signs people in instead), per-project read scoping, multi-tenancy,
 Kubernetes manifests and server-side notifications — deliberately, with the
 extension points left in place. (Pull request checks are posted from CI by
 `test-base gate check`; the server itself still sends nothing.)

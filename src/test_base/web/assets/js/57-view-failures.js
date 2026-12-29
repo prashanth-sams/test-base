@@ -320,6 +320,9 @@
       className: 'triage__status subtle', attrs: { role: 'status', 'aria-live': 'polite' }
     });
     var lastTriaged = el('p', { className: 'triage__meta subtle' });
+    //: Why the form is read-only, when the server says this caller may not
+    //: triage this project (GET /me) — said before typing, not after saving.
+    var readOnlyNote = el('p', { className: 'triage__status subtle', attrs: { hidden: 'hidden' } });
 
     function field(id, label, control) {
       return el('div', { className: 'field' }, [
@@ -336,8 +339,26 @@
       field('triage-issue', 'Issue', issueInput),
       field('triage-note', 'Note', noteInput),
       el('div', { className: 'triage__actions' }, [saveButton, formStatus]),
+      readOnlyNote,
       lastTriaged
     ]);
+
+    /* A form that 403s on submit is worse than no form (70-view-settings.js):
+     * with the server's word that this caller may not triage the project, the
+     * fields are read-only and the reason is on the page. Unknown — an old
+     * server, or /me not answered yet — leaves the form as it always was. */
+    function syncAccess(group) {
+      var allowed = store.can('triage', group.project_key);
+      var locked = allowed === false;
+      [statusSelect, ownerInput, issueInput, noteInput, saveButton].forEach(function (control) {
+        control.disabled = locked;
+      });
+      readOnlyNote.hidden = !locked;
+      readOnlyNote.textContent = locked
+        ? 'Read-only: triaging ' + group.project_key + ' needs the triage role on it. ' +
+          'Sign in with a token that has it, or ask an administrator for one.'
+        : '';
+    }
 
     [statusSelect, ownerInput, issueInput, noteInput].forEach(function (control) {
       control.addEventListener('input', function () { local.dirty = true; formStatus.textContent = ''; });
@@ -438,6 +459,7 @@
       }
       var group = detail.group;
       syncForm(group);
+      syncAccess(group);
 
       var nodes = [
         crumbs(group.title),
@@ -470,6 +492,8 @@
           })
         ])
       ];
+      var history = historyCard(state.failureHistory);
+      if (history) { nodes.push(history); }
       if (detail.latest) { nodes.push(latestCard(detail.latest)); }
       nodes.push(testsCard(detail.tests || []));
       nodes.push(occurrencesCard(detail.occurrences || []));
@@ -478,6 +502,18 @@
 
     function text(value) {
       return el('span', { text: value === null || value === undefined || value === '' ? util.DASH : String(value) });
+    }
+
+    /* Who triaged it, and how — from the audit log (ADR-0006 D6). Nothing at
+     * all until somebody has: an empty "History" card is noise on every new
+     * failure, and a server too old to keep the log sends null. */
+    function historyCard(entries) {
+      if (!entries || !entries.length) { return null; }
+      return ui.card({
+        title: 'Triage history',
+        hint: util.formatNumber(entries.length) + ' ' + util.pluralize(entries.length, 'change'),
+        body: TestBase.audit.list(entries)
+      });
     }
 
     function latestCard(failure) {

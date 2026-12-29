@@ -18,6 +18,7 @@ import uuid
 from pydantic import TypeAdapter
 from pydantic import ValidationError as PydanticValidationError
 
+from test_base.domain.access import AuditAction, Caller, Role
 from test_base.domain.gates import (
     GateList,
     GateResult,
@@ -29,6 +30,8 @@ from test_base.domain.gates import (
 from test_base.domain.models import Slug
 from test_base.errors import NotFoundError, ValidationError
 from test_base.logging import get_logger
+from test_base.service.access import require_role
+from test_base.service.audit import cli_caller, record
 from test_base.service.runtime import AppContext
 
 __all__ = ["GateService"]
@@ -50,11 +53,22 @@ def project_key(value: str) -> str:
         ) from exc
 
 
-class GateService:
-    """Evaluate runs against their gates; read, set and remove projects' gates."""
+def _rules(rules: GateRules) -> dict[str, object]:
+    """A gate's rules as an audit entry keeps them: only the ones that are set."""
+    dumped: dict[str, object] = rules.model_dump(mode="json", exclude_none=True)
+    return dumped
 
-    def __init__(self, context: AppContext) -> None:
+
+class GateService:
+    """Evaluate runs against their gates; read, set and remove projects' gates.
+
+    A change to a gate is audited with the rules before and after
+    (``gate.set``, ``gate.cleared``), in the change's own transaction.
+    """
+
+    def __init__(self, context: AppContext, caller: Caller | None = None) -> None:
         self._context = context
+        self._caller = caller or cli_caller()
 
     def evaluate(self, run_id: uuid.UUID) -> GateResult:
         """The run's verdict against its project's gate — or the default gate."""
@@ -90,8 +104,23 @@ class GateService:
     def set_gate(self, key: str, rules: GateRules) -> ProjectGate:
         """Replace the project's gate with exactly ``rules``."""
         key = project_key(key)
+        require_role(self._context, self._caller, Role.MAINTAIN, key)
         with self._context.uow_factory() as uow:
+            before = uow.gates.get(self._context.workspace_id, key)
             stored = uow.gates.put(self._context.workspace_id, key, rules)
+            record(
+                uow,
+                self._context.workspace_id,
+                self._caller,
+                AuditAction.GATE_SET,
+                project_key=key,
+                target_type="gate",
+                target_id=key,
+                changes={
+                    "before": _rules(before.rules) if before is not None else None,
+                    "after": _rules(stored.rules),
+                },
+            )
             uow.commit()
         logger.info("quality gate for %s set: %s", key, rules.model_dump(exclude_none=True))
         return stored
@@ -99,8 +128,21 @@ class GateService:
     def clear_gate(self, key: str) -> ProjectGate:
         """Remove the project's gate; it is judged by the default from now on."""
         key = project_key(key)
+        require_role(self._context, self._caller, Role.MAINTAIN, key)
         with self._context.uow_factory() as uow:
+            before = uow.gates.get(self._context.workspace_id, key)
             removed = uow.gates.delete(self._context.workspace_id, key)
+            if removed and before is not None:
+                record(
+                    uow,
+                    self._context.workspace_id,
+                    self._caller,
+                    AuditAction.GATE_CLEARED,
+                    project_key=key,
+                    target_type="gate",
+                    target_id=key,
+                    changes={"before": _rules(before.rules), "after": None},
+                )
             uow.commit()
         if removed:
             logger.info("quality gate for %s removed; the default gate applies", key)

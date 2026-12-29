@@ -94,6 +94,15 @@
       // so with a 404, and the run page simply has no gate card.
       runGate: null,
       runGateError: null,
+      // Who opened, published to and finished the run, and who last changed
+      // its project's gate — read from the audit log (ADR-0006 D6). Null when
+      // the server is older than the log or the read failed: no line, no error.
+      runHistory: null,
+      gateHistory: null,
+      failureHistory: null,
+      // Who the server thinks is asking, and what it may do (GET /me,
+      // ADR-0006 D9). Null until it answers, or against a server too old to.
+      me: null,
       test: null,
       analytics: null,
       timeline: null,
@@ -374,31 +383,102 @@
         state.run = null;
         state.runGate = null;
         state.runGateError = null;
+        state.runHistory = null;
+        state.gateHistory = null;
       }
       // Asked for beside the run, never instead of it: a gate that cannot be
-      // evaluated costs the page its gate card, not the run. Both land in one
-      // update, so the page is drawn once rather than redrawn for the card.
+      // evaluated costs the page its gate card, not the run. Everything lands
+      // in one update, so the page is drawn once rather than redrawn per card.
       var gate = provider.getRunGate
         ? provider.getRunGate(runId).then(function (verdict) {
-          return { verdict: verdict, error: null };
+          return history('gates', verdict && verdict.project_key).then(function (entries) {
+            return { verdict: verdict, error: null, history: entries };
+          });
         }, function (error) {
-          return { verdict: null, error: error };
+          return { verdict: null, error: error, history: null };
         })
-        : Promise.resolve({ verdict: null, error: null });
-      return Promise.all([provider.getRun(runId), gate]).then(function (results) {
+        : Promise.resolve({ verdict: null, error: null, history: null });
+      return Promise.all([provider.getRun(runId), gate, history('runs', runId)]).then(function (results) {
         if (token !== tokens.run) { return; }
         state.run = results[0];
         state.runGate = results[1].verdict;
         state.runGateError = results[1].error;
+        state.gateHistory = results[1].history;
+        state.runHistory = results[2];
         settle('run', token, null);
       }, function (error) {
         if (token === tokens.run) {
           state.run = null;
           state.runGate = null;
           state.runGateError = null;
+          state.runHistory = null;
+          state.gateHistory = null;
         }
         settle('run', token, error);
       });
+    }
+
+    /* ----------------------------------------------------------- access */
+
+    //: Which roles each role includes — test_base.domain.access._IMPLIES.
+    var IMPLIES = {
+      read: ['read'],
+      publish: ['publish', 'read'],
+      triage: ['triage', 'read'],
+      maintain: ['maintain', 'triage', 'read'],
+      admin: ['read', 'publish', 'triage', 'maintain', 'admin']
+    };
+
+    /** test_base.domain.access.project_matches, verbatim. */
+    function patternMatches(pattern, project) {
+      if (pattern === '*') { return true; }
+      if (project === null || project === undefined) { return false; }
+      if (pattern.charAt(pattern.length - 1) === '*') {
+        return project.indexOf(pattern.slice(0, -1)) === 0;
+      }
+      return project === pattern;
+    }
+
+    /**
+     * Whether the caller may do something needing `role` on `project`:
+     * test_base.domain.access.authorize, transcribed. Null while the server has
+     * not said who is asking — a view then shows its form and lets the server
+     * decide, as it did before /me existed.
+     */
+    function can(role, project) {
+      if (!state.me) { return null; }
+      var grants = state.me.grants || [];
+      for (var i = 0; i < grants.length; i++) {
+        var grant = grants[i];
+        var includes = IMPLIES[grant.role] || [];
+        if (includes.indexOf(role) === -1) { continue; }
+        if (grant.role === 'admin' || project === undefined || project === null) { return true; }
+        if (patternMatches(grant.project, project)) { return true; }
+      }
+      return false;
+    }
+
+    function loadMe() {
+      if (!provider.getMe) { return Promise.resolve(null); }
+      return provider.getMe().then(function (me) {
+        state.me = me || null;
+        emit('me');
+        return state.me;
+      }, function () {
+        state.me = null;
+        emit('me');
+        return null;
+      });
+    }
+
+    /* The audit entries about one run, failure group or gate, or null. Never
+     * rejects: history is a line on a page, and a server too old to keep it, or
+     * a read that fails, must cost the page that line and nothing else. */
+    function history(kind, id) {
+      if (!id || !provider.getHistory) { return Promise.resolve(null); }
+      return provider.getHistory(kind, id).then(function (page) {
+        return (page && page.entries) || [];
+      }, function () { return null; });
     }
 
     function loadTest(testId, options) {
@@ -469,13 +549,21 @@
     function loadFailure(fingerprint, options) {
       if (!fingerprint) { return Promise.resolve(); }
       var token = begin('failure');
-      if (!options || !options.keepPrevious) { state.failure = null; }
-      return provider.getFailure(fingerprint, windowedFilters()).then(function (detail) {
+      if (!options || !options.keepPrevious) {
+        state.failure = null;
+        state.failureHistory = null;
+      }
+      var read = provider.getFailure(fingerprint, windowedFilters());
+      return Promise.all([read, history('failures', fingerprint)]).then(function (results) {
         if (token !== tokens.failure) { return; }
-        state.failure = detail;
+        state.failure = results[0];
+        state.failureHistory = results[1];
         settle('failure', token, null);
       }, function (error) {
-        if (token === tokens.failure) { state.failure = null; }
+        if (token === tokens.failure) {
+          state.failure = null;
+          state.failureHistory = null;
+        }
         settle('failure', token, error);
       });
     }
@@ -790,6 +878,8 @@
       hashWith: hashWith,
       loadFacets: loadFacets,
       triageFailure: triageFailure,
+      can: can,
+      reloadMe: loadMe,
       setActivity: setActivity,
       retryActivity: function () { refresh('activity'); },
       reload: reloadCurrent,
@@ -801,6 +891,7 @@
         state.status = provider.status;
         started = true;
         loadFacets();
+        loadMe();
         applyRoute();
         if (activityOn) { refresh('activity'); }
       }

@@ -21,6 +21,7 @@
     "assets/js/30-store.js",
     "assets/js/40-components.js",
     "assets/js/42-timeline.js",
+    "assets/js/44-audit.js",
     "assets/js/50-view-overview.js",
     "assets/js/52-view-analytics.js",
     "assets/js/53-view-suites.js",

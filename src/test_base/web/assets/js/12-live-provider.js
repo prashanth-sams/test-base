@@ -445,6 +445,51 @@
       return post('retention/preview', body);
     };
 
+    /* ------------------------------------------------ access and audit */
+
+    /* Who touched one run, failure group or gate (ADR-0006 D6). `kind` is the
+     * collection — 'runs', 'failures' or 'gates' — and the answer is a page of
+     * audit entries, newest first. Open to every reader. */
+    self.getHistory = function (kind, id) {
+      return request(kind + '/' + encodeURIComponent(id) + '/history');
+    };
+
+    /* Who the server thinks is asking, and what it may do (ADR-0006 D9). */
+    self.getMe = function () {
+      return request('me');
+    };
+
+    /* Sign in with a token: the server answers with an HttpOnly cookie, so the
+     * token is sent once and never kept by this page (ADR-0006 D10). */
+    self.signIn = function (token) {
+      return post('session', { token: token });
+    };
+
+    self.signOut = function () {
+      return request('session', null, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' }
+      });
+    };
+
+    /* The whole audit log, a page at a time: administrators only. */
+    self.getAudit = function (params) {
+      return request('audit', params || {});
+    };
+
+    /* The token store: listed and revoked here, issued on the host or over the
+     * API, so a plaintext token is never drawn in a browser. Administrators. */
+    self.listTokens = function () {
+      return request('tokens');
+    };
+
+    self.revokeToken = function (tokenId) {
+      return request('tokens/' + encodeURIComponent(tokenId), null, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' }
+      });
+    };
+
     self.runPrune = function (body) {
       return post('retention/prune', body);
     };

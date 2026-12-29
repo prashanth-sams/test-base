@@ -65,12 +65,17 @@ same answer: a `main` run that lands afterwards does not move it.
 
 ## Setting a gate
 
-Changing a gate needs an **administrator token** — the publishing token lives in
-every repository's CI settings, and must not be able to lower the bar its own
-results are judged by. A local server with no tokens configured needs none.
+Changing a gate needs the **`maintain` role on the project**, or an
+**administrator token** — the publishing token lives in every repository's CI
+settings, and must not be able to lower the bar its own results are judged by,
+which is why no token may hold `publish` and `maintain` together
+([ADR-0006](adr/0006-access-identity-audit.md) D8). A local server with no tokens
+configured needs none. A team lead can own their project's gate without the global
+admin token:
 
 ```shell
-$ test-base token create --admin          # once; its hash goes in TEST_BASE_ADMIN_TOKEN_HASHES
+$ test-base token create --name pay-lead --role maintain --project payments-api
+$ test-base token create --admin          # or: its hash goes in TEST_BASE_ADMIN_TOKEN_HASHES
 $ export TEST_BASE_ADMIN_TOKEN='ths_…'
 
 $ test-base gate set --project payments-api --url https://test-base.internal \

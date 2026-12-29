@@ -82,7 +82,7 @@ def test_yes_sets_up_sqlite_and_remembers_the_data_directory(runner: CliRunner, 
     result = invoke(runner, "init", "--yes", "--data-dir", str(data))
     assert result.exit_code == 0, said(result)
     assert (data / "test-base.db").is_file(), "init creates the schema, not just a file"
-    assert "0006_quality_gates" in result.output
+    assert "0008_sessions" in result.output
 
     assert read_settings(config(home)) == {"TEST_BASE_DATA_DIR": str(data.resolve())}
     if POSIX:

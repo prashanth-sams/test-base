@@ -172,8 +172,9 @@ configuration at all, so check your spelling when a limit does not seem to apply
 
 <h2 id="list-values">List values, and the <code>$</code> problem</h2>
 
-<p>Five settings are lists: <code>api_tokens</code>, <code>api_token_hashes</code>,
-<code>cors_allow_origins</code>, <code>trusted_hosts</code> and <code>redaction_patterns</code>.
+<p>Eight settings are lists: <code>api_tokens</code>, <code>api_token_hashes</code>,
+<code>admin_tokens</code>, <code>admin_token_hashes</code>, <code>cors_allow_origins</code>,
+<code>trusted_hosts</code>, <code>trusted_proxies</code> and <code>redaction_patterns</code>.
 Each accepts two forms, because both are natural: a JSON array is what a configuration-management
 tool emits, and a comma-separated string is what a person types into a Compose file.</p>
 
@@ -363,24 +364,44 @@ prevent.</p>
   <tbody>
     <tr><td><code>auth_enabled</code></td><td><code>TEST_BASE_AUTH_ENABLED</code></td>
     <td><code>false</code></td><td>Require a bearer token on writes. <b>Turns itself on</b> when
-    <code>api_tokens</code> or <code>api_token_hashes</code> is non-empty — configuring a token
-    and forgetting the switch is not a failure mode Test Base is willing to have.</td></tr>
+    any token that is not an admin token exists — in <code>api_tokens</code>,
+    <code>api_token_hashes</code>, or the token store — because configuring a token and forgetting
+    the switch is not a failure mode Test Base is willing to have. A stored token is noticed when
+    the server starts, or at once when it is issued over the API; one issued on the host with
+    <code>test-base token create --name</code> makes a running server require tokens from its next
+    restart. While the server runs it only ever turns on: revoking the last stored token leaves
+    every write needing a token until a restart.</td></tr>
     <tr><td><code>require_auth_for_reads</code></td><td><code>TEST_BASE_REQUIRE_AUTH_FOR_READS</code></td>
     <td><code>false</code></td><td>Close the read endpoints too. Reads are open by default even
     with auth on, because the common deployment is "anyone on the team may look, only CI may
-    write". Set it when the dashboard itself is the thing you are protecting.</td></tr>
+    write". Set it when the dashboard itself is the thing you are protecting. Any authenticated
+    caller then reads every project: reads are not scoped by project yet.</td></tr>
     <tr><td><code>open_triage</code></td><td><code>TEST_BASE_OPEN_TRIAGE</code></td>
     <td><code>false</code></td><td>Let anyone who can read record triage on a failure group —
     status, owner, issue link, note — without a token. Triage never changes a result, and
-    every other write stays guarded.</td></tr>
+    every other write stays guarded. Each change is still in the audit log, as
+    <code>anonymous</code>, with the client's address.</td></tr>
     <tr><td><code>api_token_hashes</code></td><td><code>TEST_BASE_API_TOKEN_HASHES</code></td>
-    <td>empty</td><td>The preferred form. A list of
+    <td>empty</td><td>The preferred form for the environment. A list of
     <code>pbkdf2_sha256$&lt;iterations&gt;$&lt;salt-hex&gt;$&lt;hash-hex&gt;</code> lines from
-    <code>test-base token create</code> or <code>token hash</code>. Several entries let you rotate
-    without downtime. Read <a href="#list-values">the <code>$</code> section</a> first.</td></tr>
+    <code>test-base token create</code> or <code>token hash</code>; each may publish and triage
+    every project. Several entries let you rotate without downtime. <code>test-base token create
+    --name</code> keeps a token in the database instead, where it can be limited to some projects,
+    expire, and be revoked without a restart — see
+    <a href="cli-reference.html#token">the CLI reference</a>. Read
+    <a href="#list-values">the <code>$</code> section</a> first.</td></tr>
     <tr><td><code>api_tokens</code></td><td><code>TEST_BASE_API_TOKENS</code></td><td>empty</td>
     <td>Plaintext tokens, hashed at startup and never logged. Convenient, and it puts a live
-    credential in your process environment and in whatever wrote it there. Prefer hashes.</td></tr>
+    credential in your process environment and in whatever wrote it there. Prefer hashes, or the
+    token store.</td></tr>
+    <tr><td><code>admin_token_hashes</code></td><td><code>TEST_BASE_ADMIN_TOKEN_HASHES</code></td>
+    <td>empty</td><td>Hashed administrator tokens, from <code>test-base token create --admin</code>.
+    A separate list on purpose: the publishing token lives in every repository's CI settings, and a
+    credential that can post a test result must not also be able to delete a year of them. An admin
+    token holds the <code>admin</code> role — everything, on every project — and does not by itself
+    turn <code>auth_enabled</code> on.</td></tr>
+    <tr><td><code>admin_tokens</code></td><td><code>TEST_BASE_ADMIN_TOKENS</code></td><td>empty</td>
+    <td>Plaintext administrator tokens, hashed at startup. Prefer the hashes.</td></tr>
     <tr><td><code>insecure_no_auth</code></td><td><code>TEST_BASE_INSECURE_NO_AUTH</code></td>
     <td><code>false</code></td><td>Explicitly allow a non-loopback bind with no tokens. Warns on
     every start and banners the dashboard. Development only.</td></tr>
@@ -433,6 +454,90 @@ base-uri 'none'</code></pre>
 inline styles and no remote origins. If you loosen it, you are loosening it for content that
 originated in somebody's test output.</p>
 
+<h2 id="people">People and proxies</h2>
+
+<p>Test Base keeps no accounts. A person is named by a reverse proxy that signed them in, or signs in
+to the dashboard with a token of their own; either way they act with the roles they were granted
+(<a href="cli-reference.html#access">test-base access</a>). These settings say which proxy to
+believe, which header it names people in, and how long a dashboard sign-in lasts. Signing in with a
+token needs none of them; the first four are for a sign-in proxy, and do nothing until it is
+set up.</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Setting</th><th>Environment variable</th><th>Default</th><th>What it changes</th></tr></thead>
+  <tbody>
+    <tr><td><code>trusted_proxies</code></td><td><code>TEST_BASE_TRUSTED_PROXIES</code></td>
+    <td>empty</td><td>Addresses or networks — <code>127.0.0.1</code>, <code>172.18.0.0/16</code> — of
+    the reverse proxies whose headers are believed: the identity header below,
+    <code>X-Forwarded-For</code>, <code>X-Forwarded-Proto</code> and <code>X-Forwarded-Host</code>.
+    From any other peer they are ignored, because anyone who can reach the port can type a header.
+    Empty means nothing forwarded is believed, from anywhere. Set it, and the audit log records the
+    client's address instead of the proxy's, and a session cookie set over HTTPS is marked
+    <code>Secure</code>. Each entry must be an address, a network, or a bare host name that matches
+    only that exact peer — a typo stops the server starting rather than trusting
+    everyone.</td></tr>
+    <tr><td><code>identity_header</code></td><td><code>TEST_BASE_IDENTITY_HEADER</code></td>
+    <td>unset</td><td>The header a trusted proxy names the signed-in person in, such as
+    <code>X-Forwarded-Email</code>. Their grants are on <code>user:&lt;login&gt;</code>, lower-cased.
+    Letters, digits and hyphens only — it must be a header name.</td></tr>
+    <tr><td><code>identity_groups_header</code></td><td><code>TEST_BASE_IDENTITY_GROUPS_HEADER</code></td>
+    <td>unset</td><td>The header it lists the person's groups in, comma-separated, such as
+    <code>X-Forwarded-Groups</code>. A grant on <code>group:&lt;name&gt;</code> applies to everyone
+    the header puts in that group.</td></tr>
+    <tr><td><code>default_person_role</code></td><td><code>TEST_BASE_DEFAULT_PERSON_ROLE</code></td>
+    <td><code>none</code></td><td><code>none</code>, <code>read</code> or <code>triage</code>: a
+    baseline for everyone the proxy signs in, on every project, on top of their own grants — giving
+    someone <code>maintain</code> on one project never takes it away. It applies only to people the
+    proxy names, not to tokens or to someone signed in with one. With reads behind a token, a person
+    with no grant reads nothing unless this is <code>read</code> or more.</td></tr>
+    <tr><td><code>session_hours</code></td><td><code>TEST_BASE_SESSION_HOURS</code></td>
+    <td><code>12</code></td><td>How long a dashboard sign-in with a token lasts, from 1 to 720 hours.
+    It ends sooner if the token is revoked or expires: the session is checked against its token on
+    every request.</td></tr>
+  </tbody>
+</table></div>
+
+<div class="codeblock" data-lang="shell" data-caption="Behind oauth2-proxy on the same host"><div class="codeblock__head"><span class="codeblock__lang">shell</span><span class="codeblock__cap">Behind oauth2-proxy on the same host</span></div>
+<pre><code>TEST_BASE_IDENTITY_HEADER=X-Forwarded-Email
+TEST_BASE_IDENTITY_GROUPS_HEADER=X-Forwarded-Groups
+TEST_BASE_TRUSTED_PROXIES=127.0.0.1
+TEST_BASE_DEFAULT_PERSON_ROLE=read</code></pre>
+</div>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Proxy</th><th>Identity header</th><th>Groups header</th></tr></thead>
+  <tbody>
+    <tr><td>oauth2-proxy (<code>--set-xauthrequest</code>, or <code>--pass-user-headers</code>)</td>
+    <td><code>X-Forwarded-Email</code></td><td><code>X-Forwarded-Groups</code></td></tr>
+    <tr><td>Authelia (forward auth)</td><td><code>Remote-Email</code></td>
+    <td><code>Remote-Groups</code></td></tr>
+    <tr><td>Cloudflare Access</td><td><code>Cf-Access-Authenticated-User-Email</code></td>
+    <td>—</td></tr>
+    <tr><td>Tailscale Serve</td><td><code>Tailscale-User-Login</code></td><td>—</td></tr>
+  </tbody>
+</table></div>
+
+<div class="note note--warn"><span class="note__title">Make the proxy overwrite the header on every
+request</span>Trusting the proxy means trusting whatever it forwards. If it passes a client's own
+<code>X-Forwarded-Email</code> through, anyone can sign in as anyone. Set the header from the
+proxy's sign-in, never pass it on — for nginx in front of oauth2-proxy:
+<div class="codeblock" data-lang="nginx"><div class="codeblock__head"><span class="codeblock__lang">nginx</span></div>
+<pre><code>auth_request_set $email $upstream_http_x_auth_request_email;
+proxy_set_header X-Forwarded-Email $email;   # set, never passed through</code></pre>
+</div></div>
+
+<p>When a request carries more than one credential, a token in <code>Authorization</code> or
+<code>X-API-Key</code> wins, then the dashboard's session cookie, then the proxy's header. The cookie
+and the header are sent by the browser on its own, so a write carried only by either must come from
+this site — <code>Sec-Fetch-Site: same-origin</code>, or an <code>Origin</code> matching the
+request's host — or it is a 403. Otherwise a hostile page could make a signed-in person's browser
+publish results: <code>POST /imports</code> is a multipart upload, which needs no CORS preflight. The
+dashboard's own requests are same-origin; there is nothing to configure.</p>
+
+<p><code>test-base serve</code> runs Uvicorn with its own proxy-header handling off, so that this is
+decided in one place: Uvicorn would replace the peer's address with the forwarded one before Test
+Base could ask whether the peer is a proxy it trusts.</p>
+
 <h2 id="bind-safety">The non-loopback bind refusal</h2>
 
 <p>One rule, checked in one place — <code>Settings.check_bind_safety()</code>, called by
@@ -450,6 +555,11 @@ network.</p>
 <p>78 is <code>EX_CONFIG</code> from <code>sysexits.h</code>. It is not 1, so a supervisor can tell
 "this is misconfigured and will never start" apart from "this crashed and might come back", and
 stop restarting it.</p>
+
+<p>A token in the token store counts, the same as a hash in the environment: <code>serve</code> asks
+the store before it judges the bind, so a public bind whose only tokens are stored ones is
+authenticated, not refused. An administrator token on its own does not count, because it does not
+turn <code>auth_enabled</code> on.</p>
 
 <p><code>localhost</code>, <code>::1</code> and anything in <code>127.0.0.0/8</code> count as
 loopback. <code>0.0.0.0</code> and <code>::</code> do not — they are wildcards that include every
@@ -631,10 +741,12 @@ frames above them.</div>
   </div>
   <div>
     <h3>A shared server</h3>
-    <p><code>TEST_BASE_API_TOKEN_HASHES</code> (which turns auth on by itself),
-    <code>--host 0.0.0.0</code> behind a proxy that terminates TLS,
-    <code>TEST_BASE_TRUSTED_HOSTS</code> set to the name that proxy serves,
-    <code>TEST_BASE_LOG_FORMAT=json</code>, and <code>TEST_BASE_ROOT_PATH</code> if it lives on a
+    <p>A token per pipeline from <code>test-base token create --name</code>, or
+    <code>TEST_BASE_API_TOKEN_HASHES</code> — either turns auth on by itself;
+    <code>--host 0.0.0.0</code> behind a proxy that terminates TLS, with
+    <code>TEST_BASE_TRUSTED_PROXIES</code> set to its address and
+    <code>TEST_BASE_TRUSTED_HOSTS</code> to the name it serves;
+    <code>TEST_BASE_LOG_FORMAT=json</code>; and <code>TEST_BASE_ROOT_PATH</code> if it lives on a
     sub-path. A bearer token over plain HTTP across a network is a token you have given
     away.</p>
   </div>
@@ -655,6 +767,7 @@ frames above them.</div>
 <li class="lvl-2"><a href="#data">Data</a></li>
 <li class="lvl-2"><a href="#ingestion">Ingestion limits</a></li>
 <li class="lvl-2"><a href="#security">Security</a></li>
+<li class="lvl-2"><a href="#people">People and proxies</a></li>
 <li class="lvl-2"><a href="#bind-safety">The non-loopback bind refusal</a></li>
 <li class="lvl-2"><a href="#live">Live updates</a></li>
 <li class="lvl-2"><a href="#behaviour">Behaviour</a></li>

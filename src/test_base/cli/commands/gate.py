@@ -5,8 +5,8 @@
     test-base gate check   a run's verdict; exits 0 passed, 1 failed, 75 still running
     test-base gate show    the gate a project's runs are judged by
     test-base gate list    every project with a gate of its own
-    test-base gate set     replace a project's gate        (administrator token)
-    test-base gate clear   go back to the default gate      (administrator token)
+    test-base gate set     replace a project's gate        (maintain, or an admin token)
+    test-base gate clear   go back to the default gate      (maintain, or an admin token)
 
 ``check`` is the step a pipeline runs once its tests have published. It names
 the run the way ``publish`` did — ``--run-key`` and ``--project``, or
@@ -443,7 +443,8 @@ AdminTokenEnvOption = Annotated[
     str | None,
     typer.Option(
         "--token-env",
-        help="Environment variable holding an administrator token: changing a gate needs one.",
+        help="Environment variable holding an administrator token, or one with the maintain "
+        "role on the project: changing a gate needs one.",
     ),
 ]
 

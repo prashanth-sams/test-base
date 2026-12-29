@@ -141,6 +141,25 @@ Posting the verdict to a pull request is not the server's job. `test_base.checks
 GitLab from the CI job with the job's own token. The server holds no
 credential for either and makes no outbound request.
 
+## Who is asking, and what they did
+
+Every request is resolved to a principal before any guard runs — a stored
+token, an environment token, a person a trusted proxy named, a browser signed in
+with a token, the loopback user, or nobody — by `test_base.api.deps.current_principal`,
+once per request ([ADR-0006](adr/0006-access-identity-audit.md)). Whether it may
+do something is answered by `test_base.domain.access.authorize`, a pure function
+and the only code that decides, the way `evaluate_gate` decides verdicts. The
+route's guard asks "on some project?" before the body is read; the service asks
+again with the project once it knows it, before it opens its write transaction —
+so a refusal, which is recorded in a transaction of its own, never queues behind
+the request's own write lock.
+
+Services are constructed with a `Caller` — the principal and the request's id,
+client and user agent — and append an audit entry in the same unit of work as the
+change it describes, before committing. A change and its entry land together or
+not at all. Who did what lives in the audit log, never on the results, so the
+canonical models and every SDK reading them are unchanged.
+
 ## One dashboard, one provider
 
 ADR-0001 D1 put a seam between the dashboard and its data so that a served page

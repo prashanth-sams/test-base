@@ -7,9 +7,10 @@ until the run has finished, and nothing is written by asking.
 
 ``/gates`` holds the gates themselves, one per project. Reading one is open to
 every reader, because a check that fails should be able to say what it checked.
-Changing one is not: ``PUT`` and ``DELETE`` need the admin scope
-(:func:`~test_base.api.deps.require_gate_admin`), since the token that publishes
-a project's results must not be able to lower the bar they are judged by.
+Changing one is not: ``PUT`` and ``DELETE`` need the ``maintain`` role on the
+project, or ``admin`` (:func:`~test_base.api.deps.require_maintain`, ADR-0006
+D7) — a role no publishing token can hold, since the token that publishes a
+project's results must not be able to lower the bar they are judged by.
 
 .. code-block:: shell
 
@@ -26,7 +27,7 @@ import uuid
 
 from fastapi import APIRouter, Depends
 
-from test_base.api.deps import Context, require_gate_admin, require_read
+from test_base.api.deps import Context, CurrentCaller, require_maintain, require_read
 from test_base.domain.gates import GateList, GateResult, GateRules, ProjectGate
 from test_base.service.gates import GateService
 
@@ -75,22 +76,24 @@ def read_gate(context: Context, project_key: str) -> ProjectGate:
     "/gates/{project_key}",
     response_model=ProjectGate,
     summary="Set a project's quality gate",
-    dependencies=[Depends(require_gate_admin)],
-    responses={403: {"description": "An administrator token is required."}},
+    dependencies=[Depends(require_maintain)],
+    responses={403: {"description": "The maintain role on the project is required."}},
 )
-def set_gate(context: Context, project_key: str, body: GateRules) -> ProjectGate:
+def set_gate(
+    context: Context, caller: CurrentCaller, project_key: str, body: GateRules
+) -> ProjectGate:
     """Replace the project's gate with exactly these rules. A rule left out is not checked."""
-    return GateService(context).set_gate(project_key, body)
+    return GateService(context, caller).set_gate(project_key, body)
 
 
 @router.delete(
     "/gates/{project_key}",
     response_model=ProjectGate,
     summary="Remove a project's quality gate",
-    dependencies=[Depends(require_gate_admin)],
-    responses={403: {"description": "An administrator token is required."}},
+    dependencies=[Depends(require_maintain)],
+    responses={403: {"description": "The maintain role on the project is required."}},
 )
-def clear_gate(context: Context, project_key: str) -> ProjectGate:
+def clear_gate(context: Context, caller: CurrentCaller, project_key: str) -> ProjectGate:
     """Judge the project by the default gate again. Removing a gate it does not have is not
     an error."""
-    return GateService(context).clear_gate(project_key)
+    return GateService(context, caller).clear_gate(project_key)

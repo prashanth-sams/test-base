@@ -18,6 +18,7 @@ from typing import Annotated, Any
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, field_validator
 
+from test_base.domain.access import Role, project_pattern
 from test_base.domain.events import DomainEvent
 from test_base.domain.failures import TriageStatus
 from test_base.domain.models import (
@@ -44,6 +45,7 @@ __all__ = [
     "EventsRequest",
     "EventsResponse",
     "FinishRunRequest",
+    "GrantRequest",
     "HealthResponse",
     "ImportResponse",
     "ProjectListResponse",
@@ -53,6 +55,8 @@ __all__ = [
     "RunListResponse",
     "ServerDatabase",
     "ServerInfoResponse",
+    "SessionRequest",
+    "TokenRequest",
 ]
 
 
@@ -388,3 +392,58 @@ class TriageRequest(_Request):
         if value and not value.lower().startswith(("http://", "https://")):
             raise ValueError("issue_url must be an http:// or https:// link")
         return value or None
+
+
+# ------------------------------------------------------------------- tokens
+
+
+class TokenRequest(_Request):
+    """``POST /api/v1/tokens`` — issue a stored token (ADR-0006 D2).
+
+    With no ``roles`` the token may publish and triage, which is what a token
+    could always do; with ``admin`` it may do everything. ``roles`` and
+    ``projects`` combine: every role on every project pattern listed.
+    """
+
+    name: Annotated[str, Field(min_length=1, max_length=120)]
+    admin: bool = False
+    roles: list[Role] = Field(
+        default_factory=list,
+        description="read, publish, triage or maintain. Empty means publish and triage.",
+    )
+    projects: list[str] = Field(
+        default_factory=list,
+        description="Project keys or prefixes ending in * (payments-*). Empty means every project.",
+    )
+    expires_in: str | None = Field(
+        default=None,
+        description="How long until it stops working: 12h, 90d, 2w, 6m, 1y. Empty: never.",
+    )
+
+    @field_validator("projects")
+    @classmethod
+    def _patterns(cls, value: list[str]) -> list[str]:
+        return [project_pattern(item) for item in value]
+
+
+class SessionRequest(_Request):
+    """``POST /api/v1/session`` — sign in to the dashboard with a token (ADR-0006 D10)."""
+
+    token: Annotated[str, Field(min_length=1, max_length=512)]
+
+
+class GrantRequest(_Request):
+    """``POST /api/v1/access`` — grant a person or a group a role on some projects."""
+
+    subject: Annotated[str, Field(min_length=6, max_length=330)] = Field(
+        description="user:<login> as the proxy names them, or group:<name>."
+    )
+    role: Role
+    project: str = Field(
+        default="*", description="A project key, a prefix ending in * (payments-*), or *."
+    )
+
+    @field_validator("project")
+    @classmethod
+    def _pattern(cls, value: str) -> str:
+        return project_pattern(value)

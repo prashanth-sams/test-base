@@ -11,11 +11,9 @@ password with them.
 
 from __future__ import annotations
 
-from typing import Annotated
+from fastapi import APIRouter, Depends
 
-from fastapi import APIRouter, Depends, Header, Request
-
-from test_base.api.deps import Context, is_admin, require_read
+from test_base.api.deps import Context, CurrentPrincipal, require_read
 from test_base.api.schemas import ServerDatabase, ServerInfoResponse
 from test_base.config import default_config_file
 from test_base.logging import get_logger
@@ -30,15 +28,10 @@ logger = get_logger(__name__)
     summary="What this server runs on",
     dependencies=[Depends(require_read)],
 )
-def read_server(
-    request: Request,
-    context: Context,
-    authorization: Annotated[str | None, Header()] = None,
-    x_api_key: Annotated[str | None, Header()] = None,
-) -> ServerInfoResponse:
+def read_server(context: Context, principal: CurrentPrincipal) -> ServerInfoResponse:
     database = context.database
     auth_enabled = context.settings.auth_enabled
-    if not is_admin(request, authorization, x_api_key):
+    if not principal.is_admin:
         return ServerInfoResponse(
             admin=False,
             auth_enabled=auth_enabled,

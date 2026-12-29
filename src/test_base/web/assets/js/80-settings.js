@@ -2,11 +2,12 @@
  *
  * Two things about this menu are decisions rather than defaults.
  *
- * **It is settings, not an account.** Test Base has no users: authentication is
- * one shared bearer token and there is exactly one workspace (ADR-0001 D9), so
- * an avatar here would imply a login that does not exist. The menu shows what
- * there actually is — where the data is kept, and what this page is connected
- * to.
+ * **It says who you are, not who you might be.** The first line is the
+ * principal the server resolved for this page (GET /me, ADR-0006): a person
+ * the proxy signed in, a token this browser signed in with, the local
+ * administrator of a laptop, or nobody. There is no avatar and no profile —
+ * Test Base keeps no accounts — and signing in or out is on the Settings page,
+ * where there is room for a form; a dropdown closes the moment focus moves.
  *
  * **The display preference is not in here.** The dark-mode switch lives at the
  * foot of the navigation rail (`ui.themeSwitch`), where it is one click rather
@@ -42,9 +43,33 @@
     ];
   }
 
+  //: How a principal proved itself, said for a person (test_base.domain.access.AuthMethod).
+  var VIA = {
+    token: 'with a token',
+    env: 'with a token from the server’s environment',
+    proxy: 'by your sign-in proxy',
+    session: 'in this browser, with a token',
+    loopback: 'as this machine’s administrator',
+    open: 'not signed in',
+    cli: 'on the host'
+  };
+
+  function accountRows(me) {
+    if (!me) { return []; }
+    if (!me.authenticated) {
+      return [aboutRow('You', 'Not signed in')];
+    }
+    return [
+      aboutRow('You', me.name + (me.admin ? ' · administrator' : '')),
+      aboutRow('Signed in', VIA[me.via] || me.via)
+    ];
+  }
+
   function create(ctx) {
     var provider = (ctx && ctx.provider) || {};
+    var store = ctx && ctx.store;
 
+    var account = el('div', { className: 'menu__about' });
     var about = el('div', { className: 'menu__about' });
 
     /* Rebuilt on every open rather than once at mount. The live provider learns
@@ -52,6 +77,12 @@
      * block built at mount time would be permanently missing the two rows that
      * make it worth having. */
     function fillAbout() {
+      var me = store && store.state ? store.state.me : null;
+      var rows = accountRows(me);
+      util.replace(account, rows.length ? ui.menuSection('Account', rows.concat([
+        item('#/settings', 'shield', me && me.via === 'session' ? 'Sign out\u2026'
+          : (me && me.authenticated ? 'Signed in' : 'Sign in with a token\u2026'))
+      ])) : []);
       util.replace(about, ui.menuSection('About', aboutRows(provider)));
     }
 
@@ -80,6 +111,7 @@
     }
 
     util.appendChild(control.panel, [
+      account,
       ui.menuSection('Test Base', [
         item('#/settings', 'gear', 'Settings\u2026'),
         item('#/help', 'help', 'Help')

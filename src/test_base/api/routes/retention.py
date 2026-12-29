@@ -24,11 +24,9 @@ stream the dashboard is holding open.
 
 from __future__ import annotations
 
-from typing import Annotated
+from fastapi import APIRouter, Depends
 
-from fastapi import APIRouter, Depends, Header, Request
-
-from test_base.api.deps import Context, is_admin, require_admin, require_read
+from test_base.api.deps import Context, CurrentCaller, CurrentPrincipal, require_admin, require_read
 from test_base.api.schemas import PruneRequest, PruneResponse, RetentionSettingsResponse
 from test_base.errors import ConfigurationError, ValidationError
 from test_base.service.retention import (
@@ -48,15 +46,10 @@ router = APIRouter(tags=["retention"])
     summary="Read the retention policy",
     dependencies=[Depends(require_read)],
 )
-def read_retention(
-    request: Request,
-    context: Context,
-    authorization: Annotated[str | None, Header()] = None,
-    x_api_key: Annotated[str | None, Header()] = None,
-) -> RetentionSettingsResponse:
+def read_retention(context: Context, principal: CurrentPrincipal) -> RetentionSettingsResponse:
     settings = context.settings
     return RetentionSettingsResponse(
-        admin=is_admin(request, authorization, x_api_key),
+        admin=principal.is_admin,
         retention_days=settings.retention_days,
         min_runs=settings.retention_min_runs,
         grace_hours=settings.artifact_gc_grace_hours,
@@ -116,7 +109,7 @@ def preview_prune(context: Context, body: PruneRequest) -> PruneResponse:
         422: {"description": "The request did not confirm, or the cutoff was unreadable."},
     },
 )
-def run_prune(context: Context, body: PruneRequest) -> PruneResponse:
+def run_prune(context: Context, caller: CurrentCaller, body: PruneRequest) -> PruneResponse:
     """Irreversible. Deletes the runs, everything under them, and the artifact
     blobs left unreferenced."""
     if not body.confirm:
@@ -127,4 +120,4 @@ def run_prune(context: Context, body: PruneRequest) -> PruneResponse:
             "previewed the result at POST /retention/preview",
             detail={"field": "confirm"},
         )
-    return _response(RetentionService(context).prune(_policy(context, body)))
+    return _response(RetentionService(context, caller).prune(_policy(context, body)))

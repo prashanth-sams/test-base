@@ -283,15 +283,15 @@ def test_db_check_and_upgrade_report_the_sqlite_schema(
 
     upgraded = invoke(runner, cli_env, "db", "upgrade")
     assert upgraded.exit_code == 0, upgraded.output
-    assert "empty → 0006_quality_gates" in upgraded.output
+    assert "empty → 0008_sessions" in upgraded.output
 
     ready = invoke(runner, cli_env, "db", "check")
     assert ready.exit_code == 0, ready.output
-    assert "0006_quality_gates (up to date)" in ready.output
+    assert "0008_sessions (up to date)" in ready.output
     assert "SQLite" in ready.output
 
     again = invoke(runner, cli_env, "db", "upgrade")
-    assert "already at 0006_quality_gates" in again.output
+    assert "already at 0008_sessions" in again.output
 
 
 def test_db_check_on_an_unreachable_server_exits_78(

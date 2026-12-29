@@ -18,6 +18,15 @@ Add the **token** as a CI/CD variable named `TEST_BASE_TOKEN` (Settings → CI/C
 Variables), masked and protected as your branches allow. The **hash** goes into
 the server's `TEST_BASE_API_TOKEN_HASHES`. Add `TEST_BASE_URL` beside it.
 
+Or keep the token in the server's own database, limited to this project's
+results — run this where the server runs. There is then no hash to configure and
+nothing to restart, and `test-base token revoke ci-payments` stops it working at
+once:
+
+```shell
+$ test-base token create --name ci-payments --project payments-api
+```
+
 For the merge request check you also need a **GitLab** token: setting a commit
 status and leaving a note are API calls `CI_JOB_TOKEN` may not make. Create a
 project access token (Settings → Access tokens) with the `api` scope and at least
@@ -125,8 +134,9 @@ there is no merge request to comment on, and it says so.
 To block merging on it, turn on Settings → Merge requests → **Pipelines must
 succeed**: the job fails with the gate, so the pipeline does.
 
-The rules come from the server: set them once with an administrator token, and
-compare merge requests with `main`:
+The rules come from the server: set them once with an administrator token — or
+one with the `maintain` role on the project, which no publishing token can hold —
+and compare merge requests with `main`:
 
 ```shell
 test-base gate set --project payments-api --url "$TEST_BASE_URL" \

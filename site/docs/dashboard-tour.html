@@ -125,6 +125,13 @@ why the stream dropped, when the last update arrived, which server — and a <b>
 button. It reconnects by itself, and if it has been away long enough for the server's replay
 buffer to have moved past it, it refetches instead of quietly displaying stale numbers.</p>
 
+<p>The settings menu opens with an <b>Account</b> section: who the server thinks is asking, and
+how they signed in — <em>alice@example.com</em>, by your sign-in proxy; <em>pay-lead</em>, in this
+browser, with a token; this machine's administrator, on a laptop; or <em>Not signed in</em> — with
+<em>administrator</em> beside the name when it is one. There is no avatar and no profile, because
+Test Base keeps no accounts. Signing in and out happen on <a href="#settings">Settings</a>, where
+there is room for a form; a dropdown closes the moment focus moves.</p>
+
 <p>Every view is addressable. The routes are hash-based — <code>#/overview</code>,
 <code>#/analytics</code>, <code>#/runs</code>, <code>#/runs/&lt;uuid&gt;</code>,
 <code>#/tests/&lt;uuid&gt;</code> —
@@ -368,8 +375,26 @@ run that started afterwards shows as <b>Regressed</b> wherever it appears.</p>
 
 <div class="note"><span class="note__title">Triage is a note, never a result</span>An
 <em>ignored</em> failure still fails its test, its run and every pass rate. Saving triage is
-a write: on a server with tokens the form says why it cannot save, unless the operator set
-<code>TEST_BASE_OPEN_TRIAGE=true</code>.</div>
+a write: on a server with tokens it needs the <code>triage</code> role on the group's project —
+<code>maintain</code> and <code>admin</code> include it — held by the person your sign-in proxy
+names, or by the token you signed in with on <a href="#settings">Settings</a>, unless the operator
+set <code>TEST_BASE_OPEN_TRIAGE=true</code>.</div>
+
+<h3 id="failures-history">Triage history, and who may triage</h3>
+
+<p>Once anybody has triaged a group, a <b>Triage history</b> card sits between the form and the
+newest failure: every change, newest first, as who made it and what they did in words —
+<em>alice@example.com marked it investigating, set the owner to alice, edited the note</em> — and
+how long ago, with the exact time on hover. It is read from the audit log, so the name is the token
+or person the server checked, not a name somebody typed into the form; hover it for the principal
+and how it signed in. A group nobody has triaged has no card, rather than an empty one on every new
+failure.</p>
+
+<p>The form asks the server who you are before you type. When the answer is that you may not triage
+this project, every field is read-only and a line under the form says why — <em>Read-only: triaging
+payments-api needs the triage role on it. Sign in with a token that has it, or ask an administrator
+for one.</em> — instead of a form that fails when you press Save. A server too old to say leaves the
+form as it always was, and decides when you save.</p>
 
 <h2 id="run-detail">Run detail — everything about one run</h2>
 
@@ -382,6 +407,13 @@ CI provider, pipeline id and a link to the pipeline, hostname, OS, and who start
 field is optional, because publishers know varying amounts, and the panel shows what it was
 told rather than inventing placeholders.</p>
 
+<p>One line is not something the publisher said. <b>Published by</b> names whoever wrote the run's
+results — a stored token's name, an environment token's id, or a person — and is read from the audit
+log, which takes it from the credential the server checked rather than from anything in the
+request. A second credential writing into the run is listed beside the first, oldest first. A run
+published before the audit log existed says <em>not recorded</em>; a server older than the log shows
+no line at all.</p>
+
 <h3 id="run-gate">Quality gate</h3>
 
 <p>The run against its project's <a href="features.html#quality-gates">quality gate</a>: the
@@ -393,6 +425,10 @@ each number fold open, one click from their pages. The hint beside the title say
 these are: the project's own gate, or the default — no test failed, and at least one ran. The
 server works all of it out; the card only lays it out, so it cannot disagree with the check on the
 pull request. A server older than quality gates simply shows no card.</p>
+
+<p>Once the project's gate has been changed since the audit log began, a line under the table says
+who changed it last, when, and what moved — <em>Last changed by pay-lead 2 h ago — changed the gate:
+min pass rate 80 → 90.</em> A bar that moved says who moved it.</p>
 
 <h3 id="run-comparison">Compared with the previous run</h3>
 
@@ -491,6 +527,60 @@ text, and there is a test asserting it.</div>
 <p>A strip of squares, newest on the left, one per run, each coloured by outcome and linking
 to its run — the shape of a flaky test is visible at a glance. Underneath, the same history
 as a table: run time, status, attempt count, duration, branch and environment.</p>
+
+<h2 id="settings">Settings — who you are, and what an administrator keeps</h2>
+
+<p>Reached from the settings menu, at <code>#/settings</code>. Top to bottom: who you are, the
+retention policy, and — for an administrator — clearing old data, the tokens and the audit log;
+then a read-only summary of how the server is set up. Anything else about a server is set where it
+runs, not here.</p>
+
+<h3 id="settings-you">You — signing in with a token</h3>
+
+<p>The first card says who the server thinks is asking (<code>GET /api/v1/me</code>), and it is the
+one place the dashboard signs in. On a laptop — loopback, no tokens — it says that whoever opens the
+page on that machine is its administrator, and nobody needs to sign in. Behind a sign-in proxy it
+names you — <em>Signed in as alice@example.com by your sign-in proxy</em> — and there is nothing to
+do.</p>
+
+<p>Anywhere else it is a form with one field: paste a token an administrator issued you and press
+<b>Sign in</b>. The server checks it and answers with an <code>HttpOnly</code>,
+<code>SameSite=Strict</code> cookie naming a session. The page does not keep the token and cannot
+read the cookie, so a script injected into it finds nothing to steal. A token the server does not
+accept gets <em>That token is not one this server accepts.</em> Signed in, the card names you and
+offers <b>Sign out</b>. The session acts with the token's grants, lasts
+<code>TEST_BASE_SESSION_HOURS</code> — 12 by default — and ends the moment the token is revoked or
+expires.</p>
+
+<p>That is how an administrator uses Settings on a server other machines can reach: sign in with an
+admin token, and the cards below appear. Without one, the page says why it cannot clear old data
+instead of showing a form that would fail.</p>
+
+<h3 id="settings-tokens">Tokens</h3>
+
+<p>For an administrator, every token the server accepts: its name, with its id beneath or <em>in
+the environment</em>; what it may do — <em>publish on payments-*, triage on payments-*</em>, or
+<em>admin</em>; its state, <b>Active</b>, <b>Expired</b> or <b>Revoked</b>; when it was last used;
+and when it expires. A stored token has a <b>Revoke</b> button, which asks first and takes effect
+from the next request, and the revocation appears in the audit log below at once. An environment
+token can only be removed where the server runs.</p>
+
+<p>There is no button to issue one. Tokens are created on the host or over the API, never in a page,
+so a token is never drawn on a screen.</p>
+
+<h3 id="settings-audit">Audit log</h3>
+
+<p>For an administrator, the audit log itself, newest first: when; who, with how they signed in
+beneath the name; what they did, in words, with the action's name beneath —
+<em>marked it investigating, set the owner to alice, edited the note</em> over
+<code>failure.triaged</code>; and where, with a run or a failure group linking to its page.</p>
+
+<p>Two selects narrow it. <b>Period</b> is the last 24 hours, 7 days (the default), 30 or 90 days, or
+everything — the card carries its own, because Settings has no window picker to follow.
+<b>Show</b> is every action, or one kind: publishing, triage and gates, pruning, tokens and access,
+or refusals. Fifty entries load at a time, and <b>Load older</b> fetches the next fifty. Nothing here
+deletes an entry: the log is kept until someone runs <code>test-base audit prune</code> on the host,
+and clearing old runs on this page never touches it.</p>
 <nav class="pagenav" aria-label="Pagination">
 <a class="pagenav__prev" href="../docs/features.html"><span>&larr;&nbsp;Previous</span><b>Features</b></a>
 <a class="pagenav__next" href="../docs/cli-reference.html"><span>Next&nbsp;&rarr;</span><b>CLI reference</b></a>
@@ -506,6 +596,7 @@ as a table: run time, status, attempt count, duration, branch and environment.</
 <li class="lvl-2"><a href="#failures">Failures — every distinct failure, and what was decided about it</a></li>
 <li class="lvl-2"><a href="#run-detail">Run detail — everything about one run</a></li>
 <li class="lvl-2"><a href="#test-detail">Test detail — one test, across every run</a></li>
+<li class="lvl-2"><a href="#settings">Settings — who you are, and what an administrator keeps</a></li>
   </ul>
 </aside>
 </div>

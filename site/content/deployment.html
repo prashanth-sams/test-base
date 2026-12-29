@@ -156,7 +156,7 @@ $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-base test-base db check
   database  postgresql+psycopg://test_base@postgres:5432/test_base
   server    PostgreSQL 17.11
-  schema    0006_quality_gates (up to date)
+  schema    0008_sessions (up to date)
   ready</code></pre>
 </div>
 
@@ -263,6 +263,7 @@ hides it.</p>
 <pre><code>location / {
     proxy_pass         http://127.0.0.1:8000;
     proxy_set_header   Host $host;
+    proxy_set_header   X-Forwarded-For $proxy_add_x_forwarded_for;
     proxy_set_header   X-Forwarded-Proto $scheme;
 
     # Without this, nginx buffers the response and the live stream arrives
@@ -279,6 +280,135 @@ dashboard's own links point at the wrong place.</p>
 
 <p>Terminate TLS at the proxy. Test Base speaks plain HTTP, and a bearer token sent over
 plain HTTP across a network is a token you have given away.</p>
+
+<h3 id="trusted-proxies">Tell Test Base which proxy to believe</h3>
+
+<p><code>X-Forwarded-For</code>, <code>X-Forwarded-Proto</code>, <code>X-Forwarded-Host</code>
+and an identity header are believed only from <code>TEST_BASE_TRUSTED_PROXIES</code> — the
+proxy's address, or its network. From anyone else they are ignored, because anyone who can reach
+the port can type a header:</p>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>TEST_BASE_TRUSTED_PROXIES=127.0.0.1            # nginx on the same host
+TEST_BASE_TRUSTED_PROXIES=172.18.0.0/16        # a proxy container on the Compose network</code></pre>
+</div>
+
+<p>With it set, the audit log records the client's address rather than the proxy's, and a
+session cookie set over HTTPS is marked <code>Secure</code>. Without it nothing forwarded is
+believed, from anywhere. <code>test-base serve</code> turns Uvicorn's own
+<code>--proxy-headers</code> handling off so that the decision is made in one place.</p>
+
+<h2 id="people">People and tokens</h2>
+
+<p>Test Base keeps no accounts. A person is either named by the reverse proxy that signed them
+in, or signed in to the dashboard with a token — <a href="security.html#people">Security</a> has
+the reasoning. Pipelines use tokens. The settings involved, all optional:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Variable</th><th>Default</th><th>Notes</th></tr></thead>
+  <tbody>
+    <tr><td><code>TEST_BASE_TRUSTED_PROXIES</code></td><td>—</td><td>Addresses or networks of the reverse proxies whose <code>X-Forwarded-*</code> and identity headers are believed. See <a href="#trusted-proxies">which proxy to believe</a>.</td></tr>
+    <tr><td><code>TEST_BASE_IDENTITY_HEADER</code></td><td>—</td><td>The header a trusted proxy names the signed-in person in, such as <code>X-Forwarded-Email</code>.</td></tr>
+    <tr><td><code>TEST_BASE_IDENTITY_GROUPS_HEADER</code></td><td>—</td><td>The header it lists their groups in, comma-separated.</td></tr>
+    <tr><td><code>TEST_BASE_DEFAULT_PERSON_ROLE</code></td><td><code>none</code></td><td><code>read</code> or <code>triage</code>: a baseline for everyone the proxy signs in, on every project, on top of their own grants.</td></tr>
+    <tr><td><code>TEST_BASE_SESSION_HOURS</code></td><td><code>12</code></td><td>How long a dashboard sign-in with a token lasts.</td></tr>
+  </tbody>
+</table></div>
+
+<p><code>TEST_BASE_TRUSTED_PROXIES</code> is a list, so it takes <code>a,b</code> or a JSON
+array, like every <a href="configuration.html#list-values">list-valued setting</a>.</p>
+
+<h3 id="pipeline-tokens">A token per pipeline</h3>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ test-base token create --name ci-payments --project 'payments-*' --expires 1y
+$ test-base token create --name pay-lead --role maintain --project payments-api
+$ test-base token list
+$ test-base token revoke ci-payments</code></pre>
+</div>
+
+<p>Run these where the server runs — they write to its database, like <code>prune</code>; in
+Compose, <code>docker compose exec test-base test-base token create --name …</code> — or use
+<a href="rest-api.html#tokens-create"><code>POST /api/v1/tokens</code></a> with an admin token.
+A stored token is refused from the next request once revoked or expired, with no restart. Give
+each pipeline its own, limited to its own projects: a leaked token then publishes to one team's
+projects, until you revoke it, and the <a href="#audit-log">audit log</a> shows exactly what it
+did.</p>
+
+<p>The environment's <code>TEST_BASE_API_TOKEN_HASHES</code> works exactly as before; a stored
+token is the alternative, not a replacement. Either way, any token that is not an admin token
+turns authentication on — <code>token create</code> says so.</p>
+
+<h3 id="proxy-sign-in">Behind a proxy that signs people in</h3>
+
+<p>Point the identity header at the one your proxy sets, trust exactly the proxy, and grant
+roles:</p>
+
+<div class="codeblock" data-lang="shell" data-caption="Where Test Base runs">
+<pre><code>TEST_BASE_IDENTITY_HEADER=X-Forwarded-Email
+TEST_BASE_IDENTITY_GROUPS_HEADER=X-Forwarded-Groups
+TEST_BASE_TRUSTED_PROXIES=127.0.0.1
+TEST_BASE_DEFAULT_PERSON_ROLE=read                    # or triage, or none</code></pre>
+</div>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ test-base access grant group:payments-qa triage --project 'payments-*'
+$ test-base access grant user:alice@example.com admin</code></pre>
+</div>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Proxy</th><th>Identity header</th><th>Groups header</th></tr></thead>
+  <tbody>
+    <tr><td>oauth2-proxy (<code>--set-xauthrequest</code>, or <code>--pass-user-headers</code>)</td><td><code>X-Forwarded-Email</code></td><td><code>X-Forwarded-Groups</code></td></tr>
+    <tr><td>Authelia (forward auth)</td><td><code>Remote-Email</code></td><td><code>Remote-Groups</code></td></tr>
+    <tr><td>Cloudflare Access</td><td><code>Cf-Access-Authenticated-User-Email</code></td><td>—</td></tr>
+    <tr><td>Tailscale Serve</td><td><code>Tailscale-User-Login</code></td><td>—</td></tr>
+  </tbody>
+</table></div>
+
+<p><b>Make the proxy overwrite the header on every request</b>, so a client cannot send its own
+through it. For nginx in front of oauth2-proxy:</p>
+
+<div class="codeblock" data-lang="nginx">
+<pre><code>auth_request_set $email $upstream_http_x_auth_request_email;
+proxy_set_header X-Forwarded-Email $email;   # set, never passed through</code></pre>
+</div>
+
+<p>A write the person makes from the dashboard must be same-origin, which the dashboard's own
+requests are; nothing to configure.</p>
+
+<h3 id="without-a-proxy">Without one — sign in with a token</h3>
+
+<p>People sign in from <b>Settings</b> with a token issued to them, exchanged for an
+<code>HttpOnly</code>, <code>SameSite=Strict</code> session cookie that lasts
+<code>TEST_BASE_SESSION_HOURS</code> (12) and ends when the token is revoked. An administrator
+signs in with an admin token to use retention, tokens and the audit log from the dashboard on a
+server other machines can reach.</p>
+
+<h3 id="audit-log">The audit log</h3>
+
+<p>Every change is recorded with who made it, in the same transaction as the change. It is never
+pruned with the runs — deleting a year of runs is exactly when the record of who did it matters.
+Read it with <code>test-base audit list --since 7d</code>, in Settings, or over
+<a href="rest-api.html#audit"><code>GET /api/v1/audit</code></a>; prune it on a schedule of your
+own:</p>
+
+<div class="codeblock" data-lang="cron" data-caption="crontab">
+<pre><code># Monthly, 03:30 UTC: keep a year of audit entries.
+30 3 1 * *  test-base audit prune --older-than 1y --yes</code></pre>
+</div>
+
+<p>If it has to outlive the server — evidence for an incident, a compliance store — export it
+somewhere the server cannot write:</p>
+
+<div class="codeblock" data-lang="shell">
+<pre><code>$ test-base audit export --since 30d --output audit-$(date +%F).jsonl</code></pre>
+</div>
+
+<p>Like <code>token</code>, the <code>audit</code> commands read the server's database directly,
+so run them where the server runs. Every response carries <code>X-Request-ID</code> — the
+proxy's own, when it sends one — and the audit log records it, so an audited change can be
+matched with the proxy's line for the same request.</p>
 
 <h2 id="backups">Backups</h2>
 

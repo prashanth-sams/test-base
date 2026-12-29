@@ -1,4 +1,4 @@
-"""The unit of work: one session, three repositories, one transaction.
+"""The unit of work: one session, every repository, one transaction.
 
 Every write in Test Base is several writes. Importing a JUnit file appends
 events, creates a run, inserts suites, tests and attempts, rewrites the folded
@@ -26,6 +26,12 @@ from __future__ import annotations
 from typing import Any, Protocol
 
 from test_base.config import Settings
+from test_base.storage.access import (
+    SqlAuditRepository,
+    SqlGrantRepository,
+    SqlSessionRepository,
+    SqlTokenRepository,
+)
 from test_base.storage.artifacts import FilesystemArtifactStore
 from test_base.storage.db import Database
 from test_base.storage.failures import SqlFailureRepository
@@ -59,6 +65,10 @@ class SqlUnitOfWork:
         self.events = SqlEventRepository(self._session, settings, self.runs, locks=self._locks)
         self.failures = SqlFailureRepository(self._session)
         self.gates = SqlGateRepository(self._session)
+        self.tokens = SqlTokenRepository(self._session)
+        self.grants = SqlGrantRepository(self._session)
+        self.sessions = SqlSessionRepository(self._session)
+        self.audit = SqlAuditRepository(self._session)
         self.artifacts = FilesystemArtifactStore(
             settings.resolved_artifacts_dir, self._session, settings
         )

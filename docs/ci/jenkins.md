@@ -18,6 +18,15 @@ with the id `test-base-token`. Put the **hash** in the server's
 `TEST_BASE_API_TOKEN_HASHES`. Never put the token in the Jenkinsfile: a
 Jenkinsfile is in version control, and Jenkins will helpfully print it.
 
+Or keep the token in the server's own database, limited to this project's
+results — run this where the server runs. There is then no hash to configure and
+nothing to restart, and `test-base token revoke ci-payments` stops it working at
+once:
+
+```shell
+$ test-base token create --name ci-payments --project payments-api
+```
+
 ## Upload a report when the suite finishes
 
 ```groovy
