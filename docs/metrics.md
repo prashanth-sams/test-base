@@ -560,3 +560,28 @@ seen in.
 **Triage never changes a result.** An `ignored` failure still fails its test, its
 run, and every pass rate on this page. Triage is a note on the failure, and the
 counts above do not read it.
+
+## Quality gates
+
+A [quality gate](quality-gates.md) is a decision made with the numbers on this
+page, not a number of its own: every rule reads a figure defined above —
+`executed`, `pass_rate`, `flaky`, the failure count `failed + error + xpassed`,
+the comparison's newly failing tests, a failure group's *new* and *regressed* —
+and none recomputes one. `test_base.domain.gates.evaluate_gate` is the only code
+that turns them into a verdict.
+
+Two definitions are the gate's own:
+
+- **The baseline** is the newest *finished* run (`passed`, `failed` or `error`)
+  that started before this one with the same project, team, component, test
+  type, environment and branch — or, when the gate names a `baseline_branch`, on
+  that branch instead. The run page's comparison takes the previous run whether
+  or not it has finished; a gate does not, because half a run's results would
+  make every test it had not reached yet look fine.
+- **A pass-rate drop** is `max(0, -pass_rate_delta)`, in percentage points: a run
+  whose pass rate rose dropped by 0.
+
+Triage still changes no result, and it cannot loosen a gate. The one rule that
+reads it, `max_regressions`, counts failures someone marked *fixed* that came
+back — it can only make a gate stricter. No rule lets triage excuse a failure: an
+`ignored` failure fails `max_failures` exactly as it fails the run.

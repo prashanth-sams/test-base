@@ -1,4 +1,4 @@
-<!--META {"title": "CLI reference", "eyebrow": "Reference", "description": "Every test-base command, every option, what it exits with, and why there is no --token flag.", "lede": "Nine commands, two of which have sub-commands of their own. None of them holds any logic of its own — each is a thin wrapper over the same service layer the HTTP API calls, which is why anything you can do here you can also do over HTTP. Everything below was run against test-base 0.1.0; the outputs are copied out of a terminal, not paraphrased."} -->
+<!--META {"title": "CLI reference", "eyebrow": "Reference", "description": "Every test-base command, every option, what it exits with, and why there is no --token flag.", "lede": "Twelve commands, five of which have sub-commands of their own. None of them holds any logic of its own — each is a thin wrapper over the same service layer the HTTP API calls, which is why anything you can do here you can also do over HTTP. Everything below was run against this release; the outputs are copied out of a terminal, not paraphrased."} -->
 
 <h2 id="shape">The shape of the command line</h2>
 
@@ -19,12 +19,15 @@ test-base 0.1.1 (canonical schema v1)</code></pre>
   demo     Populate the store with realistic sample data.
   prune    Delete runs older than a retention cutoff.
   formats  List the installed report adapters.
-  token    Create and hash API tokens.
+  gate     Check a run against its project's quality gate; keep the gates.
+  token    Issue, list and revoke API tokens.
+  audit    Read, export and prune the audit log.
+  access   Grant people and groups roles on projects.
   db       Check the configured database and migrate it.</code></pre>
 </div>
 
 <p>Sub-commands are registered lazily, inside a function, so <code>test-base --help</code> does not
-import FastAPI, SQLAlchemy and every adapter to print nine lines. That is the difference between
+import FastAPI, SQLAlchemy and every adapter to print twelve lines. That is the difference between
 a help screen that feels instant and one that does not, and it is the reason each command imports
 its own service module in its first line of body rather than at module scope.</p>
 
@@ -36,9 +39,10 @@ drift away from it. So a CI step parses exactly what the terminal described.
 
 <h2 id="tokens">There is no <code>--token</code> flag, on purpose</h2>
 
-<p>Neither <code>publish</code> nor <code>token hash</code> will take a token as an argument. This
-is not an oversight to be worked around; it is the one rule that shows up in every command that
-touches a credential.</p>
+<p>Neither <code>publish</code> nor <code>token hash</code> will take a token as an argument, and
+<code>token revoke</code> takes a token's name or public id, never the token itself. This is not an
+oversight to be worked around; it is the one rule that shows up in every command that touches a
+credential.</p>
 
 <ul>
   <li><b><code>ps</code> is world-readable.</b> On a shared build agent, every other user on the
@@ -134,7 +138,7 @@ switch; nothing is copied between databases, and it names the one whose runs sta
   server    PostgreSQL 17.11
   schema    empty
   Create Test Base's tables now? [Y/n]:
-  schema    empty → 0005_failure_groups
+  schema    empty → 0008_sessions
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you</code></pre>
 </div>
@@ -207,6 +211,11 @@ what arrives is an error rather than a listening port:</p>
 # exit 78</code></pre>
 </div>
 
+<p>A token kept in the <a href="#token">token store</a> counts the same as a hash in the
+environment: <code>serve</code> asks the store before it judges the bind, so a public bind whose
+only tokens are stored ones is authenticated, not refused. An administrator token on its own does
+not count, because it does not turn authentication on.</p>
+
 <p>Opt out explicitly and it starts, loudly — the warning is logged, the header says
 <code>DISABLED</code>, and the URL printed is the loopback name because
 <code>http://0.0.0.0:8123</code> is neither clickable nor reachable:</p>
@@ -242,6 +251,14 @@ watches the directory the package was imported from — the checkout's <code>src
 installed with <code>pip install -e</code>, and <code>site-packages</code> if you installed a
 wheel. In the second case it will restart on any change to any installed package, which is not
 what you wanted. It is a development flag.</div>
+
+<div class="note note--info"><span class="note__title">Forwarded headers are Test Base's to
+read</span><code>serve</code> runs Uvicorn with its own proxy-header handling off. Test Base reads
+<code>X-Forwarded-For</code>, <code>X-Forwarded-Proto</code> and an identity header itself, and only
+from the proxies in <a href="configuration.html#people"><code>TEST_BASE_TRUSTED_PROXIES</code></a>:
+Uvicorn would replace the peer's address with the forwarded one before Test Base could ask whether
+to believe it. Nothing read the client address before the audit log did, so nothing that worked
+changes.</div>
 
 <h2 id="ingest">ingest</h2>
 
@@ -449,18 +466,171 @@ will be exactly as malformed on the second attempt. Retries reuse the same
 <code>X-Idempotency-Key</code>, so a timeout that had actually succeeded server-side does not
 produce a second run.</p>
 
-<div class="note note--warn"><span class="note__title">Server-side failures surface as exit
-1</span>A rejected token, an unreachable host or a 5xx comes back as
-<code>TestBaseClientError</code>, which is a <code>RuntimeError</code> rather than one of Test Base's
-own error classes — so it escapes the CLI's error handler and prints a Python traceback with exit
-code <b>1</b>, not the exit 5 the taxonomy would suggest. The message on the last line is accurate
-(<code>a valid bearer token is required; send it as `Authorization: Bearer &lt;token&gt;` or
-`X-API-Key: &lt;token&gt;`</code>); the presentation is not. Branch on 0-vs-non-zero for publish,
-not on the specific code.</div>
+<p>A request the server refused exits with the code its reason has everywhere else, as one line
+on stderr: <b>5</b> for a rejected token, <b>3</b> for something that does not exist, <b>2</b> for
+an input it would not take. A server that could not be reached, or failed on its own side after
+the retries, exits <b>75</b> — <code>EX_TEMPFAIL</code>, "try again later" — never 1:</p>
+
+<div class="codeblock" data-lang="output" data-caption="Publishing to a port nothing listens on">
+<pre><code>$ test-base publish results.xml --project payments-api --url http://127.0.0.1:9
+error: could not reach http://127.0.0.1:9: [Errno 61] Connection refused
+$ echo $?
+75</code></pre>
+</div>
+
+<p>A token limited to some projects is refused for any other — by name, saying what it holds — and
+the refusal lands in the <a href="#audit">audit log</a>:</p>
+
+<div class="codeblock" data-lang="output" data-caption="A token issued for payments-*, publishing to ledger-worker">
+<pre><code>$ test-base publish results.xml --project ledger-worker --url http://127.0.0.1:8811
+error: ci-payments may not publish to project ledger-worker: it holds publish on payments-*; triage on payments-*
+  needed: publish
+  project: ledger-worker
+# exit 5</code></pre>
+</div>
 
 <p>You do not need Test Base installed on the build agent at all. The equivalent
 <code>curl</code>, with the same authentication, is on the
 <a href="getting-started.html#publish-from-ci">getting started</a> page.</p>
+
+<h2 id="gate">gate</h2>
+
+<p>Quality gates: whether a run is good enough, by rules each project sets, and the check that
+puts the verdict on a pull request. Five sub-commands, all HTTP clients of a running server:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Sub-command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>gate check</code></td><td>A run's verdict against its project's gate, printed
+    condition by condition; exits with it. <code>--github</code> / <code>--gitlab</code> post it to
+    the pull request.</td></tr>
+    <tr><td><code>gate show</code></td><td>The gate a project's runs are judged by — its own, or the
+    default — and the <code>gate set</code> line that recreates it.</td></tr>
+    <tr><td><code>gate list</code></td><td>Every project with a gate of its own, and the default.</td></tr>
+    <tr><td><code>gate set</code></td><td>Replace a project's gate with exactly the rules given. Needs
+    <code>maintain</code> on the project, or an administrator token.</td></tr>
+    <tr><td><code>gate clear</code></td><td>Judge the project by the default gate again. Needs
+    <code>maintain</code> on the project, or an administrator token.</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="gate-check">gate check</h3>
+
+<p>Name the run the way <code>publish</code> did: <code>--run-key</code> with
+<code>--project</code> — the shards' run is found without being told its id — or
+<code>--run-id</code>. The verdict is worked out by the server; the command prints it and exits
+with it, so in any CI the step itself is the gate.</p>
+
+<div class="codeblock" data-lang="output" data-caption="A run that missed its pass rate and broke three tests that pass on main">
+<pre><code>$ test-base gate check --project payments-api --run-key "$GITHUB_RUN_ID" --url http://127.0.0.1:8917
+
+  quality gate FAILED  test-base/payments-api/component
+  Failed: 75% passed (needs 80%); 3 tests newly failing vs main (allows 0).
+
+    passed   Run finished           finished
+    passed   Tests that ran         12        at least 1
+    FAILED   Pass rate              75%       at least 80%
+    FAILED   Newly failing vs main  3         at most 0
+
+    Newly failing (3)
+      test_retries_a_soft_decline_once  tests/checkout/test_authorization.py
+      test_refunds_partially_twice  tests/checkout/test_refunds.py
+      test_declines_when_the_issuer_times_out  tests/checkout/test_authorization.py
+
+  12 tests  9 passed  1 failed  2 error  75.0% pass
+  run       http://127.0.0.1:8917/#/runs/bb068ec5-1ad8-41dd-8ca9-553cfb8f0c9e
+  judged by the project's gate
+$ echo $?
+1</code></pre>
+</div>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--run-id</code> / <code>--run-key</code></td><td>—</td><td>The run. A run key needs
+    <code>--project</code>.</td></tr>
+    <tr><td><code>--wait</code></td><td><code>0</code></td><td>How long to wait for a run still going:
+    <code>90s</code>, <code>10m</code>, <code>1h</code>, at most <code>6h</code>. It asks again
+    every few seconds, then every 15. <code>0</code> answers at once.</td></tr>
+    <tr><td><code>--github</code></td><td>off</td><td>Post a commit status on the pull request's head
+    commit and write the job summary. Token from <code>--github-token-env</code>
+    (<code>GITHUB_TOKEN</code>).</td></tr>
+    <tr><td><code>--gitlab</code></td><td>off</td><td>Post a commit status, filed under the pipeline.
+    Token from <code>--gitlab-token-env</code> (<code>GITLAB_TOKEN</code>) — not
+    <code>CI_JOB_TOKEN</code>, which cannot set one.</td></tr>
+    <tr><td><code>--comment</code></td><td>off</td><td>Also keep one comment on the pull request or
+    merge request up to date.</td></tr>
+    <tr><td><code>--context</code></td><td><code>test-base/PROJECT/TYPE</code></td><td>The status's
+    name — what branch protection requires.</td></tr>
+    <tr><td><code>--dashboard-url</code></td><td><code>--url</code></td><td>The address people open
+    Test Base at, for the links on the pull request. Also reads
+    <code>TEST_BASE_DASHBOARD_URL</code>.</td></tr>
+    <tr><td><code>--repo</code>, <code>--sha</code>, <code>--pr</code></td><td>from the CI job</td><td>Where
+    to post, outside GitHub Actions and GitLab CI: <code>OWNER/NAME</code> or a GitLab project, the
+    commit, the pull request number.</td></tr>
+    <tr><td><code>--json</code></td><td>off</td><td>Print the server's answer. Progress lines go to
+    stderr, so stdout stays parseable.</td></tr>
+  </tbody>
+</table></div>
+
+<p><code>--url</code>, <code>--token-env</code>, <code>--token-file</code>, <code>--timeout</code>
+and <code>--insecure</code> are as for <code>publish</code>. The exit code is the contract, and no
+two outcomes share one:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Exit</th><th>Means</th></tr></thead>
+  <tbody>
+    <tr><td><code>0</code></td><td>The gate passed.</td></tr>
+    <tr><td><code>1</code></td><td>The gate failed.</td></tr>
+    <tr><td><code>75</code></td><td>The run is still going, so there is no verdict yet — or the server
+    could not be reached.</td></tr>
+    <tr><td><code>7</code></td><td>The gate passed, but GitHub or GitLab refused the check — a token
+    without the permission, usually. A failed gate still exits 1.</td></tr>
+    <tr><td><code>3</code>, <code>5</code>, <code>78</code></td><td>No such run; a token the server
+    refused; <code>--github</code> or <code>--gitlab</code> without a token or a commit to post on —
+    found before the server is asked.</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="gate-set">gate set, show, list, clear</h3>
+
+<p>A gate belongs to the project and lives on the server. Changing it needs the
+<code>maintain</code> role on the project, or an administrator token — <code>--token-env</code>
+defaults to <code>TEST_BASE_ADMIN_TOKEN</code> here. No token may hold <code>publish</code> and
+<code>maintain</code> together, because the publishing token in CI must not be able to lower the bar
+its own results are judged by; a team lead who owns a project's gate gets a token of their own,
+<code>test-base token create --name pay-lead --role maintain --project payments-api</code>. A local
+server with no tokens configured needs none.</p>
+
+<div class="codeblock" data-lang="output">
+<pre><code>$ test-base gate set --project payments-api --min-pass-rate 80 --max-newly-failing 0 \
+    --baseline-branch main
+
+  payments-api  its own gate, set 2026-11-18T21:21:10.519002Z
+    min_tests          1
+    min_pass_rate      80
+    max_newly_failing  0
+    baseline_branch    main
+
+  test-base gate set --project payments-api --min-pass-rate 80 --max-newly-failing 0 --baseline-branch main</code></pre>
+</div>
+
+<p><code>set</code> replaces the whole gate: a rule left out is no longer checked, and naming no
+rule at all is refused. The rules are <code>--min-tests</code> (1 unless set to 0),
+<code>--max-failures</code>, <code>--min-pass-rate</code>, <code>--max-flaky</code>,
+<code>--max-newly-failing</code>, <code>--max-pass-rate-drop</code>,
+<code>--max-new-failure-groups</code> and <code>--max-regressions</code>, with
+<code>--baseline-branch</code> naming what the comparing ones compare with. What each passes on is
+on the <a href="features.html#quality-gates">features</a> page.</p>
+
+<p>The publishing token is refused, and says what would do:</p>
+
+<div class="codeblock" data-lang="output">
+<pre><code>$ test-base gate set --project payments-api --min-pass-rate 10 --url http://127.0.0.1:8811 --token-env TEST_BASE_TOKEN
+error: changing a quality gate needs the maintain role on the project, or an administrator token: the publishing token must not be able to lower the bar its own results are judged by. Issue one with `test-base token create --name … --role maintain`.
+  needed: maintain
+# exit 5</code></pre>
+</div>
 
 <h2 id="demo">demo</h2>
 
@@ -566,33 +736,94 @@ configuration. <a href="adapters.html">Writing one.</a></p>
 
 <h2 id="token">token</h2>
 
-<p>Two sub-commands, both of which exist because Test Base stores only PBKDF2 digests. Nothing on
-the server can recover a token; the plaintext exists in exactly one place, for as long as your
-terminal scrollback keeps it.</p>
+<p>Four sub-commands, and two places a token can live. Test Base stores only PBKDF2 digests, so
+nothing on the server can recover a token; the plaintext exists in exactly one place, for as long
+as your terminal scrollback keeps it.</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Sub-command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>token create</code></td><td>A token and the hash to configure the server with —
+    or, with <code>--name</code>, a token kept in the token store, with roles, projects and an
+    expiry.</td></tr>
+    <tr><td><code>token list</code></td><td>Every token: the stored ones, revoked included, then
+    those in the environment.</td></tr>
+    <tr><td><code>token revoke</code></td><td>Stop a stored token working, from the next request,
+    with no restart.</td></tr>
+    <tr><td><code>token hash</code></td><td>Hash a token you already have, for the
+    environment.</td></tr>
+  </tbody>
+</table></div>
+
+<p><b>In the environment</b>, a token is a hash in <code>TEST_BASE_API_TOKEN_HASHES</code>. It may
+publish and triage every project, never expires, and revoking it means editing the environment and
+restarting. <b>In the token store</b> — <code>token create --name</code> — it is a row in the
+database the server uses. It can be limited to some roles and projects, can expire, shows when it
+was last used, and is refused from the next request once revoked: the server reads that row on
+every request rather than caching it.</p>
+
+<p><code>create --name</code>, <code>list</code> and <code>revoke</code> open that database directly,
+like <code>prune</code>, so run them where the server runs — in Compose,
+<code>docker compose exec test-base test-base token create --name …</code> — or point them at it
+with <code>--data-dir</code> or <code>--database-url</code>. Over HTTP, an admin token does the same
+with <code>GET</code> and <code>POST /api/v1/tokens</code> and
+<code>DELETE /api/v1/tokens/{token}</code>.</p>
 
 <h3 id="token-create">token create</h3>
 
 <div class="tablewrap"><table>
   <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
   <tbody>
-    <tr><td><code>--label</code></td><td><code>ci</code></td><td>A note for your own records. It
-    appears in a comment in the printed snippet and is <em>not</em> stored anywhere — the server
-    never sees it.</td></tr>
+    <tr><td><code>--name</code></td><td>—</td><td>Keep the token in the token store under this name.
+    Without it you get a token and a hash for the environment, exactly as before the store existed.
+    A name starts with a letter or a digit, followed by letters, digits, spaces and
+    <code>. _ -</code>. A name held by a token that is not revoked is refused, exit 4; a revoked
+    token gives its name up.</td></tr>
+    <tr><td><code>--role</code></td><td><code>publish</code> and <code>triage</code></td>
+    <td><code>read</code>, <code>publish</code>, <code>triage</code> or <code>maintain</code>.
+    Repeatable. <code>publish</code> with <code>maintain</code> is refused — see below. Not
+    <code>admin</code>: that is <code>--admin</code>.</td></tr>
+    <tr><td><code>--project</code>, <code>-p</code></td><td>every project</td><td>A project key, or
+    a prefix ending in <code>*</code> — quote it, <code>'payments-*'</code>, so the shell does not
+    expand it first. Repeatable; every role is granted on every project given. A token that may
+    publish to <code>payments-*</code> creates <code>payments-web</code> by publishing to
+    it.</td></tr>
+    <tr><td><code>--expires</code></td><td>never</td><td>How long it works for: <code>12h</code>,
+    <code>90d</code>, <code>2w</code>, <code>6m</code>, <code>1y</code>. A month is 30 days and a
+    year 365.</td></tr>
+    <tr><td><code>--admin</code></td><td>off</td><td>An administrator token: everything, on every
+    project — deleting runs, the token store, grants, the audit log, any gate. Without
+    <code>--name</code> its hash goes in <code>TEST_BASE_ADMIN_TOKEN_HASHES</code>, a separate list
+    on purpose; with it, the token holds <code>admin</code> and nothing beside it, so
+    <code>--role</code> and <code>--project</code> are refused. It never belongs in CI.</td></tr>
+    <tr><td><code>--label</code></td><td><code>ci</code></td><td>Environment tokens: a note for your
+    own records. It appears in a comment in the printed snippet and is <em>not</em> stored anywhere
+    — the server never sees it.</td></tr>
+    <tr><td><code>--data-dir</code>, <code>--database-url</code></td><td>the configured
+    database</td><td>Which database a named token is kept in — the server's.</td></tr>
+    <tr><td><code>--json</code></td><td>off</td><td>Print a named token and its details as
+    JSON.</td></tr>
   </tbody>
 </table></div>
 
+<p><code>--role</code>, <code>--project</code> and <code>--expires</code> belong to a stored token.
+Without <code>--name</code> they are refused, exit 2, rather than quietly ignored. Without
+<code>--name</code> at all, the output is what it always was, plus a last line pointing at the
+store:</p>
+
 <div class="codeblock" data-lang="output" data-caption="test-base token create --label ci-github">
 <pre><code>  Token (shown once — copy it now)
-  ths_Itl-rN2xWt77MMFWbio3kn8OqyNelvebooRMFnD6p2E
+  ths_-5kKBTF2j5RHthZiS-86goBr8y-l_T89zVACYqAemWY
 
   Configure the server with the hash, not the token:
-  export TEST_BASE_API_TOKEN_HASHES="pbkdf2_sha256$120000$2c78b65c9fb65300c908c68af1250978$7a9b282ed5a62cdfe0a53dfba669a5967131fb58c160e5f92bbc961ba1a22b85"
+  export TEST_BASE_API_TOKEN_HASHES="pbkdf2_sha256$120000$519c307693d1f75031dda6153ae7d15b$4b8e98baf16c0deca9656628e701bf1c31015868a15b7525a587b4f10fd042b9"
 
   Publishers use the token itself:
-  export TEST_BASE_TOKEN="ths_Itl-rN2xWt77MMFWbio3kn8OqyNelvebooRMFnD6p2E"   # label: ci-github
+  export TEST_BASE_TOKEN="ths_-5kKBTF2j5RHthZiS-86goBr8y-l_T89zVACYqAemWY"   # label: ci-github
   test-base publish results.xml --url https://… --project p --token-env TEST_BASE_TOKEN
 
-  Test Base keeps only the hash. Nothing can recover this token from the server.</code></pre>
+  Test Base keeps only the hash. Nothing can recover this token from the server.
+  To revoke it without a restart, issue a stored one instead: token create --name …</code></pre>
 </div>
 
 <p>The token is 256 bits of <code>secrets.token_urlsafe</code> behind a <code>ths_</code> prefix.
@@ -600,15 +831,123 @@ The prefix costs four characters and buys two things: secret scanners can be tau
 it, and a human reading a log can tell what they are looking at.</p>
 
 <div class="note note--warn"><span class="note__title">Do not paste that hash line into a shell as
-printed</span>It is printed inside double quotes, and a PBKDF2 hash contains four
-<code>$</code> characters. In <code>bash</code> or <code>zsh</code>, <code>"…$120000$…"</code>
-expands <code>$1</code>, <code>$5</code> and <code>$0</code> before the variable is ever set. The
-line above, pasted verbatim into zsh, produced
-<code>pbkdf2_sha256f46ca…/bin/zshdd92bd…</code> — the server then rejects every token and tells you
-the token is wrong, which sends you looking in the wrong place. Retype the quotes as single quotes,
-or write the value into a file. There is more on this, including the
-<code>docker-compose</code> variant, on the
-<a href="configuration.html#list-values">configuration</a> page.</div>
+printed</span>It is printed inside double quotes, and a PBKDF2 hash separates its four fields with
+<code>$</code>. In <code>bash</code> or <code>zsh</code>, a <code>$</code> followed by a digit is a
+positional parameter, expanded — to nothing — before the variable is ever set. The line above,
+pasted verbatim into zsh, comes out as
+<code>pbkdf2_sha256c307693d1f75031dda6153ae7d15bb8e98baf…</code>: no separators, no iteration count,
+and pieces of the salt and the digest gone. The server then rejects every token and tells you the
+token is wrong, which sends you looking in the wrong place. Retype the quotes as single quotes, or
+write the value into a file. There is more on this, including the <code>docker-compose</code>
+variant, on the <a href="configuration.html#list-values">configuration</a> page.</div>
+
+<p>With <code>--name</code>, the token goes into the store, and the output says what it may do and
+until when:</p>
+
+<div class="codeblock" data-lang="output" data-caption="test-base token create --name ci-payments --project 'payments-*' --expires 90d">
+<pre><code>  Token ci-payments (shown once — copy it now)
+  ths_a58a0f2dc08e_wK0W2qJVbWhCG0e6Fvyu91AFSHPeGjnWjP8vQuC68WX
+
+    id         a58a0f2dc08e
+    may        publish on payments-*; triage on payments-*
+    expires    2027-02-17 20:54 UTC
+
+  Publishers use the token itself:
+  export TEST_BASE_TOKEN="ths_a58a0f2dc08e_wK0W2qJVbWhCG0e6Fvyu91AFSHPeGjnWjP8vQuC68WX"
+
+  Revoke it at any time — no restart: test-base token revoke ci-payments</code></pre>
+</div>
+
+<p>A stored token reads <code>ths_&lt;id&gt;_&lt;secret&gt;</code>: a 12-hex-character public id —
+the <code>id</code> line above, and what <code>token list</code> shows — then 43 letters and digits,
+256 bits, of secret. The server finds the token's row by that id in one indexed lookup and runs
+PBKDF2 against that row's hash alone, once per process, instead of trying a token it has not seen
+against every configured hash. The fixed length keeps the two forms apart — 60 characters against
+47 — and a secret of letters and digits copies with a double-click.</p>
+
+<p>Any token that is not an admin token turns authentication on, wherever it is stored. Unless the
+environment already configures one, <code>create</code> adds a line saying so: <em>Authentication
+is now on for this server: publishing needs a token. A server already running without tokens starts
+requiring them when it restarts.</em></p>
+
+<p>No token may hold both <code>publish</code> and <code>maintain</code>. The credential that posts
+a project's results must not be able to change the gate they are judged by, so the pipeline and
+the team lead get one token each:</p>
+
+<div class="codeblock" data-lang="output">
+<pre><code>$ test-base token create --name pay-ci --role publish --role maintain --project payments-api
+error: a token may not both publish and maintain: the credential that posts a project's results must not be able to change the gate they are judged by. Issue two tokens.
+  grants: ['publish on payments-api', 'maintain on payments-api']
+# exit 2</code></pre>
+</div>
+
+<h3 id="token-list">token list</h3>
+
+<p>Every token the server accepts, and the revoked ones it no longer does: stored tokens newest
+first, then those configured in the environment. It takes <code>--data-dir</code>,
+<code>--database-url</code> and <code>--json</code>.</p>
+
+<div class="codeblock" data-lang="output" data-caption="test-base token list, after revoking ci-payments">
+<pre><code>  ops  active
+    id         344644ad2019
+    may        admin
+    created    2026-11-19 20:54 UTC by cli:you
+    last used  not yet seen
+  pay-lead  active
+    id         db204580562c
+    may        maintain on payments-api
+    created    2026-11-19 20:54 UTC by cli:you
+    last used  2026-11-19 20:54 UTC
+  ci-payments  revoked
+    id         a58a0f2dc08e
+    may        publish on payments-*; triage on payments-*
+    created    2026-11-19 20:54 UTC by cli:you
+    expires    2027-02-17 20:54 UTC
+    revoked    2026-11-19 20:54 UTC
+    last used  2026-11-19 20:54 UTC
+  env:519c3076  active  (environment)
+    may        publish on every project; triage on every project
+    last used  not yet seen</code></pre>
+</div>
+
+<p>A token is <code>active</code>, <code>expired</code> or <code>revoked</code>, and
+<code>created … by</code> names whoever issued it — <code>cli:you</code> is a command run on the host
+as the operating-system user <code>you</code>. An environment token is named <code>env:</code> plus
+the first eight hex characters of its hash's salt (<code>env-admin:</code> for an admin token):
+stable for as long as that hash is configured, which is how the audit log tells two apart.</p>
+
+<p><code>last used</code> is written by the server once a minute, and as it stops, rather than on
+every request, so authentication never queues behind a write. An environment token has no row to
+write it to, so only the running server knows when one was last used: here it always reads
+<em>not yet seen</em>, while <code>GET /api/v1/tokens</code> and the Settings page, which ask the
+server, show it.</p>
+
+<h3 id="token-revoke">token revoke</h3>
+
+<p>Takes the stored token's name or its id — never the token, for the reasons
+<a href="#tokens">above</a> — and the token is refused from the next request: no restart, and no
+cache to wait out. A dashboard session signed in with it ends at the same moment. Revoking a revoked
+token is not an error. It takes <code>--data-dir</code>, <code>--database-url</code> and
+<code>--json</code>.</p>
+
+<div class="codeblock" data-lang="output" data-caption="test-base token revoke ci-payments">
+<pre><code>  revoked  ci-payments (a58a0f2dc08e)
+  Requests carrying it are refused from now on. Its history stays in the audit log.</code></pre>
+</div>
+
+<p>The row stays, so <code>token list</code>, and every audit entry that names the token, still
+read correctly. A name that matches nothing exits 3. An environment token cannot be revoked from
+here, and says where it can be:</p>
+
+<div class="codeblock" data-lang="output">
+<pre><code>$ test-base token revoke env:519c3076
+error: env:519c3076 is configured in the environment, and only the environment can revoke it: remove its hash from TEST_BASE_API_TOKEN_HASHES (or TEST_BASE_ADMIN_TOKEN_HASHES) and restart.
+  token: env:519c3076
+# exit 2</code></pre>
+</div>
+
+<p>To change what a stored token may do, revoke it and issue another. Its grants are fixed when it
+is issued, and doing it this way leaves both in the audit log.</p>
 
 <h3 id="token-hash">token hash</h3>
 
@@ -639,6 +978,310 @@ than through the error taxonomy:</p>
 # exit 2</code></pre>
 </div>
 
+<h2 id="audit">audit</h2>
+
+<p>The audit log records who changed what — runs opened, published to and finished, imports,
+triage, gate changes, prunes, tokens, grants, sign-ins, and refused requests — each in the same
+transaction as the change, so an entry exists if and only if the change was saved. Three
+sub-commands read and prune it. Like <code>token</code>, they open the database the server uses
+directly, so run them where the server runs. <code>GET /api/v1/audit</code> is the same log over
+HTTP for an admin token, and Settings shows it to an administrator.</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Sub-command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>audit list</code></td><td>The latest entries, newest first: one line each, with
+    what changed beneath it.</td></tr>
+    <tr><td><code>audit export</code></td><td>Every matching entry as JSON lines, newest first — for
+    a SIEM, or a ticket.</td></tr>
+    <tr><td><code>audit prune</code></td><td>Delete entries older than a cutoff. Nothing else ever
+    does.</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="audit-list">audit list</h3>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--since</code></td><td>—</td><td>Entries from this long ago — <code>12h</code>,
+    <code>7d</code>, <code>2w</code> — or from this date, <code>2026-11-01</code>. A date without
+    an offset is read as UTC.</td></tr>
+    <tr><td><code>--until</code></td><td>—</td><td>Entries before this date, or this long
+    ago.</td></tr>
+    <tr><td><code>--actor</code></td><td>—</td><td>A token's name, or a principal id —
+    <code>token:…</code>, <code>env:…</code>, <code>user:…</code>, <code>cli:…</code>.</td></tr>
+    <tr><td><code>--action</code></td><td>every action</td><td><code>run.opened</code>,
+    <code>gate.set</code>, <code>token.revoked</code>… Repeatable.</td></tr>
+    <tr><td><code>--project</code>, <code>-p</code></td><td>—</td><td>A project key.</td></tr>
+    <tr><td><code>--target-type</code></td><td>—</td><td><code>run</code>,
+    <code>failure_group</code>, <code>gate</code>, <code>token</code>, <code>grant</code>…</td></tr>
+    <tr><td><code>--target-id</code></td><td>—</td><td>A run id, a failure group's fingerprint, a
+    token's id…</td></tr>
+    <tr><td><code>--limit</code>, <code>-n</code></td><td><code>50</code></td><td>1 to 500. When
+    there are older entries, the last line says so.</td></tr>
+    <tr><td><code>--json</code></td><td>off</td><td>Print the page as JSON: the entries, and a
+    <code>next_cursor</code>.</td></tr>
+  </tbody>
+</table></div>
+
+<div class="codeblock" data-lang="output" data-caption="test-base audit list -n 8">
+<pre><code>  2026-11-19 20:54:15  access.removed     you (cli)  grant group:payments-qa
+      subject: group:payments-qa; role: triage; project: payments-*
+  2026-11-19 20:54:13  token.revoked      you (cli)  token a58a0f2dc08e
+      name: ci-payments
+  2026-11-19 20:54:13  access.denied      bob@example.com (proxy)
+      needed: triage; method: PATCH; path: /api/v1/failures/c5ae4c24dbddf726
+  2026-11-19 20:54:13  failure.triaged    alice@example.com (proxy)  payments-api failure_group c5ae4c24dbddf726
+      status: untriaged → investigating; owner: — → alice; note: — → rounding changed in 4.2
+  2026-11-19 20:54:13  access.denied      ci-payments (token)
+      needed: maintain; method: PUT; path: /api/v1/gates/payments-api
+  2026-11-19 20:54:12  gate.set           pay-lead (token)  payments-api gate payments-api
+      baseline_branch: — → main; max_newly_failing: — → 0; min_pass_rate: — → 80.0; min_tests: — → 1
+  2026-11-19 20:54:12  access.denied      ci-payments (token)  ledger-worker
+      needed: publish
+  2026-11-19 20:54:12  import.created     ci-payments (token)  payments-api run b46e6900-a87e-4ab3-a348-5c83c135ba85
+      files: results.xml; adapter: junit-xml; events: 10; created_run: True
+
+  8 shown; there are older ones — narrow with --since, or raise --limit.</code></pre>
+</div>
+
+<p>One line per entry: the time in UTC, the action, who did it and — in brackets — how they proved
+it, then the project and what it was done to. Beneath, what changed: before and after for triage
+and gates, the files and event count for an import, the role and the request for a refusal. The
+name is copied into the entry when it is written, so it still reads correctly after the token it
+names is revoked. Read from the bottom up, that is a pipeline publishing, the same token reaching
+past its grants twice, a team lead setting a gate, a person triaging from behind the sign-in proxy,
+another refused, and an operator tidying up on the host.</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>In brackets</th><th>Who</th><th>Principal id, for <code>--actor</code></th></tr></thead>
+  <tbody>
+    <tr><td><code>token</code></td><td>A token from the token store.</td><td><code>token:&lt;id&gt;</code></td></tr>
+    <tr><td><code>env</code></td><td>A token from the environment.</td><td><code>env:&lt;salt&gt;</code>,
+    <code>env-admin:&lt;salt&gt;</code></td></tr>
+    <tr><td><code>proxy</code></td><td>A person the reverse proxy signed in.</td><td><code>user:&lt;login&gt;</code></td></tr>
+    <tr><td><code>session</code></td><td>A person signed in to the dashboard with a token.</td><td>The
+    token's id.</td></tr>
+    <tr><td><code>loopback</code></td><td>Anyone, on a loopback server with no tokens.</td><td><code>local</code></td></tr>
+    <tr><td><code>open</code></td><td>An unauthenticated caller, where that is allowed — open
+    triage, say.</td><td><code>anonymous</code></td></tr>
+    <tr><td><code>cli</code></td><td>A command run on the host, against the database.</td><td><code>cli:&lt;os user&gt;</code></td></tr>
+  </tbody>
+</table></div>
+
+<p>The actions are a contract — scripts filter on them — so a new one is an addition and an
+existing one is never renamed:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Action</th><th>Recorded when</th></tr></thead>
+  <tbody>
+    <tr><td><code>run.opened</code></td><td><code>POST /runs</code> created a run.</td></tr>
+    <tr><td><code>run.published</code></td><td>A principal sent events or an artifact to a run for the
+    <em>first</em> time.</td></tr>
+    <tr><td><code>run.finished</code></td><td>A finish, or a shard's finish, was applied.</td></tr>
+    <tr><td><code>import.created</code></td><td>An import wrote anything — over the API, or
+    <code>test-base ingest</code> on the host.</td></tr>
+    <tr><td><code>failure.triaged</code></td><td>A failure group's triage changed.</td></tr>
+    <tr><td><code>gate.set</code>, <code>gate.cleared</code></td><td>A project's gate changed.</td></tr>
+    <tr><td><code>retention.started</code>, <code>retention.pruned</code></td><td>A prune deleted its
+    first batch; a prune finished. A prune that stops halfway still leaves a record.</td></tr>
+    <tr><td><code>audit.pruned</code></td><td>Old audit entries were deleted.</td></tr>
+    <tr><td><code>token.created</code>, <code>token.revoked</code></td><td>The token store
+    changed.</td></tr>
+    <tr><td><code>access.granted</code>, <code>access.removed</code></td><td>A grant for a person or
+    a group changed.</td></tr>
+    <tr><td><code>session.started</code>, <code>session.ended</code></td><td>A person signed in to the
+    dashboard with a token, or out.</td></tr>
+    <tr><td><code>access.denied</code></td><td>A named caller was refused with a 403 — at most once a
+    minute per caller, role and project.</td></tr>
+  </tbody>
+</table></div>
+
+<p>Not every request is an entry, on purpose. A run records each principal's first write rather
+than every batch: the SDK sends one event per test, so a row per batch would be a row per test, and
+a second token writing into somebody else's run still shows up the moment it does. Reads are not
+recorded, because a dashboard polls. Unknown tokens are not either — they are usually a scanner, and
+go to the log, rate limited — while a refused caller the server <em>could</em> name is worth
+knowing about.</p>
+
+<div class="codeblock" data-lang="output" data-caption="Narrowed to one project's decisions">
+<pre><code>$ test-base audit list --project payments-api --action gate.set --action failure.triaged
+
+  2026-11-19 20:54:13  failure.triaged    alice@example.com (proxy)  payments-api failure_group c5ae4c24dbddf726
+      status: untriaged → investigating; owner: — → alice; note: — → rounding changed in 4.2
+  2026-11-19 20:54:12  gate.set           pay-lead (token)  payments-api gate payments-api
+      baseline_branch: — → main; max_newly_failing: — → 0; min_pass_rate: — → 80.0; min_tests: — → 1</code></pre>
+</div>
+
+<h3 id="audit-export">audit export</h3>
+
+<p>Every entry that matches, newest first, one JSON object per line. It takes the same
+<code>--since</code>, <code>--until</code>, <code>--actor</code>, <code>--action</code> and
+<code>--project</code> as <code>list</code>, but no limit, plus <code>--output</code>/<code>-o</code>
+to write a file instead of standard output. If the log has to outlive the server — evidence for an
+incident, a compliance store — export it somewhere the server cannot write.</p>
+
+<div class="codeblock" data-lang="output">
+<pre><code>$ test-base audit export --since 30d --output audit-$(date +%F).jsonl
+  wrote 13 entries to audit-2026-11-20.jsonl</code></pre>
+</div>
+
+<div class="codeblock" data-lang="json" data-caption="One line of it, pretty-printed">
+<pre><code>{
+    "id": 10,
+    "at": "2026-11-19T20:54:13.333127Z",
+    "actor_id": "user:alice@example.com",
+    "actor_name": "alice@example.com",
+    "via": "proxy",
+    "action": "failure.triaged",
+    "project_key": "payments-api",
+    "target_type": "failure_group",
+    "target_id": "c5ae4c24dbddf726",
+    "changes": {
+        "status": {
+            "from": "untriaged",
+            "to": "investigating"
+        },
+        "owner": {
+            "from": null,
+            "to": "alice"
+        },
+        "note": {
+            "from": null,
+            "to": "rounding changed in 4.2"
+        }
+    },
+    "request_id": "1ff3364eabac4ee983e61e8c8426f129",
+    "client": "127.0.0.1",
+    "user_agent": "Mozilla/5.0"
+}</code></pre>
+</div>
+
+<p><code>request_id</code> is the <code>X-Request-ID</code> every response carries — the one the
+request arrived with when it looks like an id, as a proxy's does, and a fresh one otherwise — so an
+entry can be matched with the proxy's log line for the same request. <code>client</code> is the
+caller's address: read from <code>X-Forwarded-For</code> only when the request came through one of
+the <a href="configuration.html#people">trusted proxies</a>, and otherwise the address of whatever
+connected — behind a proxy you have not listed, the proxy's. Strings in <code>changes</code>, and
+the user agent, pass through the same redactor as test output, so a triage note that happens to
+carry a credential does not keep it here.</p>
+
+<h3 id="audit-prune">audit prune</h3>
+
+<p><code>test-base prune</code> and the retention endpoint never touch the audit log: deleting a
+year of runs is exactly when the record of who did it matters. That makes the log the one table
+that grows without a retention default — by a handful of rows per run — and pruning it a separate
+decision with its own cutoff, taken by this command and nothing else.</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>--older-than</code></td><td><b>required</b></td><td>Delete entries older than
+    this: <code>90d</code>, <code>6m</code>, <code>1y</code>, <code>2y</code>.</td></tr>
+    <tr><td><code>--dry-run</code></td><td>off</td><td>Count what would go. Deletes
+    nothing.</td></tr>
+    <tr><td><code>--yes</code>, <code>-y</code></td><td>off</td><td>Do not ask for
+    confirmation.</td></tr>
+  </tbody>
+</table></div>
+
+<div class="codeblock" data-lang="output" data-caption="On a log with entries older than a year">
+<pre><code>$ test-base audit prune --older-than 1y --dry-run
+
+  5 audit entries older than 2025-11-19 20:54 UTC
+  nothing deleted (--dry-run)
+
+$ test-base audit prune --older-than 1y --yes
+
+  deleted 5 audit entries older than 2025-11-19 20:54 UTC
+  The prune itself is recorded: audit.pruned.</code></pre>
+</div>
+
+<p>Without <code>--yes</code> it asks at a terminal, and where there is no terminal to ask at — cron,
+a CI job — it refuses with exit 2 rather than deleting unattended: <em>this would delete 5 audit
+entries, and there is no terminal to confirm at. Pass --yes to go ahead, or --dry-run to count
+them.</em> The <code>audit.pruned</code> entry, with the cutoff and the count, is written in the
+same transaction as the delete, so it always survives it. Like <code>prune</code>, it is a command
+you schedule, never a daemon:</p>
+
+<div class="codeblock" data-lang="cron" data-caption="Monthly, 03:30 UTC: keep a year of audit entries">
+<pre><code>30 3 1 * *  test-base audit prune --older-than 1y --yes</code></pre>
+</div>
+
+<h2 id="access">access</h2>
+
+<p>What a person may do, when a reverse proxy signs people in. The proxy names the person in
+<code>TEST_BASE_IDENTITY_HEADER</code> and their groups in
+<code>TEST_BASE_IDENTITY_GROUPS_HEADER</code> (<a href="configuration.html#people">People and
+proxies</a>), and a grant gives a <code>user:</code> or a <code>group:</code> a role on some
+projects. <code>TEST_BASE_DEFAULT_PERSON_ROLE</code> is a baseline everyone the proxy signs in gets
+on top of that. Tokens are not managed here: a token's grants are fixed when it is issued.</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Sub-command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>access grant SUBJECT ROLE</code></td><td>Grant a person or a group a role on some
+    projects.</td></tr>
+    <tr><td><code>access revoke SUBJECT ROLE</code></td><td>Take a grant back from a person or a
+    group.</td></tr>
+    <tr><td><code>access list</code></td><td>Every grant held by a person or a group.</td></tr>
+  </tbody>
+</table></div>
+
+<p>Like <code>token</code>, these open the server's database directly, and take
+<code>--data-dir</code> and <code>--database-url</code>; every change is recorded as
+<code>access.granted</code> or <code>access.removed</code>. Over HTTP, an admin token does the same
+at <code>/api/v1/access</code>.</p>
+
+<h3 id="access-grant">access grant, revoke, list</h3>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Option</th><th>Default</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>SUBJECT</code> (argument)</td><td>required</td><td><code>user:&lt;login&gt;</code>,
+    as the proxy names them, or <code>group:&lt;name&gt;</code>. A login is lower-cased, so
+    <code>user:Alice@Example.com</code> and <code>user:alice@example.com</code> are one person with
+    one set of grants; a group name is matched exactly as the proxy sends it.</td></tr>
+    <tr><td><code>ROLE</code> (argument)</td><td>required</td><td><code>read</code>,
+    <code>publish</code>, <code>triage</code>, <code>maintain</code> or <code>admin</code>.
+    <code>admin</code> covers every project, whatever <code>--project</code> says.</td></tr>
+    <tr><td><code>--project</code>, <code>-p</code></td><td><code>*</code></td><td>A project key, a
+    prefix ending in <code>*</code> (<code>'payments-*'</code>, quoted), or <code>*</code> for every
+    project.</td></tr>
+  </tbody>
+</table></div>
+
+<div class="codeblock" data-lang="output">
+<pre><code>$ test-base access grant group:payments-qa triage --project 'payments-*'
+
+  granted  group:payments-qa triage on payments-*
+
+$ test-base access grant user:alice@example.com maintain --project payments-api
+
+  granted  user:alice@example.com maintain on payments-api
+
+$ test-base access grant user:Alice@Example.com maintain --project payments-api
+
+  already held  user:Alice@Example.com maintain on payments-api
+
+$ test-base access list
+
+  user:alice@example.com                   maintain on payments-api
+  group:payments-qa                        triage on payments-*
+
+$ test-base access revoke group:payments-qa triage --project 'payments-*'
+
+  removed  group:payments-qa triage on payments-*</code></pre>
+</div>
+
+<p>Granting what is already held, or revoking what is not, says so — <em>already held</em>,
+<em>not held</em> — and changes nothing. A revoke names a grant exactly as it was given, the same
+role on the same pattern: taking <code>triage</code> from someone who holds <code>maintain</code>
+takes nothing. With no grants at all, <code>access list</code> says what everyone the proxy signs in
+may still do — <em>Anyone the proxy signs in may: nothing (TEST_BASE_DEFAULT_PERSON_ROLE).</em> A
+subject without <code>user:</code> or <code>group:</code> in front is refused, exit 2.</p>
+
 <h2 id="exit-codes">Exit codes</h2>
 
 <p>Every deliberate failure in Test Base is one of a small set of error classes, and each class
@@ -665,13 +1308,24 @@ than only on the fact that it did.</p>
     <td>A run, test or artifact that does not exist. Reached over HTTP; the local CLI commands
     create what they need rather than failing.</td></tr>
     <tr><td><code>4</code></td><td><code>ConflictError</code></td><td><code>conflict</code></td><td>409</td>
-    <td>A write contradicted a write that already landed.</td></tr>
+    <td>A write contradicted a write that already landed — or a token name already in use.</td></tr>
     <tr><td><code>5</code></td><td><code>AuthenticationError</code></td><td><code>unauthorized</code></td><td>401</td>
     <td>No token, or a token that does not verify.</td></tr>
     <tr><td><code>5</code></td><td><code>AuthorizationError</code></td><td><code>forbidden</code></td><td>403</td>
-    <td>A valid token that is not allowed to do this.</td></tr>
+    <td>A caller the server knows — a token, a person, a session — without the role this needs on
+    this project. <code>detail.needed</code> names the role, and <code>detail.project</code> the
+    project once the server knows which it is.</td></tr>
     <tr><td><code>6</code></td><td><code>PayloadTooLargeError</code></td><td><code>payload_too_large</code></td><td>413</td>
     <td>A report, an artifact or a decompressed upload past its configured ceiling.</td></tr>
+    <tr><td><code>7</code></td><td><code>IntegrationError</code></td><td><code>integration_error</code></td><td>—</td>
+    <td>GitHub or GitLab refused a <a href="#gate-check">gate check</a>'s status or comment, or could
+    not be reached. The verdict was still reached and printed.</td></tr>
+    <tr><td><code>75</code></td><td><code>StorageBusyError</code></td><td><code>storage_busy</code></td><td>503</td>
+    <td><code>EX_TEMPFAIL</code>: other writers held the database longer than this one would wait.
+    Nothing was written; the same request succeeds a moment later.</td></tr>
+    <tr><td><code>75</code></td><td><code>UnavailableError</code></td><td><code>unavailable</code></td><td>503</td>
+    <td>A server the CLI called could not be reached, or failed on its own side after the retries.
+    Also what <code>gate check</code> exits with for a run still going.</td></tr>
     <tr><td><code>78</code></td><td><code>ConfigurationError</code></td><td><code>configuration_error</code></td><td>500</td>
     <td><code>EX_CONFIG</code>. Test Base was asked to start, or to run, in a state that is not safe
     or not coherent.</td></tr>
@@ -697,10 +1351,12 @@ $ echo $?
 along with the message itself. Standard output stays clean, so <code>--json</code> piped into
 <code>jq</code> is not polluted by an error.</p>
 
-<div class="note note--info"><span class="note__title">Two honest gaps</span>Codes 3, 4 and 5 are
-defined and are what the HTTP API returns, but the CLI does not currently reach them: the SDK
-client raises its own <code>TestBaseClientError</code>, which is not part of the taxonomy, so an
-authentication failure during <code>publish</code> exits 1 with a traceback. Likewise an invalid
-value for a <code>TEST_BASE_*</code> variable surfaces as a Pydantic
-<code>ValidationError</code> traceback and exit 1 rather than exit 78. Both were verified against
-0.1.0.</div>
+<p>The commands that call a server — <code>publish</code> and <code>gate</code> — exit the same
+way. The server says which error it raised, and the CLI raises the same one, so a rejected token
+is 5 over HTTP as it would be locally; an answer with no error code of Test Base's own — a proxy's
+502, a server that does not know the route — is placed by its HTTP status, and no answer at all
+is 75.</p>
+
+<div class="note note--info"><span class="note__title">One honest gap</span>An invalid value for
+a <code>TEST_BASE_*</code> variable surfaces as a Pydantic <code>ValidationError</code> traceback
+and exit 1 rather than exit 78.</div>

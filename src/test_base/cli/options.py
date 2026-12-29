@@ -9,7 +9,9 @@ and nothing else may reorder that.
 
 from __future__ import annotations
 
+import contextlib
 import os
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -17,7 +19,7 @@ import typer
 
 from test_base.config import Settings, get_settings
 from test_base.domain.models import ShardRef, TestType, TriggerType
-from test_base.errors import ConfigurationError
+from test_base.errors import ConfigurationError, error_for
 
 __all__ = [
     "BranchOption",
@@ -31,7 +33,9 @@ __all__ = [
     "TeamOption",
     "TestTypeOption",
     "TriggerOption",
+    "read_optional_token",
     "read_token",
+    "remote_errors",
     "settings_from_cli",
     "storage_location",
 ]
@@ -144,6 +148,42 @@ def read_token(token_env: str | None, token_file: Path | None) -> str | None:
             )
         return token
     return None
+
+
+def read_optional_token(
+    token_env: str | None, token_file: Path | None, *, default_env: str
+) -> str | None:
+    """A token if one was given; ``None`` when only the default variable was named and is unset.
+
+    An unauthenticated local server is the normal development case, so the
+    default variable being empty is not an error. Naming a file, or a variable
+    of your own, and then leaving it empty is — that is a typo, and it would
+    otherwise surface as a 401 that reads like the server's fault.
+    """
+    try:
+        return read_token(token_env, token_file)
+    except ConfigurationError:
+        if token_file is not None or token_env not in (None, default_env):
+            raise
+        return None
+
+
+@contextlib.contextmanager
+def remote_errors() -> Iterator[None]:
+    """Give a failed request to a Test Base server the exit code its reason has.
+
+    The SDK raises its own ``TestBaseClientError``, which carries the error code
+    the server sent. Translated into the taxonomy here, a rejected token exits
+    5 and an unreachable server 75 — the codes they exit with locally — instead
+    of escaping as a traceback and exit 1, which ``test-base gate check`` uses
+    for "the gate failed".
+    """
+    from test_base.sdk import TestBaseClientError
+
+    try:
+        yield
+    except TestBaseClientError as exc:
+        raise error_for(exc.code, exc.status_code, str(exc), exc.detail) from exc
 
 
 def _refuse_inline_password(url: str) -> None:

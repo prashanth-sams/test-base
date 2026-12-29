@@ -1044,6 +1044,25 @@ table.sr-only,
   flex-wrap: wrap;
   margin-top: var(--sp-4);
 }
+/* An audit history: "alice marked it fixed · 3h ago" (44-audit.js). */
+.audit {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+}
+.audit__item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--sp-2);
+  min-width: 0;
+}
+.audit__who { font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.audit__what { color: var(--text-muted); min-width: 0; overflow-wrap: anywhere; }
+.audit__when { color: var(--text-subtle); font-size: var(--fs-xs); }
 .notes {
   margin: var(--sp-3) 0 0;
   padding-left: var(--sp-4);

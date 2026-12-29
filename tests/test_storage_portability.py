@@ -366,4 +366,4 @@ def test_migrating_twice_is_harmless(context: Any, rerun: bool) -> None:
     head = context.database.head_revision()
     if rerun:
         context.database.upgrade()
-    assert context.database.current_revision() == head == "0005_failure_groups"
+    assert context.database.current_revision() == head == "0008_sessions"

@@ -66,7 +66,7 @@ def test_version(runner: CliRunner, cli_env: dict[str, str]) -> None:
 def test_help_lists_every_command(runner: CliRunner, cli_env: dict[str, str]) -> None:
     result = run(runner, cli_env, "--help")
     assert result.exit_code == 0
-    for command in ("serve", "ingest", "publish", "demo", "prune", "formats", "token"):
+    for command in ("serve", "ingest", "publish", "gate", "demo", "prune", "formats", "token"):
         assert command in result.stdout
 
 

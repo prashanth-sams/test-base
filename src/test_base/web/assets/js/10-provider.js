@@ -12,11 +12,19 @@
  *   getOverview(filters)   -> Promise<OverviewSnapshot>
  *   listRuns(filters)      -> Promise<{runs: RunSummary[], total: number, ...}>
  *   getRun(runId)          -> Promise<RunDetail>
+ *   getRunGate(runId)      -> Promise<GateResult>
  *   getTest(testId)        -> Promise<TestDetail>
  *   getFacets()            -> Promise<{teams: [], components: [], ...}>
  *   listFailures(filters, options)        -> Promise<FailureGroupList>
  *   getFailure(fingerprint, filters)      -> Promise<FailureGroupDetail>
  *   triageFailure(fingerprint, changes)   -> Promise<FailureGroupSummary>
+ *   getMe()                -> Promise<PrincipalInfo>  who is asking, and what it may do
+ *   signIn(token)          -> Promise<PrincipalInfo>  a session cookie, never a stored token
+ *   signOut()              -> Promise<PrincipalInfo>
+ *   getHistory(kind, id)   -> Promise<AuditPage>   kind: runs | failures | gates
+ *   getAudit(params)       -> Promise<AuditPage>   administrators only
+ *   listTokens()           -> Promise<TokenList>   administrators only
+ *   revokeToken(tokenId)   -> Promise<TokenInfo>   administrators only
  *   subscribe(handler)     -> unsubscribe function
  *   capabilities           -> {live, artifacts, paging}
  *   status                 -> 'connecting'|'live'|'reconnecting'|'offline'

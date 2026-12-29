@@ -796,7 +796,7 @@ def test_settings_holds_settings_and_help_holds_the_how_to() -> None:
 
 def test_every_help_link_on_settings_lands_on_a_help_section() -> None:
     sections = set(re.findall(r"\{ id: '([a-z]+)', title:", help_view_source()))
-    assert sections == {"database", "postgres", "tokens", "retention", "troubleshooting"}
+    assert sections == {"database", "postgres", "tokens", "gates", "retention", "troubleshooting"}
     linked = set(re.findall(r"helpLink\('([a-z]+)'", settings_view_source()))
     assert linked, "Settings points at Help"
     assert linked <= sections, linked - sections

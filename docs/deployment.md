@@ -240,7 +240,7 @@ $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
 $ docker compose -f docker-compose.yml -f docker-compose.postgres.yml exec test-base test-base db check
   database  postgresql+psycopg://test_base@postgres:5432/test_base
   server    PostgreSQL 17.11
-  schema    0005_failure_groups (up to date)
+  schema    0008_sessions (up to date)
   ready
 ```
 
@@ -321,7 +321,7 @@ $ test-base init
   server    PostgreSQL 17.11
   schema    empty
   Create Test Base's tables now? [Y/n]:
-  schema    empty → 0005_failure_groups
+  schema    empty → 0008_sessions
   Keep the password in ~/.pgpass, readable only by you, so every command can connect? [Y/n]:
   password  kept in /home/you/.pgpass, readable only by you
 
@@ -544,17 +544,18 @@ years, and — this is the part that matters — **previews exactly what would b
 deleted before anything is**. Changing any field throws the preview away, so the
 delete button always describes the numbers on screen.
 
-**Who may use it.** Deleting needs the admin scope — a *different* list from the
-tokens CI publishes with — and the page itself never sends a token. So the page
-clears data on one kind of instance: **a loopback instance with no tokens**, the
+**Who may use it.** Deleting needs the `admin` role — never a token CI publishes
+with. The page has it in two cases: on **a loopback instance with no tokens**, the
 laptop case, which is admin already because anyone who can reach that port can
-run `test-base prune` in a terminal anyway. It is the same on SQLite and
-PostgreSQL.
+run `test-base prune` in a terminal anyway; and when an administrator has
+**signed in** — in Settings, with an admin token, or as a person your proxy signs
+in who holds `admin` ([People and tokens](#people-and-tokens)). It is the same on
+SQLite and PostgreSQL.
 
-**Once a publishing token is set** (`test-base init`, or
-`TEST_BASE_API_TOKEN_HASHES`), authentication is on, and the page says so instead
-of drawing a form that would 403. Clear data with `test-base prune` on the host, or
-over the API with an admin token:
+**Otherwise**, once a publishing token is set (`test-base init`, a stored token,
+or `TEST_BASE_API_TOKEN_HASHES`), authentication is on, and the page says so
+instead of drawing a form that would 403. Sign in as an administrator, or clear
+data with `test-base prune` on the host, or over the API with an admin token:
 
 ```shell
 $ test-base token create --admin
@@ -765,6 +766,105 @@ Terminate it at the proxy. Test Base has no TLS listener and no plan for one.
 Everything about the deployment assumes the hop between the proxy and Test Base is
 loopback or a trusted private network; if it is not, encrypt that hop too.
 
+### Tell Test Base which proxy to believe
+
+`X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` and an identity header
+are believed only from `TEST_BASE_TRUSTED_PROXIES` — the proxy's address, or its
+network:
+
+```shell
+TEST_BASE_TRUSTED_PROXIES=127.0.0.1            # nginx on the same host
+TEST_BASE_TRUSTED_PROXIES=172.18.0.0/16        # a proxy container on the Compose network
+```
+
+With it set, the audit log records the client's address rather than the proxy's,
+and a session cookie set over HTTPS is marked `Secure`. Without it nothing
+forwarded is believed, from anywhere. `test-base serve` turns Uvicorn's own
+`--proxy-headers` handling off so that the decision is made in one place
+([ADR-0006](adr/0006-access-identity-audit.md) D10).
+
+## People and tokens
+
+Test Base keeps no accounts. A person is either named by the reverse proxy that
+signed them in, or signed in to the dashboard with a token
+([Security](security.md#people-in-the-dashboard)). Pipelines use tokens.
+
+### A token per pipeline
+
+```shell
+$ test-base token create --name ci-payments --project 'payments-*' --expires 1y
+$ test-base token create --name pay-lead --role maintain --project payments-api
+$ test-base token list
+$ test-base token revoke ci-payments
+```
+
+Run these where the server runs — they write to its database, like `prune`; in
+Compose, `docker compose exec test-base test-base token create --name …` — or
+use `POST /api/v1/tokens` with an admin token. A stored token is refused from
+the next request once revoked or expired, with no restart. Give each pipeline its
+own, limited to its own projects: a leaked token then publishes to one team's
+projects, until you revoke it, and the [audit log](#the-audit-log) shows exactly
+what it did.
+
+### Behind a proxy that signs people in
+
+Point the identity header at the one your proxy sets, trust exactly the proxy,
+and grant roles:
+
+```shell
+TEST_BASE_IDENTITY_HEADER=X-Forwarded-Email
+TEST_BASE_IDENTITY_GROUPS_HEADER=X-Forwarded-Groups
+TEST_BASE_TRUSTED_PROXIES=127.0.0.1
+TEST_BASE_DEFAULT_PERSON_ROLE=read                    # or triage, or none
+
+$ test-base access grant group:payments-qa triage --project 'payments-*'
+$ test-base access grant user:alice@example.com admin
+```
+
+| Proxy | Identity header | Groups header |
+|---|---|---|
+| oauth2-proxy (`--set-xauthrequest`, or `--pass-user-headers`) | `X-Forwarded-Email` | `X-Forwarded-Groups` |
+| Authelia (forward auth) | `Remote-Email` | `Remote-Groups` |
+| Cloudflare Access | `Cf-Access-Authenticated-User-Email` | — |
+| Tailscale Serve | `Tailscale-User-Login` | — |
+
+**Make the proxy overwrite the header on every request**, so a client cannot send
+its own through it. For nginx in front of oauth2-proxy:
+
+```nginx
+auth_request_set $email $upstream_http_x_auth_request_email;
+proxy_set_header X-Forwarded-Email $email;   # set, never passed through
+```
+
+A write the person makes from the dashboard must be same-origin, which the
+dashboard's own requests are; nothing to configure.
+
+### Without one
+
+People sign in from **Settings** with a token issued to them, exchanged for an
+`HttpOnly`, `SameSite=Strict` session cookie that lasts `TEST_BASE_SESSION_HOURS`
+(12) and ends when the token is revoked. An administrator signs in with an admin
+token to use retention, tokens and the audit log from the dashboard on a server
+other machines can reach.
+
+### The audit log
+
+Every change is recorded with who made it, in the same transaction as the change.
+It is never pruned with the runs. Read it with `test-base audit list --since 7d`,
+in Settings, or over `GET /api/v1/audit`; prune it on a schedule of your own:
+
+```cron
+# Monthly, 03:30 UTC: keep a year of audit entries.
+30 3 1 * *  test-base audit prune --older-than 1y --yes
+```
+
+If it has to outlive the server — evidence for an incident, a compliance store —
+export it somewhere the server cannot write:
+
+```shell
+$ test-base audit export --since 30d --output audit-$(date +%F).jsonl
+```
+
 ## Upgrades and migrations
 
 ```shell
@@ -785,7 +885,7 @@ Check what a database is stamped with — SQLite or PostgreSQL alike:
 $ test-base db check
   database  sqlite+pysqlite:////var/lib/test-base/test-base.db
   server    SQLite 3.46.1
-  schema    0005_failure_groups (up to date)
+  schema    0008_sessions (up to date)
   ready
 ```
 
@@ -830,14 +930,19 @@ Everything is `TEST_BASE_` + the setting name, from a CLI flag, the environment,
 | `TEST_BASE_DATABASE_MAX_OVERFLOW` | `20` | PostgreSQL: extra connections under a burst, on top of the pool. |
 | `TEST_BASE_ARTIFACTS_DIR` | `data_dir/artifacts` | |
 | `TEST_BASE_SQLITE_BUSY_TIMEOUT_MS` | `10000` | SQLite: how long a writer waits behind another writer. |
-| `TEST_BASE_API_TOKEN_HASHES` | — | Comma-separated, or a JSON array. The preferred form. |
+| `TEST_BASE_API_TOKEN_HASHES` | — | Comma-separated, or a JSON array. The preferred form for the environment; `test-base token create --name` keeps a token in the database instead. |
 | `TEST_BASE_API_TOKENS` | — | Plaintext; hashed at startup. Use the hashes instead. |
 | `TEST_BASE_ADMIN_TOKEN_HASHES` | — | Tokens allowed to **delete** data. A separate list on purpose — see [Retention](#retention). |
 | `TEST_BASE_ADMIN_TOKENS` | — | Plaintext admin tokens. Use the hashes instead. |
-| `TEST_BASE_AUTH_ENABLED` | auto | Turns itself on when any token is configured. |
+| `TEST_BASE_AUTH_ENABLED` | auto | Turns itself on when any token that is not an admin token exists — in the environment or the token store. |
 | `TEST_BASE_REQUIRE_AUTH_FOR_READS` | `false` | Reads are open by default even with auth on. |
 | `TEST_BASE_OPEN_TRIAGE` | `false` | Let anyone who can read record triage on a failure group, without a token. Triage never changes a result; every other write stays guarded. |
 | `TEST_BASE_INSECURE_NO_AUTH` | `false` | Explicit opt-in to an unauthenticated non-loopback bind. |
+| `TEST_BASE_TRUSTED_PROXIES` | — | Addresses or networks of the reverse proxies whose `X-Forwarded-*` and identity headers are believed. See [Tell Test Base which proxy to believe](#tell-test-base-which-proxy-to-believe). |
+| `TEST_BASE_IDENTITY_HEADER` | — | The header a trusted proxy names the signed-in person in, such as `X-Forwarded-Email`. |
+| `TEST_BASE_IDENTITY_GROUPS_HEADER` | — | The header it lists their groups in, comma-separated. |
+| `TEST_BASE_DEFAULT_PERSON_ROLE` | `none` | `read` or `triage`: a baseline for everyone the proxy signs in, on every project, on top of their own grants. |
+| `TEST_BASE_SESSION_HOURS` | `12` | How long a dashboard sign-in with a token lasts. |
 | `TEST_BASE_CORS_ALLOW_ORIGINS` | — | Empty means no CORS headers at all. |
 | `TEST_BASE_TRUSTED_HOSTS` | — | Adds Starlette's `TrustedHostMiddleware`. |
 | `TEST_BASE_CSP` | restrictive | Only loosen it if you know why. |
@@ -858,8 +963,9 @@ Everything is `TEST_BASE_` + the setting name, from a CLI flag, the environment,
 | `TEST_BASE_LOG_LEVEL` | `info` | |
 | `TEST_BASE_LOG_FORMAT` | `text` | `json` for a log shipper. |
 
-**List-valued settings** (`API_TOKENS`, `API_TOKEN_HASHES`, `CORS_ALLOW_ORIGINS`,
-`TRUSTED_HOSTS`, `REDACTION_PATTERNS`) accept both `a,b,c` and `["a","b","c"]`
+**List-valued settings** (`API_TOKENS`, `API_TOKEN_HASHES`, `ADMIN_TOKENS`,
+`ADMIN_TOKEN_HASHES`, `CORS_ALLOW_ORIGINS`, `TRUSTED_HOSTS`, `TRUSTED_PROXIES`,
+`REDACTION_PATTERNS`) accept both `a,b,c` and `["a","b","c"]`
 from the environment. Use the JSON form when a value itself contains a comma —
 which for a regex `{8,64}` quantifier it will.
 
@@ -868,8 +974,10 @@ which for a regex `{8,64}` quantifier it will.
 **Logs.** `TEST_BASE_LOG_FORMAT=json` gives one JSON object per line with `ts`,
 `level`, `logger` and `message`. Uvicorn's access log is off by default because it
 duplicates Test Base's own logging and is noisy in a terminal that is also showing
-test output; if you need per-request logs, take them from the reverse proxy,
-which is also the only place you will get a client IP.
+test output; if you need per-request logs, take them from the reverse proxy. Every
+response carries `X-Request-ID` — the proxy's own, when it sends one — and the
+[audit log](#the-audit-log) records it, so an audited change can be matched with
+the proxy's line for the same request.
 
 Everything logged passes through the same redaction as stored test output.
 

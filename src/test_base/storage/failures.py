@@ -26,6 +26,7 @@ from test_base.domain.models import (
     FailureGroupSummary,
     FailureGroupTest,
     FailureOccurrence,
+    FailureTriage,
     utcnow,
 )
 from test_base.domain.status import TestStatus
@@ -311,6 +312,15 @@ class SqlFailureRepository:
             self._stats(RunFilter(workspace_id=workspace_id, limit=1), fingerprint)
         ).first()
         return self._summary(group, stats)
+
+    def current_triage(
+        self, fingerprint: str, workspace_id: uuid.UUID
+    ) -> tuple[str, FailureTriage] | None:
+        """A group's project and its triage as it stands — what the audit log compares with."""
+        group = self._session.get(FailureGroupRow, fingerprint)
+        if group is None or group.workspace_id != workspace_id:
+            return None
+        return group.project_key, triage_of(group)
 
     def _last_seen(self, fingerprint: str) -> Any:
         return self._session.execute(

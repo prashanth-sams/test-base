@@ -145,9 +145,132 @@ failure.</p>
 <p>Each group carries a verdict — <em>untriaged</em>, <em>investigating</em>,
 <em>known</em>, <em>fixed</em>, <em>ignored</em> — with an owner, an issue link and a note,
 kept for good: the next run that fails the same way arrives already explained, and a group
-marked fixed that fails again is flagged <b>Regressed</b>. The counts are read from the runs,
-never stored, and triage never changes a result. <a href="metrics.html#failure-groups">The
-rules.</a></p>
+marked fixed that fails again is flagged <b>Regressed</b>. Who gave each verdict, and when, is
+the group's <a href="dashboard-tour.html#failures-history">triage history</a>. The counts are read
+from the runs, never stored, and triage never changes a result.
+<a href="metrics.html#failure-groups">The rules.</a></p>
+
+<h2 id="quality-gates">Quality gates, and the check on the pull request</h2>
+
+<p>A run's status says what happened; a gate says whether that is good enough to merge —
+<b>passed</b>, <b>failed</b>, or <b>pending</b> while the run is still going. Each project sets
+its own, and every number a rule reads is one the dashboard already shows, worked out by the
+server on every request so the run page and the pull request cannot disagree:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Rule</th><th>Passes when</th></tr></thead>
+  <tbody>
+    <tr><td><code>--min-tests</code></td><td>At least this many tests ran — skipped ones did not. 1
+    unless set to 0, so a report that lost every test cannot pass.</td></tr>
+    <tr><td><code>--max-failures</code></td><td>At most this many tests failed, by their last
+    attempt: a flake that passed on a retry did not fail.</td></tr>
+    <tr><td><code>--min-pass-rate</code></td><td>The pass rate is at least this percentage.</td></tr>
+    <tr><td><code>--max-flaky</code></td><td>At most this many tests failed and passed within the
+    run.</td></tr>
+    <tr><td><code>--max-newly-failing</code></td><td>At most this many tests fail that did not fail
+    in the baseline — with <code>--baseline-branch main</code>, the newest finished run on main, so
+    a pull request is not blamed for what main already broke.</td></tr>
+    <tr><td><code>--max-pass-rate-drop</code></td><td>The pass rate fell by at most this many points
+    against the baseline.</td></tr>
+    <tr><td><code>--max-new-failure-groups</code></td><td>At most this many failures never seen in
+    any earlier run.</td></tr>
+    <tr><td><code>--max-regressions</code></td><td>At most this many failures marked fixed came
+    back.</td></tr>
+  </tbody>
+</table></div>
+
+<p>A gate never passes a run that has not finished: a sharded run with a shard still uploading
+has, so far, no failures in the shard that will fail. A comparison with nothing to compare
+against is <em>skipped</em> and shown, never quietly met. A project with no gate of its own is
+judged by the default — no test failed, and at least one ran.</p>
+
+<p><code>test-base gate check --github</code> (or <code>--gitlab</code>) asks for the verdict
+after the tests publish, posts it as a commit status branch protection can require — and, with
+<code>--comment</code>, as one comment kept up to date — and exits with it: 0 passed, 1 failed,
+75 still running. It posts from the CI job, with the job's own token, so the server holds no
+GitHub or GitLab credential and an air-gapped Test Base can gate pull requests too. Changing a
+gate needs the <code>maintain</code> role on the project, or <code>admin</code>, and no token may
+hold <code>maintain</code> beside <code>publish</code>: the publishing token in CI must not be able
+to lower the bar its own results are judged by. <a href="ci-integrations.html#gate">Wiring it into a
+pipeline.</a></p>
+
+<h2 id="access-and-audit">Who did what, and who may</h2>
+
+<p>A bearer token answers one question — may this request write? — and on a shared server that is
+not enough. Which pipeline published this run? Can the token in one team's CI post a green run for
+another team's project? Who marked that failure fixed? Test Base answers all three without becoming
+an identity provider: it keeps no accounts and no passwords, and speaks neither SSO nor SAML.</p>
+
+<p><b>Tokens have names, limits and an expiry.</b>
+<code>test-base token create --name ci-payments --project 'payments-*' --expires 90d</code> keeps a
+token in the database, limited to one team's projects. Revoking it takes effect on the next
+request, with no restart: the server reads the token's row on every request. A cache would make
+"revoked" mean "revoked within a few seconds", and a primary-key read is cheaper than explaining
+that. Tokens in the environment keep working, with exactly the powers they had.</p>
+
+<p><b>What a caller may do is a role on a project pattern</b> — a project key, a prefix such as
+<code>payments-*</code>, or every project:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Role</th><th>Allows</th></tr></thead>
+  <tbody>
+    <tr><td><code>read</code></td><td>Reading — only meaningful when reads require a token.</td></tr>
+    <tr><td><code>publish</code></td><td>Opening and finishing runs, posting events and artifacts,
+    importing reports.</td></tr>
+    <tr><td><code>triage</code></td><td>Triaging failure groups.</td></tr>
+    <tr><td><code>maintain</code></td><td>Triage, plus setting and clearing the project's quality
+    gate.</td></tr>
+    <tr><td><code>admin</code></td><td>Everything, on every project: deleting runs, tokens, grants,
+    the audit log.</td></tr>
+  </tbody>
+</table></div>
+
+<p>One function decides every case, the way one function decides every gate verdict, so the API, the
+CLI and the dashboard cannot disagree about the same caller. A refusal is a 403 that names the role
+and the project it needed. No token may hold <code>publish</code> and <code>maintain</code>
+together — the credential that posts a project's results must not be able to lower the bar they are
+judged by — so a team lead who owns a gate gets a token of their own.</p>
+
+<p><b>People are named by the proxy that signed them in.</b> Behind oauth2-proxy, Authelia,
+Cloudflare Access or Tailscale Serve, the proxy's header names the person — believed only from the
+proxies you list — and <code>test-base access grant</code> gives a person or a group a role. With no
+such proxy, a person signs in from Settings with a token issued to them, exchanged for a cookie the
+page cannot read, so a script injected into the page finds no token to steal. A write carried by
+that cookie or that header must come from this site, so a hostile page cannot make a signed-in
+browser publish. Either way, the dashboard asks the server who you are first —
+<code>GET /api/v1/me</code>, which answers any client with its roles by project — and shows a form
+only to someone who may submit it.</p>
+
+<p><b>Every change is written down with who made it, in the change's own transaction.</b> An entry
+exists if and only if the change was saved; a log written afterwards, or to a file, can disagree
+with the database, and a log that is sometimes wrong is not evidence. Each entry has who, how they
+authenticated, the request id, the client's address and user agent, and what changed — before and
+after, for triage and gates. The run page says who published it, the gate card who last changed
+it, and a failure who triaged it and how.</p>
+
+<p>What it costs, and what it leaves out:</p>
+
+<ul>
+  <li><b>Reads are not scoped by project.</b> Writes are. With reads behind a token, any
+  authenticated caller still reads every project: scoping reads means filtering every query, the
+  facets and the live stream, and waits until somebody needs it.</li>
+  <li><b>Not every write is an entry.</b> A run records each credential's first write, not every
+  batch — the SDK sends one event per test, so a row per batch would be a row per test. Reads are not
+  recorded, nor unknown tokens, which are usually scanners. A refused request from a caller the
+  server can name is recorded, at most once a minute per caller, role and project.</li>
+  <li><b>The log outlives retention, so it grows.</b> Pruning runs never touches it — deleting a year
+  of runs is exactly when the record of who did it matters — and it is kept until
+  <code>test-base audit prune --older-than 1y</code>, a command you schedule.</li>
+  <li><b>It is a record, not a vault.</b> Anyone who can write to the database can edit it; it is not
+  hash-chained, and it is not shipped anywhere. <code>test-base audit export</code> writes it out as
+  JSON lines, for somewhere the server cannot write.</li>
+</ul>
+
+<p>Who did what lives in the audit log, never on the results. A run's wire models refuse unknown
+fields and every 0.1 SDK validates against them, so a <code>published_by</code> field there would
+break clients reading a newer server; the schema version stays 1.
+<a href="cli-reference.html#token">The commands</a>, <a href="configuration.html#people">the
+settings</a>, and <a href="dashboard-tour.html#settings">what the dashboard shows</a>.</p>
 
 <h2 id="flaky">Flaky detection, two definitions, both written down</h2>
 
@@ -190,8 +313,9 @@ things that look like markup — and renders it in a browser. The defaults assum
   <div><h4>Loopback binding</h4><p>Binding anywhere else <em>requires</em> authentication or an
   explicit <code>--insecure-no-auth</code> that warns on every start. There is no silent path to
   an open Test Base on a network.</p></div>
-  <div><h4>Hashed tokens</h4><p>PBKDF2-SHA256. The plaintext exists once, in the output of
-  <code>test-base token create</code>. A stolen database is a list of digests.</p></div>
+  <div><h4>Hashed tokens</h4><p>PBKDF2-SHA256, in the environment or the token store. The
+  plaintext exists once, in the output of <code>test-base token create</code>. A stolen database
+  is a list of digests.</p></div>
   <div><h4>Entity-free XML</h4><p>Parsed through <code>defusedxml</code>: DTDs and external
   entities are refused, not expanded. Billion-laughs and XXE fixtures are in the test
   suite.</p></div>
@@ -228,14 +352,16 @@ features is a sales document:</p>
   <li>Test authoring or manual test management.</li>
   <li>Test execution and orchestration — Test Base reads results, it does not run tests.</li>
   <li>AI failure analysis.</li>
-  <li>SSO, SAML and SCIM.</li>
+  <li>SSO, SAML and SCIM. A reverse proxy that already speaks them names people to Test Base
+  instead — <a href="#access-and-audit">see above</a>.</li>
   <li>Full multi-tenancy. Every row already carries a <code>workspace_id</code>; there is one
   workspace and no UI to change it.</li>
-  <li>Kubernetes manifests, licence enforcement, notifications and issue-tracker
+  <li>Kubernetes manifests, licence enforcement, server-side notifications and issue-tracker
   integrations. A failure group links to an issue by URL; nothing is created in, or synced
-  with, a tracker.</li>
+  with, a tracker. Pull request checks are posted from CI by <code>test-base gate check</code>;
+  the server itself sends nothing.</li>
 </ul>
 
 <p>Two known limits of the first release are documented rather than hidden: single-process
 write throughput, and an in-process SSE bus that stops one Uvicorn worker from becoming four.
-<a href="deployment.html#limits">Where each one starts to bite.</a></p>
+<a href="deployment.html#capacity">Where each one starts to bite.</a></p>

@@ -20,6 +20,15 @@ It prints two things. The **token** goes into your repository's secrets as
 into the server's `TEST_BASE_API_TOKEN_HASHES`. The server never sees the token
 itself, and nothing can recover it from the server if you lose it.
 
+Or keep the token in the server's own database, limited to this project's
+results — run this where the server runs. There is then no hash to configure and
+nothing to restart, and `test-base token revoke ci-payments` stops it working at
+once:
+
+```shell
+$ test-base token create --name ci-payments --project payments-api
+```
+
 ## Upload a report when the suite finishes
 
 ```yaml
@@ -147,6 +156,62 @@ it out to fold a re-run into the original run instead: an identical report
 changes nothing, and a re-run that turns a failure green becomes the test's
 second attempt, so the test shows as flaky instead of the failure vanishing.
 
+## Gate the pull request
+
+One job after the tests asks Test Base for the run's verdict against the
+project's [quality gate](../quality-gates.md), posts it to the pull request as a
+commit status, and fails if the gate does:
+
+```yaml
+  gate:
+    needs: test
+    # Even when a shard failed — the gate is what says why, on the pull request.
+    if: always()
+    runs-on: ubuntu-latest
+    permissions:
+      statuses: write        # the commit status
+      pull-requests: write   # only for --comment
+    steps:
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install test-base
+
+      - name: Quality gate
+        env:
+          TEST_BASE_TOKEN: ${{ secrets.TEST_BASE_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          test-base gate check \
+            --url https://test-base.internal \
+            --project payments-api \
+            --run-key "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --wait 10m --github --comment
+```
+
+The same `--run-key` the shards published with finds their run; `--wait 10m`
+covers a shard still uploading. The status — `test-base/payments-api/component` —
+goes on the pull request's head commit, not on the merge commit `GITHUB_SHA`
+names, and links to the run's page. `--comment` keeps one comment on the pull
+request up to date, and the job summary gets the same table. To make the gate
+required, add the status (or the `gate` job) under branch protection's required
+checks.
+
+The rules come from the server, not from this file: set them once with
+`test-base gate set` and an administrator token, or a token with the `maintain`
+role on the project. Without a gate of its own the
+project is judged by the default — no test failed, and at least one ran. For a
+pull request, compare with `main`:
+
+```shell
+test-base gate set --project payments-api --url https://test-base.internal \
+  --max-newly-failing 0 --min-pass-rate 95 --baseline-branch main
+```
+
+A pull request from a fork gets a read-only token, so GitHub refuses the status;
+`gate check` says so and carries on, and the job's own result is the check. Its
+exit codes are the contract: 0 passed, 1 failed, 75 still running, 7 decided but
+not posted.
+
 ## Streaming results while the suite runs
 
 Worth it when a suite takes long enough that people watch it. Open a run first,
@@ -208,3 +273,7 @@ store one copy.
 | `415 unknown_format` | The file is not JUnit XML or Test Base JSON. `GET /api/v1/adapters` lists what this server accepts. |
 | `401 unauthorized` | The secret is unset — a missing secret expands to an empty string rather than failing. |
 | Every run says branch `HEAD` | On `pull_request`, `GITHUB_REF_NAME` is `<n>/merge`. Use `github.head_ref` for the source branch. |
+| Gate: `Resource not accessible by integration` | The job lacks `permissions: statuses: write` (or `pull-requests: write` for `--comment`); exit 7. |
+| Gate exits 75 | The run is still going: a shard never published, or the gate ran before the shards. Add `needs:`, and `--wait`. |
+| Gate: `nothing to compare with` | No finished run on the baseline branch with the same team, component, type and environment — publish `main` the same way as the pull request. |
+| Gate: the status is on no pull request | In a `workflow_run` workflow, pass `--sha ${{ github.event.workflow_run.head_sha }}`. |

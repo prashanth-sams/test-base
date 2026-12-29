@@ -29,6 +29,7 @@ nothing (an elision is always marked `…`).
 | Versioning | Every response carries `schema_version` (currently `1`). A breaking change to the wire shape bumps it. |
 | OpenAPI | `/api/openapi.json`, with Swagger UI at `/api/docs` and ReDoc at `/api/redoc`. |
 | CORS | Off unless `TEST_BASE_CORS_ALLOW_ORIGINS` is set. Browser code on another origin cannot reach this API by default. |
+| Request ids | Every response carries `X-Request-ID`: the one a proxy sent, when it looks like one (up to 64 of `A–Z a–z 0–9 . _ : -`), otherwise a new one. The [audit log](#get-apiv1audit) records it, so an entry can be matched with the proxy's log line. |
 
 ## Authentication
 
@@ -52,6 +53,20 @@ $ test-base token create --label ci
   export TEST_BASE_TOKEN="ths_930NYCSZN-jva--X3gJWFk2Sst-esPPNs7O8rsmQ-P4"   # label: ci
 ```
 
+That token lives in the environment: revoking it means removing the hash and
+restarting. Give it a name instead and it is kept in the database — it can be
+limited to some projects and roles, can expire, shows when it was last used, and
+is refused from the next request once revoked ([ADR-0006](adr/0006-access-identity-audit.md) D2):
+
+```shell
+$ test-base token create --name ci-payments --project 'payments-*' --expires 90d
+$ test-base token revoke ci-payments
+```
+
+Run that where the server runs — it writes to the server's database, like
+`prune` — or issue one over HTTP with [`POST /tokens`](#post-apiv1tokens). A
+stored token reads `ths_<12 hex>_<43 alphanumerics>`.
+
 Two header forms are accepted, and they are the same token checked the same way:
 
 ```shell
@@ -59,33 +74,53 @@ Two header forms are accepted, and they are the same token checked the same way:
 -H "X-API-Key: $TEST_BASE_TOKEN"
 ```
 
-### Scopes
+### Roles
 
-Three, and the third one matters:
+What a caller may do is a set of roles, each on a project pattern — a key, a
+prefix ending in `*` such as `payments-*`, or `*` for every project
+([ADR-0006](adr/0006-access-identity-audit.md) D7):
 
-| Scope | Guards | Configured with |
-|---|---|---|
-| read | Every `GET`. Open by default even with auth on; `TEST_BASE_REQUIRE_AUTH_FOR_READS=true` closes it. | `TEST_BASE_API_TOKEN_HASHES` |
-| write | Imports, run creation, events, artifacts. | `TEST_BASE_API_TOKEN_HASHES` |
-| **admin** | `/retention/*` — the only endpoints that delete anything. | `TEST_BASE_ADMIN_TOKEN_HASHES` |
+| Role | Allows |
+|---|---|
+| `read` | Reading results — every `GET` except the token store, grants and the audit log, which need `admin`. Only meaningful when `TEST_BASE_REQUIRE_AUTH_FOR_READS=true`: reads are open otherwise. |
+| `publish` | Imports, opening and finishing runs, events and artifacts — for its projects. |
+| `triage` | `PATCH /failures/{fingerprint}` — for its projects. |
+| `maintain` | Triage, plus `PUT` and `DELETE /gates/{project_key}` — for its projects. |
+| **`admin`** | Everything, on every project: `/retention/*` — the only endpoints that delete runs — the token store, grants and the audit log. |
 
-`PATCH /failures/{fingerprint}` — triage — is a write by default. It annotates a
-failure and never changes a result, so an operator whose dashboard readers are
-the people doing the triage may set `TEST_BASE_OPEN_TRIAGE=true`, which opens that
-one endpoint to everyone who can read and nothing else.
+`publish`, `triage` and `maintain` include `read`; `maintain` includes `triage`.
+A token never holds both `publish` and `maintain`: the credential that posts a
+project's results must not be able to lower the bar they are judged by
+([ADR-0005](adr/0005-quality-gates.md) D2). Issuing one is a 422.
 
-Admin is a separate list, not a flag on a write token, because the write token is
-the one that lives in every repository's CI settings and gets copied between
-projects. A credential that can post a test result must not also be able to delete
-a year of them ([ADR-0002](adr/0002-data-retention.md) D8).
+Tokens from the environment keep the powers they always had: a write token
+(`TEST_BASE_API_TOKEN_HASHES`) holds `publish` and `triage` on every project, an
+admin token (`TEST_BASE_ADMIN_TOKEN_HASHES`) holds `admin`. Admin is a separate
+list, not a flag on a write token, because the write token is the one that lives
+in every repository's CI settings and gets copied between projects. A credential
+that can post a test result must not also be able to delete a year of them
+([ADR-0002](adr/0002-data-retention.md) D8).
 
 ```shell
-$ test-base token create --admin
+$ test-base token create --admin                     # for the environment
+$ test-base token create --name ops --admin          # in the token store
+$ test-base token create --name pay-lead --role maintain --project payments-api
 ```
+
+`PATCH /failures/{fingerprint}` — triage — annotates a failure and never changes
+a result, so an operator whose dashboard readers are the people doing the triage
+may set `TEST_BASE_OPEN_TRIAGE=true`, which hands `triage` on every project to
+everyone who can read, and nothing else.
 
 An unauthenticated **loopback** instance is admin without a token — anyone who can
 reach that port can already run `test-base prune` on the host. A public bind with
-`--insecure-no-auth` is not.
+`--insecure-no-auth` is not: writes are open there, deletes and gates are not.
+
+People can be callers too: a person a trusted reverse proxy signs in, or a
+browser signed in with a token ([`POST /session`](#post-apiv1session-and-delete-apiv1session)).
+A write carried only by a session cookie or a proxy's header must come from this
+site — `Sec-Fetch-Site: same-origin`, or a matching `Origin` — or it is refused
+with a 403; see [Security](security.md#people-in-the-dashboard).
 
 `X-API-Key` exists because a surprising number of CI systems make it awkward to
 set an `Authorization` header on a generic HTTP step. Prefer `Bearer` when you
@@ -138,7 +173,7 @@ $ curl -s http://127.0.0.1:8123/api/v1/runs/00000000-0000-0000-0000-000000000000
 | `not_found` | 404 | 3 | No such run, test or artifact. |
 | `conflict` | 409 | 4 | A write contradicted a write that already landed. |
 | `unauthorized` | 401 | 5 | Missing, malformed or wrong token. |
-| `forbidden` | 403 | 5 | Reserved; the first release has authentication but no per-user authorization. |
+| `forbidden` | 403 | 5 | The caller lacks the role. `detail.needed` names it and `detail.project` the project, when there is one. An anonymous caller gets a 403 rather than a 401 where no token could have helped it by default — the admin endpoints and changing a gate. A cross-site write that only a session cookie or a proxy header would have authorized has `needed: same-origin`. |
 | `payload_too_large` | 413 | 6 | The upload exceeded `TEST_BASE_MAX_REPORT_BYTES` or `TEST_BASE_MAX_ARTIFACT_BYTES`. |
 | `storage_busy` | 503 | 75 | Other writers held the database for longer than this request would wait — on SQLite, under a burst of publishers. Nothing was written: send the same request again after the `Retry-After` seconds. The SDK does this by itself. 75 is `EX_TEMPFAIL`. |
 | `configuration_error` | 500 | 78 | The server was asked to start in a state that is not coherent or not safe. 78 is `EX_CONFIG`, so a supervisor can tell it apart from a crash. |
@@ -873,8 +908,9 @@ is still found, with its triage and zero occurrences.
 
 Record triage. Only the fields sent change; `null` or `""` clears `owner`,
 `issue_url` and `note`. `status` can only be set — `untriaged` is how to take a
-verdict back. Guarded as a write unless the server runs with
-`TEST_BASE_OPEN_TRIAGE=true` ([Scopes](#scopes)).
+verdict back. Needs `triage` on the group's project, unless the server runs with
+`TEST_BASE_OPEN_TRIAGE=true` ([Roles](#roles)). Who changed what is in
+[`GET /failures/{fingerprint}/history`](#get-apiv1runsrun_idhistory).
 
 ```shell
 $ curl -s -X PATCH "$BASE/api/v1/failures/4e532a97a798b53c" \
@@ -899,6 +935,106 @@ The answer is the group, as listed. `triage` now reads:
 422 for an empty body, an unknown field or status, `status: null` or a non-web
 link; 404 for an unknown fingerprint. Triage never changes a result: an ignored
 failure still fails its run.
+
+## `GET /api/v1/runs/{run_id}/gate`
+
+The run's verdict against its project's [quality gate](quality-gates.md) —
+`passed`, `failed`, or `pending` while the run is still going — with every
+condition behind it. Worked out from the stored results on every request and
+never stored, so it is safe to poll: asking writes nothing, and a sharded run
+reads `pending` until its last shard is in. A read, open as every read is.
+
+```shell
+$ curl -s "$BASE/api/v1/runs/bb068ec5-1ad8-41dd-8ca9-553cfb8f0c9e/gate"
+{
+  "schema_version": 1,
+  "run_id": "bb068ec5-1ad8-41dd-8ca9-553cfb8f0c9e",
+  "project_key": "payments-api",
+  "test_type": "component",
+  "branch": "main",
+  "run_status": "error",
+  "counts": {"total": 12, "passed": 9, "failed": 1, "error": 2, "pass_rate": 75.0, …},
+  "verdict": "failed",
+  "summary": "Failed: 75% passed (needs 80%); 3 tests newly failing vs main (allows 0).",
+  "source": "project",
+  "baseline_branch": "main",
+  "baseline": {"run_id": "c485ff2f-7e04-40fa-9031-79f301eb3c2b", "branch": "main",
+               "started_at": "2026-11-07T03:53:32.526038Z"},
+  "conditions": [
+    {"rule": "run_finished", "label": "Run finished", "status": "passed",
+     "expected": "finished", "observed": "finished", "summary": "the run finished", …},
+    {"rule": "min_pass_rate", "label": "Pass rate", "status": "failed",
+     "threshold": 80.0, "actual": 75.0, "expected": "at least 80%", "observed": "75%",
+     "summary": "75% passed (needs 80%)", "compares": false, "items": [], "items_total": 0},
+    {"rule": "max_newly_failing", "label": "Newly failing", "status": "failed",
+     "threshold": 0.0, "actual": 3.0, "expected": "at most 0", "observed": "3",
+     "summary": "3 tests newly failing vs main (allows 0)", "compares": true,
+     "items": [{"kind": "test", "id": "93caf7bd-f621-5925-8f0c-ef570c1b383a",
+                "name": "test_retries_a_soft_decline_once",
+                "detail": "tests/checkout/test_authorization.py"}, …],
+     "items_total": 3}
+  ],
+  "evaluated_at": "2026-11-18T21:23:32.408366Z"
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `verdict` | `passed`, `failed` or `pending`. |
+| `source` | `project` — the project's own gate — or `default`: no test failed, and at least one ran. |
+| `conditions[].status` | `passed`, `failed`, `skipped` (a comparison with no finished baseline; shown, never failed), or `pending` (only `run_finished`, while the run is in flight). |
+| `conditions[].threshold`, `actual` | The numbers, for scripts. |
+| `conditions[].expected`, `observed`, `summary` | The same, written for a person — the dashboard, the CLI and pull request comments print these, so all three read alike. |
+| `conditions[].compares` | The condition reads the baseline: label it "vs `baseline_branch`", or "vs the previous run" when that is null. |
+| `conditions[].items` | The tests, or failure groups, behind the number — the first 25; `items_total` counts them all. |
+| `baseline` | The run the comparing conditions were measured against: the newest **finished** comparable run that started before this one, on `baseline_branch` when the gate names one. Null when there is none. |
+
+A client should ignore fields it does not know — a newer server may add
+conditions, which arrive with their label and sentences ready to show. 404 when
+the run does not exist.
+
+## `GET /api/v1/gates` and `GET /api/v1/gates/{project_key}`
+
+The gates verdicts are made by. The list holds every project with a gate of its
+own, by project key, and `default`, the gate every other project is judged by.
+One project's answers whether or not it has one — `configured` says which:
+
+```shell
+$ curl -s "$BASE/api/v1/gates/payments-api"
+{"project_key": "payments-api", "configured": true,
+ "rules": {"min_tests": 1, "min_pass_rate": 80.0, "max_failures": null, "max_flaky": null,
+           "max_newly_failing": 0, "max_pass_rate_drop": null, "max_new_failure_groups": null,
+           "max_regressions": null, "baseline_branch": "main"},
+ "updated_at": "2026-11-18T21:21:10.519002Z"}
+```
+
+The rules, and what each passes on, are in [Quality gates](quality-gates.md#the-rules).
+
+## `PUT /api/v1/gates/{project_key}`
+
+Replace the project's gate with exactly the rules sent: a rule left out is no
+longer checked, and `min_tests` returns to 1 unless sent. Needs **`maintain` on
+the project, or `admin`** ([Roles](#roles)): a role no publishing token can hold,
+because the publishing token must not be able to lower the bar its own results are
+judged by. A project may be given a gate before its first
+run; no empty project is created for it.
+
+```shell
+$ curl -s -X PUT "$BASE/api/v1/gates/payments-api" \
+    -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" -H 'Content-Type: application/json' \
+    -d '{"min_pass_rate": 95, "max_newly_failing": 0, "baseline_branch": "main"}'
+```
+
+The answer is the gate, as read. 422 for a misspelt rule — never silently
+dropped — a threshold out of range (percentages 0–100, counts from 0), a gate
+with no rule at all (`{"min_tests": 0}` would pass every run), or a project key
+that is not one; 403 without `maintain` on the project.
+
+## `DELETE /api/v1/gates/{project_key}`
+
+Judge the project by the default gate again. `maintain` on the project, or
+`admin`. Removing a gate the project does not have is not an error; the answer is
+the gate now in force.
 
 ## `GET /api/v1/overview`
 
@@ -1283,3 +1419,169 @@ answers 405. Which database a Test Base writes to is decided where it runs —
 `test-base init`, or `TEST_BASE_DATABASE_URL` — and takes effect on a restart. An
 endpoint that could repoint it could send every result somewhere else, and on a
 server with `PGPASSWORD` in its environment, the password with them.
+
+## `GET /api/v1/me`
+
+Who the server thinks is asking, and what it may do. Open to every caller,
+including the anonymous one. The dashboard reads it once and shows a form only to
+someone who can submit it.
+
+```shell
+$ curl -s "$BASE/api/v1/me" -H "Authorization: Bearer $TEST_BASE_TOKEN" | jq -c
+{"id":"token:58818eae0daf","name":"ci-payments","via":"token","grants":[{"role":"publish","project":"payments-*"},{"role":"triage","project":"payments-*"}],"groups":[],"admin":false,"authenticated":true}
+```
+
+`via` says how the caller proved itself: `token` (the token store), `env` (a
+token from the environment), `proxy` (a person a trusted proxy signed in),
+`session` (a browser signed in with a token), `loopback` (anyone, on a loopback
+server without tokens — an administrator), or `open` (nobody: `authenticated` is
+false). Principal ids are `token:<id>`, `env:<salt>`, `env-admin:<salt>`,
+`user:<login>`, `local` and `anonymous`.
+
+## `POST /api/v1/session` and `DELETE /api/v1/session`
+
+Sign a browser in with a token, and out again
+([ADR-0006](adr/0006-access-identity-audit.md) D10). The answer to `POST` is the
+principal, and a cookie the page cannot read:
+
+```shell
+$ curl -si -X POST "$BASE/api/v1/session" -H 'content-type: application/json' \
+    -d "{\"token\": \"$TEST_BASE_ADMIN_TOKEN\"}" | grep -i set-cookie
+set-cookie: test_base_session=Mz8Y_KQgjA3dnb-A_H0a19NktPxLDlM4T59EY5yQiTQ; expires=Fri, 20 Nov 2026 08:29:31 GMT; HttpOnly; Max-Age=43200; Path=/; SameSite=strict
+```
+
+The session acts as the token — its grants, its name in the audit log, with
+`via: session` — for `TEST_BASE_SESSION_HOURS` (12), and ends at once when the
+token is revoked or expires. The server keeps a SHA-256 of the cookie, never the
+cookie, and never the token. `Secure` is added when the browser reached the
+server over HTTPS (behind a trusted proxy, by `X-Forwarded-Proto`). 401 for a
+token the server does not accept; 403 when a browser says the request came from
+another site. `DELETE` ends this browser's session and clears the cookie; signing
+out when not signed in is not an error. Both are recorded (`session.started`,
+`session.ended`).
+
+## `GET /api/v1/tokens`
+
+Every token, for the **`admin`** role: the stored ones, revoked included, then the
+ones in the environment, named by the salt of their hash. Nothing that can give a
+token back is ever stored, so none is ever listed.
+
+```shell
+$ curl -s "$BASE/api/v1/tokens" -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" | jq -c '.tokens[]'
+{"id":"58818eae0daf","name":"ci-payments","source":"stored","grants":[{"role":"publish","project":"payments-*"},{"role":"triage","project":"payments-*"}],"state":"active","created_at":"2026-11-19T20:29:31.415745Z","created_by":"env-admin:ed4c640c","expires_at":"2027-02-17T20:29:31.415707Z","revoked_at":null,"last_used_at":null}
+{"id":"env-admin:ed4c640c","name":"env-admin:ed4c640c","source":"environment","grants":[{"role":"admin","project":"*"}],"state":"active","created_at":null,"created_by":null,"expires_at":null,"revoked_at":null,"last_used_at":"2026-11-19T20:29:31.455976Z"}
+```
+
+`state` is `active`, `expired` or `revoked`. A stored token's `last_used_at` is
+written once a minute, not on every request, so it can trail by that much; an
+environment token's is known only to the running process.
+
+## `POST /api/v1/tokens`
+
+Issue a stored token. **`admin` role.** The answer is the only place the token
+ever appears.
+
+```shell
+$ curl -s -X POST "$BASE/api/v1/tokens" -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" \
+    -H 'content-type: application/json' \
+    -d '{"name": "ci-payments", "projects": ["payments-*"], "expires_in": "90d"}' | jq -c
+{"token":"ths_58818eae0daf_onI0b9YetEpnAx5op0X0RVEp32AnF0frZCYNjd8J8Ey","info":{"id":"58818eae0daf","name":"ci-payments","source":"stored","grants":[{"role":"publish","project":"payments-*"},{"role":"triage","project":"payments-*"}],"state":"active","created_at":"2026-11-19T20:29:31.415745Z","created_by":"env-admin:ed4c640c","expires_at":"2027-02-17T20:29:31.415707Z","revoked_at":null,"last_used_at":null}}
+```
+
+| Field | |
+|---|---|
+| `name` | Required. Unique among tokens that are not revoked; a revoked token gives its name up. |
+| `roles` | `read`, `publish`, `triage`, `maintain`. Empty means `publish` and `triage`. |
+| `projects` | Project keys or prefixes ending in `*`. Empty means every project. Every role applies to every pattern. |
+| `admin` | `true` for an administrator token, with no `roles` or `projects`. |
+| `expires_in` | `12h`, `90d`, `2w`, `6m`, `1y` — the grammar of `prune --older-than`. Empty: never. |
+
+409 when the name is taken; 422 for `publish` with `maintain`, an `admin` with
+anything else, an unreadable pattern or duration. Issuing a token that is not an
+admin token turns authentication on, if it was off.
+
+## `DELETE /api/v1/tokens/{token}`
+
+Revoke a stored token, by name or id. **`admin` role.** It is refused from the
+next request — no restart — and every dashboard session it opened ends with it.
+Revoking a revoked token answers it again, unchanged. 404 for an unknown token;
+422 for an environment token, which only the environment can take away.
+
+## `GET /api/v1/access`, `POST /api/v1/access` and `DELETE /api/v1/access`
+
+Grants for people and groups, for the **`admin`** role
+([ADR-0006](adr/0006-access-identity-audit.md) D10). A person is
+`user:<login>` — as the proxy's `TEST_BASE_IDENTITY_HEADER` names them, lower-cased
+— and a group `group:<name>`, as its `TEST_BASE_IDENTITY_GROUPS_HEADER` lists it.
+
+```shell
+$ curl -s -X POST "$BASE/api/v1/access" -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" \
+    -H 'content-type: application/json' \
+    -d '{"subject": "group:payments-qa", "role": "triage", "project": "payments-*"}' | jq -c
+{"grants":[{"subject":"group:payments-qa","role":"triage","project":"payments-*","created_at":"2026-11-19T20:29:31.490302Z","created_by":"env-admin:ed4c640c"}]}
+$ curl -s -X DELETE "$BASE/api/v1/access?subject=group:payments-qa&role=triage&project=payments-*" \
+    -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN"
+```
+
+Every answer is the whole list. A token's grants are not here: they are fixed
+when it is issued, and changing them is revoking it and issuing another.
+
+## `GET /api/v1/audit`
+
+The audit log, newest first, for the **`admin`** role
+([ADR-0006](adr/0006-access-identity-audit.md) D4–D6). Every entry was written in
+the same transaction as the change it records.
+
+```shell
+$ curl -s "$BASE/api/v1/audit?limit=2" -H "Authorization: Bearer $TEST_BASE_ADMIN_TOKEN" | jq -c '.entries[], .next_cursor'
+{"id":3,"at":"2026-11-19T20:29:31.448711Z","actor_id":"token:58818eae0daf","actor_name":"ci-payments","via":"token","action":"access.denied","project_key":"ledger-worker","target_type":null,"target_id":null,"changes":{"needed":"publish"},"request_id":"0863bd2d40304a41bcdda6501ea34102","client":"203.0.113.9","user_agent":"curl/8.7.1"}
+{"id":2,"at":"2026-11-19T20:29:31.446270Z","actor_id":"token:58818eae0daf","actor_name":"ci-payments","via":"token","action":"run.opened","project_key":"payments-api","target_type":"run","target_id":"dc6a2fdd-662d-5100-b9a3-234646bbd669","changes":{"test_type":"other","run_key":"build-812"},"request_id":"8f14e45f-ceea-467a","client":"203.0.113.9","user_agent":"curl/8.7.1"}
+2
+```
+
+| Query | |
+|---|---|
+| `since`, `until` | RFC 3339 instants: at or after, and before. |
+| `actor` | A principal id (`token:…`, `env:…`, `user:…`) or a name. |
+| `action` | Repeatable, or comma-separated. |
+| `project`, `target_type`, `target_id` | `target_type` is `run`, `failure_group`, `gate`, `token`, `grant`, `retention` or `audit`. |
+| `before` | The previous page's `next_cursor`. `null` on the last page. |
+| `limit` | 1–500; 100 by default. |
+
+The actions, and when each is written:
+
+| Action | Written when |
+|---|---|
+| `run.opened` | `POST /runs` created a run, or a batch of events did. |
+| `run.published` | A principal sent events or an artifact to a run for the first time. Later batches from the same principal are not recorded — the SDK sends one event per test. |
+| `run.finished` | A finish, or a shard's finish, was applied. |
+| `import.created` | An import wrote anything — over HTTP, or `test-base ingest` on the host. A replay is not recorded. |
+| `failure.triaged` | A triage changed something: each field as `{"from", "to"}`. |
+| `gate.set`, `gate.cleared` | A gate changed: the rules `before` and `after`. |
+| `retention.started`, `retention.pruned` | A prune deleted its first batch (the policy), and finished (the totals). |
+| `audit.pruned` | `test-base audit prune` deleted entries: the cutoff and the count. |
+| `token.created`, `token.revoked` | The token store changed. |
+| `access.granted`, `access.removed` | A grant for a person or group changed. |
+| `session.started`, `session.ended` | A browser signed in or out. |
+| `access.denied` | A known caller was refused with a 403 — at most once a minute per caller, role and project. Unknown tokens (401) are never recorded. |
+
+Reads are never recorded. Strings in `changes` and the user agent pass through the
+same redactor as test output. Pruning runs never deletes an entry; only
+`test-base audit prune --older-than …` does, and it records itself.
+
+## `GET /api/v1/runs/{run_id}/history`
+
+Who opened, published to and finished one run: the audit entries whose target is
+it, newest first. **Read scope** — whoever may read the run may read who wrote it.
+
+```shell
+$ curl -s "$BASE/api/v1/runs/$RUN/history" | jq -c '.entries[] | [.action, .actor_name, .via]'
+["run.opened","ci-payments","token"]
+```
+
+`GET /api/v1/failures/{fingerprint}/history` and
+`GET /api/v1/gates/{project_key}/history` answer the same for a failure group's
+triage and a project's gate. These are where "published by", "marked fixed by"
+and "last changed by" on the run, failure and gate panels come from: who did what
+lives in the audit log, not on the results, so the wire contract — and every SDK
+already reading it — is unchanged ([ADR-0006](adr/0006-access-identity-audit.md) D12).

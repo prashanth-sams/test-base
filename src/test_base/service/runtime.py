@@ -21,6 +21,8 @@ from test_base.config import Settings, get_settings
 from test_base.domain.identity import workspace_id as workspace_uuid
 from test_base.domain.models import OverviewSnapshot, Workspace
 from test_base.logging import configure_logging, get_logger
+from test_base.service.access import DenialLimiter
+from test_base.service.audit import PublishMemo
 from test_base.service.bus import InMemoryEventBus
 from test_base.service.coalesce import Coalescer
 from test_base.storage import (
@@ -47,6 +49,11 @@ class AppContext:
     #: Every open dashboard asks for the overview the moment a result lands;
     #: this computes it once for all of them. See test_base.service.coalesce.
     overviews: Coalescer[OverviewSnapshot] = field(default_factory=Coalescer)
+    #: Which principals are already on record as having written to which runs,
+    #: so a token streaming results costs one audit entry. See test_base.service.audit.
+    publish_memo: PublishMemo = field(default_factory=PublishMemo)
+    #: At most one access.denied entry a minute per principal, role and project.
+    denials: DenialLimiter = field(default_factory=DenialLimiter)
 
     @property
     def workspace_id(self) -> uuid.UUID:

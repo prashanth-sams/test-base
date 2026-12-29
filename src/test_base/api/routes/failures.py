@@ -13,12 +13,13 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 
-from test_base.api.deps import Context, require_read, require_triage
+from test_base.api.deps import Context, CurrentCaller, require_read, require_triage
 from test_base.api.routes.queries import Filter
 from test_base.api.schemas import TriageRequest
 from test_base.domain.failures import TriageStatus
 from test_base.domain.models import FailureGroupDetail, FailureGroupList, FailureGroupSummary
 from test_base.errors import NotFoundError, ValidationError
+from test_base.service.failures import TriageService
 from test_base.storage.failures import REGRESSED
 
 router = APIRouter(tags=["failures"])
@@ -92,13 +93,8 @@ def get_failure(context: Context, fingerprint: str, run_filter: Filter) -> Failu
     dependencies=[Depends(require_triage)],
     responses={404: {"description": "No such failure group."}},
 )
-def triage_failure(context: Context, fingerprint: str, body: TriageRequest) -> FailureGroupSummary:
+def triage_failure(
+    context: Context, caller: CurrentCaller, fingerprint: str, body: TriageRequest
+) -> FailureGroupSummary:
     changes = {field: getattr(body, field) for field in body.model_fields_set}
-    if not changes:
-        raise ValidationError("nothing to change: send status, owner, issue_url or note")
-    with context.uow_factory() as uow:
-        group = uow.failures.triage(fingerprint, context.workspace_id, changes)
-        if group is None:
-            raise NotFoundError(f"failure group {fingerprint} does not exist")
-        uow.commit()
-    return group
+    return TriageService(context, caller).triage(fingerprint, changes)

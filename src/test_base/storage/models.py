@@ -51,14 +51,19 @@ __all__ = [
     "NAMING_CONVENTION",
     "SHORT_TEXT_MAX",
     "SLUG_MAX",
+    "AccessGrantRow",
+    "ApiTokenRow",
     "ArtifactRow",
     "AttemptRow",
+    "AuditRow",
     "Base",
     "Counter",
     "EventRow",
     "IdempotencyKeyRow",
     "ProjectRow",
+    "QualityGateRow",
     "RunRow",
+    "SessionRow",
     "SuiteRow",
     "TestCaseRow",
     "UtcDateTime",
@@ -383,6 +388,143 @@ class FailureGroupRow(Base):
     resolved_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
     created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+class QualityGateRow(Base):
+    """A project's quality gate: the rules its runs are judged by.
+
+    Keyed by project key rather than by a foreign key to ``projects``, because
+    a gate is commonly set *before* the project's first run — the moment a team
+    wires up its pipeline — and creating a project row to hang it on would put
+    an empty project in every list and facet. Like a failure group's triage it
+    is a person's decision, not history, so retention never deletes it.
+    """
+
+    __tablename__ = "quality_gates"
+
+    workspace_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), primary_key=True)
+    project_key: Mapped[str] = mapped_column(String(SLUG_MAX), primary_key=True)
+    #: ``domain.gates.GateRules``, as it serializes itself.
+    rules: Mapped[dict[str, Any]] = mapped_column(sa.JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+
+
+# ------------------------------------------------------------------- access
+
+
+class ApiTokenRow(Base):
+    """A token from the token store (ADR-0006 D2). The token itself is never stored.
+
+    ``id`` is the public id every stored token carries in its own text
+    (``ths_<id>_<secret>``), which is how a presented token finds its row in one
+    lookup. A revoked token keeps its row — the audit log names it, and so does
+    ``token list`` — but gives up its name, so a replacement can be issued under
+    the same one; hence the partial unique index.
+    """
+
+    __tablename__ = "api_tokens"
+    __table_args__ = (
+        Index(
+            "ux_api_tokens_active_name",
+            "workspace_id",
+            "name",
+            unique=True,
+            sqlite_where=sa.text("revoked_at IS NULL"),
+            postgresql_where=sa.text("revoked_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(16), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
+    name: Mapped[str] = mapped_column(String(SLUG_MAX), nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    created_by: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
+    expires_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    revoked_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    revoked_by: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
+    last_used_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+
+
+class AccessGrantRow(Base):
+    """One role on one project pattern, for a token, a person or a group (ADR-0006 D7).
+
+    ``subject`` is ``token:<id>``, ``user:<login>`` or ``group:<name>``. A
+    person is not a row anywhere — the proxy names them on every request — so
+    a grant is keyed by the name rather than by a foreign key.
+    """
+
+    __tablename__ = "access_grants"
+    __table_args__ = (
+        UniqueConstraint(
+            "workspace_id", "subject", "role", "project", name="uq_access_grants_subject_role"
+        ),
+        Index("ix_access_grants_workspace_id_subject", "workspace_id", "subject"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
+    subject: Mapped[str] = mapped_column(String(SHORT_TEXT_MAX), nullable=False)
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+    project: Mapped[str] = mapped_column(String(SLUG_MAX), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    created_by: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
+
+
+class SessionRow(Base):
+    """A dashboard sign-in with a personal token (ADR-0006 D10).
+
+    ``id`` is a SHA-256 of the cookie's random value, so a stolen database holds
+    no live session. A session acts as the principal that signed in — a stored
+    token, or one in the environment — and is checked against it on every
+    request: revoking the token ends every session it opened.
+    """
+
+    __tablename__ = "sessions"
+    __table_args__ = (Index("ix_sessions_principal_id", "principal_id"),)
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
+    principal_id: Mapped[str] = mapped_column(String(SHORT_TEXT_MAX), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    ended_at: Mapped[datetime | None] = mapped_column(UtcDateTime)
+    client: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
+
+
+class AuditRow(Base):
+    """One audited action (ADR-0006 D4). Append-only: nothing updates a row.
+
+    The id is an integer that only grows, so it orders the log and is the
+    cursor a page of it continues from. The actor's name is copied rather than
+    joined, so an entry still reads correctly after its token is revoked or its
+    person has left. Retention never deletes from here; only ``audit prune`` does.
+    """
+
+    __tablename__ = "audit_log"
+    __table_args__ = (
+        Index("ix_audit_log_workspace_id_at", "workspace_id", "at"),
+        Index("ix_audit_log_target_type_target_id", "target_type", "target_id"),
+        Index("ix_audit_log_project_key_at", "project_key", "at"),
+        Index("ix_audit_log_actor_id", "actor_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Counter, primary_key=True, autoincrement=True)
+    workspace_id: Mapped[uuid.UUID] = mapped_column(sa.Uuid(), nullable=False)
+    at: Mapped[datetime] = mapped_column(UtcDateTime, nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(SHORT_TEXT_MAX), nullable=False)
+    actor_name: Mapped[str] = mapped_column(String(SHORT_TEXT_MAX), nullable=False)
+    via: Mapped[str] = mapped_column(String(16), nullable=False)
+    action: Mapped[str] = mapped_column(String(64), nullable=False)
+    project_key: Mapped[str | None] = mapped_column(String(SLUG_MAX))
+    target_type: Mapped[str | None] = mapped_column(String(32))
+    target_id: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
+    changes: Mapped[dict[str, Any]] = mapped_column(sa.JSON, nullable=False, default=dict)
+    request_id: Mapped[str | None] = mapped_column(String(64))
+    client: Mapped[str | None] = mapped_column(String(64))
+    user_agent: Mapped[str | None] = mapped_column(String(SHORT_TEXT_MAX))
 
 
 # -------------------------------------------------------------------- events

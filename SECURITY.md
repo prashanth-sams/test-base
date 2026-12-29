@@ -231,7 +231,7 @@ it as a system that reduces the damage when they do, and fix the leak at the tes
 - Tokens are stored as **salted PBKDF2-HMAC-SHA256 hashes**
   (`pbkdf2_sha256$<iterations>$<salt-hex>$<hash-hex>`, 120 000 iterations —
   `hash_token()` in
-  [`src/test_base/api/security.py`](src/test_base/api/security.py)), never in
+  [`src/test_base/credentials.py`](src/test_base/credentials.py)), never in
   plaintext, and compared with `hmac.compare_digest`. A KDF rather than a bare
   digest because the tokens *we* generate carry 256 bits of entropy and would be
   fine either way, but nothing stops an operator setting
@@ -245,6 +245,20 @@ it as a system that reduces the damage when they do, and fix the leak at the tes
   lands in shell history ([ADR-0001 D8](docs/adr/0001-architecture.md)).
 - A missing, malformed and wrong token all produce the same response. Which of
   the three it was is free information for an attacker.
+- A stored token (`test-base token create --name`, ADR-0006) keeps the same hash
+  in the database, is checked against its row on **every** request — revoking it
+  or letting it expire takes effect on the next one — and carries only the
+  grants it was issued with. No token holds both `publish` and `maintain`, so a
+  publishing credential can never change the quality gate its results are judged
+  by.
+- Authorization is per project, for writes: a token, session or person that
+  writes outside its grants is refused with a 403 and an `access.denied` entry in
+  the audit log.
+- A dashboard session is an `HttpOnly`, `SameSite=Strict` cookie whose SHA-256 is
+  all the server stores; a reverse proxy's identity header is believed only from
+  `TEST_BASE_TRUSTED_PROXIES`. A write carried only by either must be
+  same-origin (`Sec-Fetch-Site`, or a matching `Origin`), so a hostile page
+  cannot make a signed-in browser publish.
 - The Docker image bakes **no** token. An image layer is readable by anyone who
   can pull it and survives deleting the tag.
 - Bearer tokens on plain HTTP over a network are tokens you have given away. Put
@@ -280,8 +294,10 @@ with a pointer back here:
 - **Secrets that redaction did not catch** (see §5's limitation), unless the
   pattern that missed is one the defaults obviously should cover — that is a bug
   report worth making, publicly.
-- **Missing rate limiting, audit logs, SSO, RBAC.** Not implemented; not claimed
-  anywhere. Feature requests, not vulnerabilities.
+- **Missing rate limiting, SSO or SAML in the server, per-project read scoping,
+  a tamper-evident audit log.** Not implemented; not claimed anywhere. Feature
+  requests, not vulnerabilities. (Writes are scoped per project and audited —
+  see [docs/security.md](docs/security.md).)
 - **Write throughput as a DoS vector on SQLite.** Documented as the known ceiling
   in [ADR-0001 D4](docs/adr/0001-architecture.md) and `docs/scaling.md`.
 - Findings from an automated scanner with no demonstrated impact, and reports
@@ -328,3 +344,12 @@ The short checklist, if you are putting this somewhere real:
    your CI has ever produced. `ensure_directories()` chmods it `0700`; back it up
    with the same care you would give a log archive.
 7. Read `docs/deployment.md` before exposing it beyond your own machine.
+8. Prefer stored tokens for CI — `test-base token create --name ci-<team>
+   --project '<team>-*'` — so each pipeline can write only its own projects and
+   can be revoked without a restart. Keep admin tokens out of CI entirely.
+9. If a reverse proxy signs people in, set `TEST_BASE_TRUSTED_PROXIES` to exactly
+   its address and make it strip `TEST_BASE_IDENTITY_HEADER` from what clients
+   send. A header the proxy passes through unchecked is a header anyone can set.
+10. The audit log is kept until you prune it (`test-base audit prune`). If it must
+    outlive the server, ship `test-base audit export` somewhere the server cannot
+    write.

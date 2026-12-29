@@ -271,12 +271,14 @@ class Settings(BaseSettings):
     )
     api_tokens: CsvList = Field(
         default_factory=list,
-        description="Bearer tokens in plaintext. Prefer api_token_hashes or the token store; "
-        "these are hashed at startup and never logged.",
+        description="Bearer tokens in plaintext. Prefer api_token_hashes or the token store "
+        "(`test-base token create --name`); these are hashed at startup and never logged.",
     )
     api_token_hashes: CsvList = Field(
         default_factory=list,
-        description="Pre-hashed tokens, `sha256$<salt-hex>$<hash-hex>`. The preferred form.",
+        description="Hashed tokens from `test-base token create`, "
+        "`pbkdf2_sha256$<iterations>$<salt-hex>$<hash-hex>`. The preferred form for the "
+        "environment; the older `sha256$<salt-hex>$<hash-hex>` still verifies.",
     )
     #: Tokens allowed to run destructive maintenance — currently retention.
     #: Deliberately a *separate* list from `api_tokens`: the write token is the
@@ -290,6 +292,34 @@ class Settings(BaseSettings):
     admin_token_hashes: CsvList = Field(
         default_factory=list,
         description="Hashed admin tokens, from `test-base token create --admin`.",
+    )
+
+    # ------------------------------------------------- people (ADR-0006 D10)
+    identity_header: str | None = Field(
+        default=None,
+        description="Header a trusted reverse proxy names the signed-in person in, such as "
+        "X-Forwarded-Email. Honoured only from TEST_BASE_TRUSTED_PROXIES.",
+    )
+    identity_groups_header: str | None = Field(
+        default=None,
+        description="Header the proxy lists the person's groups in, comma-separated, such as "
+        "X-Forwarded-Groups. Grants can name a group.",
+    )
+    trusted_proxies: CsvList = Field(
+        default_factory=list,
+        description="Addresses or networks (10.0.0.0/8) of the reverse proxies whose identity "
+        "and X-Forwarded-* headers are believed. Empty: none are, from anywhere.",
+    )
+    default_person_role: Literal["none", "read", "triage"] = Field(
+        default="none",
+        description="A baseline for everyone the proxy signs in: what they may do on every "
+        "project, on top of their own grants.",
+    )
+    session_hours: int = Field(
+        default=12,
+        ge=1,
+        le=24 * 30,
+        description="How long a dashboard sign-in with a personal token lasts.",
     )
 
     insecure_no_auth: bool = Field(
@@ -392,6 +422,7 @@ class Settings(BaseSettings):
         "api_token_hashes",
         "cors_allow_origins",
         "trusted_hosts",
+        "trusted_proxies",
         "redaction_patterns",
         mode="before",
     )
@@ -431,6 +462,31 @@ class Settings(BaseSettings):
             except re.error as exc:  # pragma: no cover - defensive
                 raise ValueError(f"invalid redaction pattern {pattern!r}: {exc}") from exc
         return value
+
+    @field_validator("trusted_proxies")
+    @classmethod
+    def _addresses(cls, value: list[str]) -> list[str]:
+        """Each trusted proxy is an address or a network; a typo must not trust everyone."""
+        for item in value:
+            try:
+                ipaddress.ip_network(item.strip(), strict=False)
+            except ValueError:
+                # A bare name is allowed — a test client, a unix socket's label —
+                # and matches only that exact peer name, never a range.
+                if not re.fullmatch(r"[A-Za-z0-9._\-]{1,253}", item.strip()):
+                    raise ValueError(
+                        f"{item!r} is not an address, a network or a host name"
+                    ) from None
+        return [item.strip() for item in value]
+
+    @field_validator("identity_header", "identity_groups_header")
+    @classmethod
+    def _header_name(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", value.strip()):
+            raise ValueError(f"{value!r} is not an HTTP header name")
+        return value.strip()
 
     @field_validator("data_dir", "artifacts_dir")
     @classmethod

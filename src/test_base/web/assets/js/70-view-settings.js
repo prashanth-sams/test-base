@@ -19,7 +19,17 @@
  * of a form. That is not politeness — the endpoints are behind a separate token
  * (ADR-0002 D8), and a form that 403s on submit is worse than no form.
  *
- * Below retention sits a read-only summary of how this server is set up — its
+ * First, who you are (GET /me, ADR-0006 D10): a card that signs this browser in
+ * with a token — exchanged for an HttpOnly cookie, so the page never keeps the
+ * token — or out again. That is how an administrator reaches the cards below on
+ * a server other machines can reach, which this page could never do before.
+ *
+ * For administrators, two more cards (ADR-0006): the tokens this server accepts,
+ * with a Revoke button for the stored ones, and the audit log — who opened,
+ * published, triaged, pruned and changed what. Tokens are issued on the host or
+ * over the API and never here, so a plaintext token is never drawn in a page.
+ *
+ * Below those sits a read-only summary of how this server is set up — its
  * database, whether publishing needs a token — each row linking to the Help
  * page section that changes it. How-to lives on the Help page
  * (75-view-help.js), not here: this page holds settings, and instructions
@@ -46,6 +56,25 @@
     { value: 'y', label: 'years' }
   ];
 
+  /* The audit card's periods, as `since` offsets in hours; null is "all of it". */
+  var AUDIT_PERIODS = [
+    { value: '24', label: 'Last 24 hours', hours: 24 },
+    { value: '168', label: 'Last 7 days', hours: 168 },
+    { value: '720', label: 'Last 30 days', hours: 720 },
+    { value: '2160', label: 'Last 90 days', hours: 2160 },
+    { value: 'all', label: 'Everything', hours: null }
+  ];
+
+  /* What the audit card can narrow to: the actions each kind covers. */
+  var AUDIT_KINDS = [
+    { value: '', label: 'Every action', actions: null },
+    { value: 'publishing', label: 'Publishing', actions: ['run.opened', 'run.published', 'run.finished', 'import.created'] },
+    { value: 'decisions', label: 'Triage and gates', actions: ['failure.triaged', 'gate.set', 'gate.cleared'] },
+    { value: 'deletions', label: 'Pruning', actions: ['retention.started', 'retention.pruned', 'audit.pruned'] },
+    { value: 'access', label: 'Tokens and access', actions: ['token.created', 'token.revoked', 'access.granted', 'access.removed', 'session.started', 'session.ended'] },
+    { value: 'denied', label: 'Refusals', actions: ['access.denied'] }
+  ];
+
   function create(ctx) {
     var provider = ctx.provider;
     var root = el('div', {});
@@ -56,6 +85,11 @@
     var busy = false;
     var previewSlot = el('div', {});
     var previewButton = null;
+    var tokens = null;
+    var tokensError = null;
+    var tokensSlot = el('div', {});
+    var audit = { period: '168', kind: '', entries: null, next: null, error: null, loading: false };
+    var auditSlot = el('div', {});
 
     var form = {
       amount: 90,
@@ -422,12 +456,347 @@
       });
     }
 
+    /* -------------------------------------------------- tokens and audit */
+
+    function tokenState(token) {
+      var tone = { active: 'passed', expired: 'skipped', revoked: 'failed' }[token.state] || 'unknown';
+      return ui.statusPill(tone, { label: util.titleCase(token.state) });
+    }
+
+    function grantsText(token) {
+      var grants = token.grants || [];
+      if (!grants.length) { return 'nothing'; }
+      return grants.map(function (grant) {
+        if (grant.role === 'admin') { return 'admin'; }
+        return grant.role + (grant.project === '*' ? '' : ' on ' + grant.project);
+      }).join(', ');
+    }
+
+    function tokensCard() {
+      if (tokensError) {
+        return ui.card({ title: 'Tokens', body: ui.errorState({
+          title: 'The tokens did not load', error: tokensError, onRetry: loadTokens
+        }) });
+      }
+      if (tokens === null) {
+        return ui.card({ title: 'Tokens', body: ui.loadingBlock('Loading tokens', 'row', 3) });
+      }
+      var footer = el('p', { className: 'muted' }, [
+        'Tokens are issued where the server runs, or over the API — never in a page, so a ',
+        'token is never drawn on a screen.', helpLink('tokens', 'How to issue one')
+      ]);
+      if (!tokens.length) {
+        return ui.card({ title: 'Tokens', body: [
+          ui.emptyState({ title: 'No tokens', hint: 'Publishing needs none until one exists.' }),
+          footer
+        ] });
+      }
+      return ui.card({
+        title: 'Tokens',
+        hint: 'Stored tokens can be revoked here; environment ones only where the server runs',
+        flush: true,
+        body: [
+          ui.table({
+            caption: 'Tokens this server accepts',
+            columns: [
+              { key: 'name', label: 'Name', render: function (row) {
+                return el('div', {}, [
+                  el('div', { className: 'cell-main mono', text: row.name }),
+                  el('div', { className: 'cell-sub', text: row.source === 'stored'
+                    ? 'stored · ' + row.id : 'in the environment' })
+                ]);
+              } },
+              { key: 'grants', label: 'May', render: function (row) {
+                return el('span', { text: grantsText(row) });
+              } },
+              { key: 'state', label: 'State', render: tokenState },
+              { key: 'last_used_at', label: 'Last used', render: function (row) {
+                return row.last_used_at ? TestBase.audit.when(row.last_used_at)
+                  : el('span', { className: 'subtle', text: 'not yet seen' });
+              } },
+              { key: 'expires_at', label: 'Expires', render: function (row) {
+                return el('span', { className: row.expires_at ? '' : 'subtle',
+                  text: row.expires_at ? util.formatDate(row.expires_at) : 'never' });
+              } },
+              { key: 'actions', label: '', align: 'right', render: function (row) {
+                if (row.source !== 'stored' || row.state === 'revoked') { return null; }
+                return el('button', {
+                  className: 'btn btn--sm btn--danger',
+                  attrs: { type: 'button', 'aria-label': 'Revoke ' + row.name },
+                  text: 'Revoke',
+                  on: { click: function () { revoke(row); } }
+                });
+              } }
+            ],
+            rows: tokens
+          }),
+          el('div', { className: 'card__body' }, [footer])
+        ]
+      });
+    }
+
+    function revoke(token) {
+      var question = 'Revoke ' + token.name + '? Requests carrying it are refused from the next one.';
+      if (!window.confirm(question)) { return; }
+      provider.revokeToken(token.id).then(function () {
+        loadTokens();
+        loadAudit(false);
+      })['catch'](function (error) {
+        tokensError = error;
+        refreshTokens();
+      });
+    }
+
+    function refreshTokens() {
+      util.replace(tokensSlot, tokensCard());
+    }
+
+    function loadTokens() {
+      if (!provider.listTokens) { return; }
+      tokensError = null;
+      provider.listTokens().then(function (answer) {
+        tokens = (answer && answer.tokens) || [];
+        refreshTokens();
+      })['catch'](function (error) {
+        tokensError = error;
+        refreshTokens();
+      });
+    }
+
+    function auditSelect(id, label, choices, value, onChange) {
+      var select = el('select', {
+        className: 'select',
+        attrs: { id: id, 'aria-label': label },
+        on: { change: function (event) { onChange(event.target.value); } }
+      });
+      for (var i = 0; i < choices.length; i++) {
+        var option = el('option', { attrs: { value: choices[i].value }, text: choices[i].label });
+        if (choices[i].value === value) { option.selected = true; }
+        select.appendChild(option);
+      }
+      return el('div', { className: 'field' }, [
+        el('label', { className: 'field__label', attrs: { for: id }, text: label }),
+        select
+      ]);
+    }
+
+    function auditCard() {
+      var controls = el('div', { className: 'formgrid' }, [
+        auditSelect('tb-audit-period', 'Period', AUDIT_PERIODS, audit.period, function (value) {
+          audit.period = value;
+          loadAudit(false);
+        }),
+        auditSelect('tb-audit-kind', 'Show', AUDIT_KINDS, audit.kind, function (value) {
+          audit.kind = value;
+          loadAudit(false);
+        })
+      ]);
+      var content;
+      if (audit.error) {
+        content = ui.errorState({ title: 'The audit log did not load', error: audit.error,
+          onRetry: function () { loadAudit(false); } });
+      } else if (audit.entries === null) {
+        content = ui.loadingBlock('Loading the audit log', 'row', 4);
+      } else if (!audit.entries.length) {
+        content = ui.emptyState({ title: 'Nothing recorded', hint: 'No audited action in this period.' });
+      } else {
+        content = ui.table({
+          caption: 'The audit log, newest first',
+          columns: [
+            { key: 'at', label: 'When', render: function (row) { return TestBase.audit.when(row.at); } },
+            { key: 'actor_name', label: 'Who', render: function (row) {
+              return el('div', {}, [
+                el('div', { className: 'cell-main', text: row.actor_name }),
+                el('div', { className: 'cell-sub', text: row.via })
+              ]);
+            } },
+            { key: 'action', label: 'Did', render: function (row) {
+              return el('div', {}, [
+                el('div', { className: 'cell-main', text: TestBase.audit.describe(row) }),
+                el('div', { className: 'cell-sub mono', text: row.action })
+              ]);
+            } },
+            { key: 'where', label: 'Where', render: function (row) {
+              var where = row.project_key || '';
+              if (row.target_type === 'run' && row.target_id) {
+                return ui.link(util.buildHash(['runs', row.target_id]), where || util.shortId(row.target_id));
+              }
+              if (row.target_type === 'failure_group' && row.target_id) {
+                return ui.link(util.buildHash(['failures', row.target_id]), where || row.target_id);
+              }
+              return el('span', { className: where ? '' : 'subtle', text: where || util.DASH });
+            } }
+          ],
+          rows: audit.entries
+        });
+      }
+      var more = audit.next !== null && audit.entries && audit.entries.length
+        ? el('button', {
+          className: 'btn btn--sm',
+          attrs: { type: 'button', disabled: audit.loading },
+          text: audit.loading ? 'Loading…' : 'Load older',
+          on: { click: function () { loadAudit(true); } }
+        })
+        : null;
+      return ui.card({
+        title: 'Audit log',
+        hint: 'Who changed what, written with the change itself',
+        body: [
+          controls,
+          content,
+          el('div', { className: 'formactions' }, [
+            more,
+            el('span', { className: 'muted' }, [
+              'Kept until pruned on the host: ', code('test-base audit prune --older-than 1y')
+            ])
+          ])
+        ]
+      });
+    }
+
+    function refreshAudit() {
+      util.replace(auditSlot, auditCard());
+    }
+
+    function auditParams(older) {
+      var params = { limit: 50 };
+      var period = AUDIT_PERIODS.filter(function (choice) { return choice.value === audit.period; })[0];
+      if (period && period.hours) {
+        params.since = new Date(Date.now() - period.hours * 3600 * 1000).toISOString();
+      }
+      var kind = AUDIT_KINDS.filter(function (choice) { return choice.value === audit.kind; })[0];
+      if (kind && kind.actions) { params.action = kind.actions.join(','); }
+      if (older && audit.next !== null) { params.before = audit.next; }
+      return params;
+    }
+
+    function loadAudit(older) {
+      if (!provider.getAudit) { return; }
+      audit.loading = true;
+      audit.error = null;
+      if (!older) { audit.entries = null; audit.next = null; }
+      refreshAudit();
+      provider.getAudit(auditParams(older)).then(function (page) {
+        var fresh = (page && page.entries) || [];
+        audit.entries = older ? (audit.entries || []).concat(fresh) : fresh;
+        audit.next = page && page.next_cursor !== undefined ? page.next_cursor : null;
+        audit.loading = false;
+        refreshAudit();
+      })['catch'](function (error) {
+        audit.loading = false;
+        audit.error = error;
+        refreshAudit();
+      });
+    }
+
+    /* -------------------------------------------------------- signing in */
+
+    var signInBusy = false;
+    var signInMessage = '';
+
+    function accountCard() {
+      var me = ctx.store && ctx.store.state ? ctx.store.state.me : null;
+      if (!me) { return null; }
+      if (me.via === 'loopback') {
+        return ui.card({ title: 'You', body: el('p', { className: 'muted' },
+          'This is a local server without tokens, so whoever opens this page on this ' +
+          'machine is its administrator. Nobody needs to sign in.') });
+      }
+      if (me.via === 'proxy') {
+        return ui.card({ title: 'You', body: el('p', {}, [
+          'Signed in as ', el('strong', { text: me.name }), ' by your sign-in proxy',
+          me.admin ? ' — an administrator.' : '.'
+        ]) });
+      }
+      if (me.via === 'session') {
+        return ui.card({ title: 'You', body: [
+          el('p', {}, ['Signed in in this browser as ', el('strong', { text: me.name }),
+            me.admin ? ' — an administrator.' : '.']),
+          el('div', { className: 'formactions' }, [
+            el('button', {
+              className: 'btn btn--sm', attrs: { type: 'button', disabled: signInBusy },
+              text: signInBusy ? 'Signing out…' : 'Sign out',
+              on: { click: doSignOut }
+            })
+          ])
+        ] });
+      }
+      var input = el('input', {
+        className: 'input',
+        attrs: {
+          id: 'tb-sign-in-token', type: 'password', autocomplete: 'off', spellcheck: 'false',
+          placeholder: 'ths_…', 'aria-describedby': 'tb-sign-in-hint'
+        }
+      });
+      var formNode = el('form', { attrs: { novalidate: 'novalidate' } }, [
+        el('div', { className: 'field' }, [
+          el('label', { className: 'field__label', attrs: { for: 'tb-sign-in-token' }, text: 'Token' }),
+          input,
+          el('div', { className: 'field__hint', attrs: { id: 'tb-sign-in-hint' },
+            text: 'A token an administrator issued you. It is exchanged for a cookie this page ' +
+              'cannot read, and is not kept anywhere in the browser.' })
+        ]),
+        el('div', { className: 'formactions' }, [
+          el('button', { className: 'btn btn--primary btn--sm',
+            attrs: { type: 'submit', disabled: signInBusy },
+            text: signInBusy ? 'Signing in…' : 'Sign in' }),
+          el('span', { className: 'muted', attrs: { role: 'status', 'aria-live': 'polite' },
+            text: signInMessage })
+        ])
+      ]);
+      formNode.addEventListener('submit', function (event) {
+        event.preventDefault();
+        var token = input.value.trim();
+        input.value = '';
+        if (token) { doSignIn(token); }
+      });
+      return ui.card({ title: 'You', hint: 'Not signed in', body: formNode });
+    }
+
+    function afterAccountChange() {
+      signInBusy = false;
+      var reloadMe = ctx.store && ctx.store.reloadMe ? ctx.store.reloadMe() : Promise.resolve();
+      return reloadMe.then(function () {
+        load();
+        if (ctx.store && ctx.store.reload) { ctx.store.reload(); }
+      });
+    }
+
+    function doSignIn(token) {
+      if (!provider.signIn) { return; }
+      signInBusy = true;
+      signInMessage = '';
+      render();
+      provider.signIn(token).then(function () {
+        signInMessage = '';
+        afterAccountChange();
+      })['catch'](function (error) {
+        signInBusy = false;
+        signInMessage = error && (error.status === 401 || error.statusCode === 401)
+          ? 'That token is not one this server accepts.'
+          : 'Not signed in: ' + ((error && error.message) || 'the server did not answer') + '.';
+        render();
+      });
+    }
+
+    function doSignOut() {
+      if (!provider.signOut) { return; }
+      signInBusy = true;
+      render();
+      provider.signOut().then(afterAccountChange, function (error) {
+        signInBusy = false;
+        fail(error);
+      });
+    }
+
     function render() {
       util.clear(body);
       if (settings === null) {
         body.appendChild(ui.loadingBlock('Loading settings', 'text', 3));
         return;
       }
+      var account = accountCard();
+      if (account) { body.appendChild(account); }
       if (settings.lastResult) {
         body.appendChild(resultCard(settings.lastResult));
       }
@@ -438,6 +807,14 @@
         body.appendChild(formCard());
         body.appendChild(previewSlot);
         refreshPreview();
+        if (provider.listTokens) {
+          body.appendChild(tokensSlot);
+          refreshTokens();
+        }
+        if (provider.getAudit) {
+          body.appendChild(auditSlot);
+          refreshAudit();
+        }
       } else {
         body.appendChild(unavailableCard());
       }
@@ -505,6 +882,10 @@
           form.unit = 'd';
         }
         render();
+        if (settings.admin) {
+          loadTokens();
+          loadAudit(false);
+        }
       })['catch'](function (error) {
         fail(error);
       });
@@ -514,7 +895,10 @@
 
     return {
       el: root,
-      update: function () { /* nothing here follows the live stream */ },
+      // Nothing here follows the live stream; only who is signed in redraws it.
+      update: function (state, section) {
+        if (section === 'me' && settings !== null) { render(); }
+      },
       destroy: function () { /* no listeners of its own */ }
     };
   }

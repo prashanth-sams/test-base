@@ -14,12 +14,15 @@ from typing import Any
 
 import typer
 
+from test_base.domain.gates import RULES, ConditionStatus, GateResult, GateVerdict
 from test_base.domain.models import ImportResult, RunCounts
 from test_base.service.retention import PruneResult
 
 __all__ = [
     "render_counts",
+    "render_gate_result",
     "render_import_result",
+    "render_project_gate",
     "render_prune_result",
     "render_warnings",
 ]
@@ -102,6 +105,135 @@ def render_import_result(
         )
     render_warnings(result.warnings)
     typer.echo()
+
+
+# ------------------------------------------------------------- quality gates
+
+#: Words, not ✓ and ✗: CI logs on Windows are written in the console's code page,
+#: where neither exists, and a status that crashes the step it reports on is a
+#: poor status.
+_VERDICT_STYLES = {
+    GateVerdict.PASSED: ("PASSED", typer.colors.GREEN),
+    GateVerdict.FAILED: ("FAILED", typer.colors.RED),
+    GateVerdict.PENDING: ("PENDING", typer.colors.BLUE),
+}
+_CONDITION_STYLES = {
+    ConditionStatus.PASSED: ("passed", typer.colors.GREEN),
+    ConditionStatus.FAILED: ("FAILED", typer.colors.RED),
+    ConditionStatus.SKIPPED: ("skipped", typer.colors.YELLOW),
+    ConditionStatus.PENDING: ("pending", typer.colors.BLUE),
+}
+#: Tests named per failed condition before "… and N more".
+_ITEMS_SHOWN = 10
+
+
+def render_gate_result(
+    result: GateResult,
+    *,
+    json_output: bool = False,
+    payload: dict[str, Any] | None = None,
+    name: str | None = None,
+    link: str | None = None,
+) -> None:
+    """A verdict: every condition on one line, and the tests behind the ones that failed.
+
+    ``payload`` is the server's answer as it arrived; ``--json`` prints that
+    rather than the model, so fields a newer server added are not lost on the
+    way through an older client.
+    """
+    if json_output:
+        typer.echo(json.dumps(payload or result.model_dump(mode="json"), indent=2))
+        return
+    word, colour = _VERDICT_STYLES.get(result.verdict, (str(result.verdict).upper(), None))
+    typer.echo()
+    heading = typer.style(f"  quality gate {word}", fg=colour, bold=True)
+    typer.echo(heading + typer.style(f"  {name or result.project_key}", bold=True))
+    typer.echo(f"  {result.summary}")
+    typer.echo()
+
+    against = f" vs {result.baseline_branch}" if result.baseline_branch else " vs previous run"
+    labels = [entry.label + (against if entry.compares else "") for entry in result.conditions]
+    width = max((len(label) for label in labels), default=0)
+    observed = max((len(entry.observed) for entry in result.conditions), default=0)
+    for entry, label in zip(result.conditions, labels, strict=True):
+        status, status_colour = _CONDITION_STYLES.get(entry.status, (str(entry.status), None))
+        # "finished — finished" says nothing twice; the run-finished line has no threshold.
+        expected = "" if entry.rule == "run_finished" else entry.expected
+        line = f"    {typer.style(f'{status:<8}', fg=status_colour)} {label:<{width}}  "
+        line += f"{entry.observed:<{observed}}  {expected}"
+        if entry.status in (ConditionStatus.SKIPPED, ConditionStatus.PENDING):
+            line += typer.style(f"  {entry.summary}", fg=typer.colors.BRIGHT_BLACK)
+        typer.echo(line.rstrip())
+
+    for entry in result.conditions:
+        if entry.status is not ConditionStatus.FAILED or not entry.items:
+            continue
+        typer.echo()
+        typer.secho(f"    {entry.label} ({entry.items_total:,})", bold=True)
+        for item in entry.items[:_ITEMS_SHOWN]:
+            detail = typer.style(f"  {item.detail}", fg=typer.colors.BRIGHT_BLACK)
+            typer.echo(f"      {item.name}" + (detail if item.detail else ""))
+        if entry.items_total > _ITEMS_SHOWN:
+            typer.secho(
+                f"      … and {entry.items_total - _ITEMS_SHOWN:,} more",
+                fg=typer.colors.BRIGHT_BLACK,
+            )
+
+    typer.echo()
+    render_counts(result.counts)
+    if link:
+        typer.secho(f"  run       {link}", fg=typer.colors.BRIGHT_BLACK)
+    whose = "the project's gate" if result.source == "project" else "the default gate"
+    typer.secho(f"  judged by {whose}", fg=typer.colors.BRIGHT_BLACK)
+    typer.echo()
+
+
+def gate_command(project_key: str, rules: dict[str, Any]) -> str:
+    """The ``test-base gate set`` line that sets exactly these rules."""
+    parts = ["test-base gate set", f"--project {_quoted(project_key)}"]
+    for rule in (*RULES, "baseline_branch"):
+        value = rules.get(rule)
+        if value is None or (rule == "min_tests" and value == 1):
+            continue
+        parts.append(f"--{rule.replace('_', '-')} {_quoted(_plain(value))}")
+    return " ".join(parts)
+
+
+def _plain(value: Any) -> str:
+    """A rule's value as a person writes it: ``95``, not the ``95.0`` JSON carries."""
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def render_project_gate(gate: dict[str, Any], *, json_output: bool = False) -> None:
+    """One project's gate: its rules, and the command that sets them."""
+    if json_output:
+        typer.echo(json.dumps(gate, indent=2))
+        return
+    rules: dict[str, Any] = gate.get("rules") or {}
+    typer.echo()
+    whose = (
+        f"its own gate, set {gate['updated_at']}"
+        if gate.get("configured")
+        else "the default gate — it has none of its own"
+    )
+    typer.echo(typer.style(f"  {gate.get('project_key')}", bold=True) + f"  {whose}")
+    names = [rule for rule in (*RULES, "baseline_branch") if rules.get(rule) is not None]
+    width = max((len(rule) for rule in names), default=0)
+    for rule in names:
+        typer.echo(f"    {rule:<{width}}  {_plain(rules[rule])}")
+    if gate.get("configured"):
+        typer.echo()
+        typer.secho(f"  {gate_command(str(gate['project_key']), rules)}", fg=typer.colors.CYAN)
+    typer.echo()
+
+
+def _quoted(value: str) -> str:
+    """A shell word: bare when it is safe, single-quoted when it is not."""
+    if value and all(character.isalnum() or character in "._-/:" for character in value):
+        return value
+    return "'" + value.replace("'", "'\\''") + "'"
 
 
 def human_bytes(count: int) -> str:

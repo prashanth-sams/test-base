@@ -15,14 +15,17 @@ import uuid
 from collections.abc import AsyncIterator, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import IO, Any, Protocol, runtime_checkable
+from typing import IO, Any, Literal, Protocol, runtime_checkable
 
+from test_base.domain.access import AuditEntry
 from test_base.domain.events import DomainEvent
+from test_base.domain.gates import GateRules, ProjectGate
 from test_base.domain.models import (
     Artifact,
     FailureGroupDetail,
     FailureGroupList,
     FailureGroupSummary,
+    FailureTriage,
     OverviewSnapshot,
     ParserWarning,
     Project,
@@ -38,12 +41,22 @@ from test_base.domain.status import RunStatus
 __all__ = [
     "ArtifactStore",
     "ArtifactSweep",
+    "AuditQuery",
+    "AuditRecord",
+    "AuditRepository",
     "EventBus",
     "EventRepository",
+    "GateRepository",
+    "GrantRepository",
     "OverviewWindow",
     "RunFilter",
     "RunRepository",
+    "SessionRepository",
     "StoredArtifact",
+    "StoredGrant",
+    "StoredSession",
+    "StoredToken",
+    "TokenRepository",
     "UnitOfWork",
     "WriteResult",
 ]
@@ -167,6 +180,90 @@ class ArtifactSweep:
         )
 
 
+@dataclass(slots=True)
+class StoredToken:
+    """A row of the token store (ADR-0006 D2): everything but the token itself."""
+
+    id: str
+    name: str
+    token_hash: str
+    created_at: datetime
+    created_by: str | None = None
+    expires_at: datetime | None = None
+    revoked_at: datetime | None = None
+    revoked_by: str | None = None
+    last_used_at: datetime | None = None
+
+    def state(self, now: datetime) -> Literal["active", "expired", "revoked"]:
+        """``active``, ``expired`` or ``revoked`` — revoked wins over expired."""
+        if self.revoked_at is not None:
+            return "revoked"
+        if self.expires_at is not None and self.expires_at <= now:
+            return "expired"
+        return "active"
+
+
+@dataclass(slots=True)
+class StoredSession:
+    """A dashboard sign-in (ADR-0006 D10). ``id`` is a SHA-256 of the cookie's value."""
+
+    id: str
+    principal_id: str
+    created_at: datetime
+    expires_at: datetime
+    ended_at: datetime | None = None
+    client: str | None = None
+    user_agent: str | None = None
+
+    def live(self, now: datetime) -> bool:
+        return self.ended_at is None and self.expires_at > now
+
+
+@dataclass(slots=True)
+class StoredGrant:
+    """One role on one project pattern, for a token, a person or a group (ADR-0006 D7)."""
+
+    subject: str
+    role: str
+    project: str
+    created_at: datetime | None = None
+    created_by: str | None = None
+
+
+@dataclass(slots=True)
+class AuditRecord:
+    """What a service hands the audit log: one action, and who took it (ADR-0006 D4)."""
+
+    action: str
+    actor_id: str
+    actor_name: str
+    via: str
+    project_key: str | None = None
+    target_type: str | None = None
+    target_id: str | None = None
+    changes: Mapping[str, Any] = field(default_factory=dict)
+    request_id: str | None = None
+    client: str | None = None
+    user_agent: str | None = None
+    at: datetime | None = None
+
+
+@dataclass(slots=True)
+class AuditQuery:
+    """Which audit entries to read. Every filter is optional; ``before`` is the cursor."""
+
+    workspace_id: uuid.UUID
+    since: datetime | None = None
+    until: datetime | None = None
+    actor: str | None = None
+    actions: Sequence[str] = ()
+    project_key: str | None = None
+    target_type: str | None = None
+    target_id: str | None = None
+    before: int | None = None
+    limit: int = 100
+
+
 @runtime_checkable
 class RunRepository(Protocol):
     """Reads and writes runs, suites, tests and attempts."""
@@ -199,7 +296,22 @@ class RunRepository(Protocol):
         self, test_id: uuid.UUID, *, workspace_id: uuid.UUID, history: int = 30
     ) -> TestDetail | None: ...
 
-    def compare_run(self, run_id: uuid.UUID) -> RunComparison | None: ...
+    def compare_run(
+        self,
+        run_id: uuid.UUID,
+        *,
+        baseline_branch: str | None = None,
+        finished_only: bool = False,
+    ) -> RunComparison | None:
+        """Measure a run against the newest earlier comparable run.
+
+        ``baseline_branch`` looks for that run on another branch — a pull
+        request's against ``main`` — instead of the run's own. ``finished_only``
+        passes over runs still in flight or cancelled: half a baseline's
+        failures compared as if they were all of them is a wrong answer, which
+        a quality gate cannot afford to give.
+        """
+        ...
 
     def facets(self, workspace_id: uuid.UUID) -> dict[str, list[str]]: ...
 
@@ -332,6 +444,97 @@ class FailureRepository(Protocol):
         self, fingerprint: str, workspace_id: uuid.UUID, changes: Mapping[str, Any]
     ) -> FailureGroupSummary | None: ...
 
+    def current_triage(
+        self, fingerprint: str, workspace_id: uuid.UUID
+    ) -> tuple[str, FailureTriage] | None: ...
+
+
+@runtime_checkable
+class GateRepository(Protocol):
+    """Projects' quality gates. A project without one is judged by the default."""
+
+    def get(self, workspace_id: uuid.UUID, project_key: str) -> ProjectGate | None: ...
+
+    def list(self, workspace_id: uuid.UUID) -> list[ProjectGate]: ...
+
+    def put(self, workspace_id: uuid.UUID, project_key: str, rules: GateRules) -> ProjectGate: ...
+
+    def delete(self, workspace_id: uuid.UUID, project_key: str) -> bool: ...
+
+
+@runtime_checkable
+class TokenRepository(Protocol):
+    """The token store. Revoked tokens keep their rows; nothing deletes one."""
+
+    def add(self, workspace_id: uuid.UUID, token: StoredToken) -> StoredToken: ...
+
+    def get(self, token_id: str) -> StoredToken | None: ...
+
+    def by_name(self, workspace_id: uuid.UUID, name: str) -> StoredToken | None: ...
+
+    def list(self, workspace_id: uuid.UUID) -> list[StoredToken]: ...
+
+    def revoke(self, token_id: str, *, at: datetime, by: str | None) -> StoredToken | None: ...
+
+    def touch(self, used: Mapping[str, datetime]) -> None: ...
+
+
+@runtime_checkable
+class GrantRepository(Protocol):
+    """Grants, keyed by subject: ``token:<id>``, ``user:<login>`` or ``group:<name>``."""
+
+    def add(
+        self,
+        workspace_id: uuid.UUID,
+        subject: str,
+        role: str,
+        project: str,
+        *,
+        by: str | None = None,
+    ) -> bool: ...
+
+    def remove(self, workspace_id: uuid.UUID, subject: str, role: str, project: str) -> bool: ...
+
+    def for_subjects(
+        self, workspace_id: uuid.UUID, subjects: Collection[str]
+    ) -> list[StoredGrant]: ...
+
+    def list(self, workspace_id: uuid.UUID, *, prefix: str | None = None) -> list[StoredGrant]: ...
+
+
+@runtime_checkable
+class SessionRepository(Protocol):
+    """Dashboard sign-ins. Ended sessions keep their rows until their expiry passes."""
+
+    def start(self, workspace_id: uuid.UUID, session: StoredSession) -> None: ...
+
+    def get(self, session_id: str) -> StoredSession | None: ...
+
+    def end(self, session_id: str, *, at: datetime) -> bool: ...
+
+
+@runtime_checkable
+class AuditRepository(Protocol):
+    """The audit log: appended to in the change's own transaction, never updated."""
+
+    def record(self, workspace_id: uuid.UUID, record: AuditRecord) -> int: ...
+
+    def page(self, query: AuditQuery) -> list[AuditEntry]: ...
+
+    def has(
+        self,
+        workspace_id: uuid.UUID,
+        *,
+        actions: Collection[str],
+        target_type: str,
+        target_id: str,
+        actor_id: str,
+    ) -> bool: ...
+
+    def count_before(self, workspace_id: uuid.UUID, cutoff: datetime) -> int: ...
+
+    def prune(self, workspace_id: uuid.UUID, cutoff: datetime) -> int: ...
+
 
 class UnitOfWork(Protocol):
     """Groups repositories into one transactional scope."""
@@ -339,6 +542,11 @@ class UnitOfWork(Protocol):
     runs: RunRepository
     events: EventRepository
     failures: FailureRepository
+    gates: GateRepository
+    tokens: TokenRepository
+    grants: GrantRepository
+    sessions: SessionRepository
+    audit: AuditRepository
     artifacts: ArtifactStore
 
     def __enter__(self) -> UnitOfWork: ...

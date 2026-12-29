@@ -338,6 +338,32 @@ owner and note alone and <code>note=None</code> clears the note; it returns the 
 group as a model, like the other writes. See <a href="rest-api.html#failures">the REST
 API</a> for the fields.</p>
 
+<h3 id="quality-gates">Quality gates</h3>
+
+<div class="codeblock" data-lang="python"><div class="codeblock__head"><span class="codeblock__lang">python</span></div>
+<pre><code>from test_base.domain.gates import GateResult
+
+run_id = client.run_id_for_key("payments-api", os.environ["GITHUB_RUN_ID"])
+verdict = GateResult.model_validate(client.get_run_gate(run_id))
+if verdict.verdict == "failed":
+    for condition in verdict.conditions:
+        print(condition.status, condition.label, condition.observed, condition.expected)
+
+client.get_gate("payments-api")      # the project's gate, or the default one
+client.list_gates()                  # every project with a gate of its own
+client.set_gate(                     # needs an administrator token
+    "payments-api", min_pass_rate=95, max_newly_failing=0, baseline_branch="main"
+)
+client.clear_gate("payments-api")    # back to the default gate</code></pre>
+</div>
+
+<p><code>run_id_for_key</code> works the run id out exactly as the server does, from the
+workspace id <code>/healthz</code> reports, so a gate check finds the run its shards published
+with <code>--run-key</code>. The gate methods return dictionaries like every read;
+<code>GateResult</code> validates one and ignores fields a newer server added.
+<code>set_gate</code> replaces the whole gate, and refuses a rule name it does not know before
+sending anything. See <a href="rest-api.html#gate">the REST API</a> for the fields.</p>
+
 <h2 id="errors">Errors</h2>
 
 <p>Everything raises <code>TestBaseClientError</code>, carrying the server's structured
@@ -465,6 +491,7 @@ language can be checked against it byte for byte. See
 <li class="lvl-2"><a href="#artifacts">Artifacts</a></li>
 <li class="lvl-2"><a href="#reading">Reading</a></li>
 <li class="lvl-3"><a href="#failure-groups">Failure groups and triage</a></li>
+<li class="lvl-3"><a href="#quality-gates">Quality gates</a></li>
 <li class="lvl-2"><a href="#errors">Errors</a></li>
 <li class="lvl-3"><a href="#retry-policy">Retry policy</a></li>
 <li class="lvl-2"><a href="#plugin">A framework plugin, end to end</a></li>

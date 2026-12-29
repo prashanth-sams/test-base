@@ -16,11 +16,18 @@ loosening the CSP to make a feature work, the feature is wrong, not the policy.
 **The dashboard is served from the wheel.** ``test_base/web`` is packaged, mounted
 read-only, and served with an ETag; there is no separate web server to run and no
 build step to forget.
+
+**Every response carries ``X-Request-ID``** (ADR-0006 D4): the proxy's, when it
+sent a plausible one, otherwise a new one. The audit log records it, so an entry
+can be matched against the proxy's own log line for the same request.
 """
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
+import re
+import uuid
 from collections.abc import AsyncIterator, Sequence
 from importlib.resources import files
 from pathlib import Path
@@ -31,11 +38,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import exc as sa_exc
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from test_base.api.proxies import ProxyTrust
 from test_base.api.routes import (
+    access,
+    audit,
     failures,
+    gates,
     health,
     imports,
     queries,
@@ -43,11 +55,12 @@ from test_base.api.routes import (
     runs,
     server,
     stream,
+    tokens,
 )
-from test_base.api.security import TokenVerifier
 from test_base.config import Settings, get_settings
 from test_base.errors import StorageBusyError, TestBaseError
 from test_base.logging import configure_logging, get_logger
+from test_base.service.access import Authenticator, enable_auth_if_tokens_stored
 from test_base.service.runtime import AppContext, create_context
 from test_base.storage.db import is_contention
 from test_base.version import __version__
@@ -57,6 +70,13 @@ __all__ = ["create_app", "web_root"]
 logger = get_logger(__name__)
 
 API_PREFIX = "/api/v1"
+
+#: How often the server writes the stored tokens' last use (ADR-0006 D2).
+USAGE_FLUSH_SECONDS = 60.0
+
+#: What a forwarded request id may look like. Anything else is replaced, because
+#: the value is echoed in a header and kept in the audit log.
+_REQUEST_ID = re.compile(r"[A-Za-z0-9._:\-]{1,64}")
 
 DESCRIPTION = """
 One live dashboard for every test run — any team, any framework, any CI.
@@ -71,6 +91,8 @@ HTTP. There is no required client library: `curl` is a first-class publisher.
   `POST /api/v1/runs/{run_id}/finish`.
 * **Watch** — `GET /api/v1/events/stream` is Server-Sent Events with heartbeats
   and `Last-Event-ID` replay.
+* **Gate** — `GET /api/v1/runs/{run_id}/gate` judges a run by its project's
+  quality gate: `passed`, `failed`, or `pending` while it is still going.
 
 Every write is idempotent. Reposting an event, a batch or a whole report never
 duplicates a test or moves a count.
@@ -143,6 +165,44 @@ class _SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class _RequestIdMiddleware:
+    """Gives every request an id, and every response an ``X-Request-ID`` header.
+
+    Raw ASGI for the same reason as the security headers: ``BaseHTTPMiddleware``
+    buffers responses, and the SSE endpoint must not be buffered.
+    """
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        incoming = ""
+        for key, value in scope.get("headers", []):
+            if key == b"x-request-id":
+                incoming = value.decode("latin-1").strip()
+                break
+        request_id = incoming if _REQUEST_ID.fullmatch(incoming) else uuid.uuid4().hex
+        scope.setdefault("state", {})["request_id"] = request_id
+        header = (b"x-request-id", request_id.encode("latin-1"))
+
+        async def send_with_id(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                message.setdefault("headers", [])
+                message["headers"].append(header)
+            await send(message)
+
+        await self.app(scope, receive, send_with_id)
+
+
+async def _flush_usage_forever(authenticator: Authenticator) -> None:
+    while True:
+        await asyncio.sleep(USAGE_FLUSH_SECONDS)
+        await run_in_threadpool(authenticator.flush_usage)
 
 
 def _install_error_handlers(app: FastAPI) -> None:
@@ -230,15 +290,22 @@ def create_app(
         app.state.context = context or create_context(settings)
         # Writes happen on worker threads; the bus needs this loop to publish onto.
         app.state.context.bus.bind_loop()
-        app.state.verifier = TokenVerifier.from_settings(settings)
-        app.state.admin_verifier = TokenVerifier.admin_from_settings(settings)
+        enable_auth_if_tokens_stored(app.state.context)
+        authenticator = Authenticator(app.state.context)
+        app.state.authenticator = authenticator
+        app.state.proxies = ProxyTrust.from_settings(settings.trusted_proxies)
         app.state.settings = settings
         for warning in settings.check_bind_safety():
             logger.warning(warning)
         logger.info("Test Base %s ready — data in %s", __version__, settings.data_dir)
+        flusher = asyncio.create_task(_flush_usage_forever(authenticator))
         try:
             yield
         finally:
+            flusher.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await flusher
+            await run_in_threadpool(authenticator.flush_usage)
             if owns_context:
                 app.state.context.close()
 
@@ -262,9 +329,13 @@ def create_app(
     app.include_router(runs.router, prefix=API_PREFIX)
     app.include_router(queries.router, prefix=API_PREFIX)
     app.include_router(failures.router, prefix=API_PREFIX)
+    app.include_router(gates.router, prefix=API_PREFIX)
     app.include_router(stream.router, prefix=API_PREFIX)
     app.include_router(retention.router, prefix=API_PREFIX)
     app.include_router(server.router, prefix=API_PREFIX)
+    app.include_router(tokens.router, prefix=API_PREFIX)
+    app.include_router(access.router, prefix=API_PREFIX)
+    app.include_router(audit.router, prefix=API_PREFIX)
 
     if settings.cors_allow_origins:
         app.add_middleware(
@@ -272,11 +343,19 @@ def create_app(
             allow_origins=settings.cors_allow_origins,
             allow_credentials=False,
             allow_methods=["GET", "POST", "OPTIONS"],
-            allow_headers=["authorization", "content-type", "x-api-key", "x-idempotency-key"],
+            allow_headers=[
+                "authorization",
+                "content-type",
+                "x-api-key",
+                "x-idempotency-key",
+                "x-request-id",
+            ],
+            expose_headers=["x-request-id"],
         )
     if settings.trusted_hosts:
         app.add_middleware(TrustedHostMiddleware, allowed_hosts=settings.trusted_hosts)
     app.add_middleware(_SecurityHeadersMiddleware, settings=settings)
+    app.add_middleware(_RequestIdMiddleware)
 
     _mount_dashboard(app)
     return app

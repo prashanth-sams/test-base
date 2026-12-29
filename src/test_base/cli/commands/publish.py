@@ -33,6 +33,7 @@ from test_base.cli.options import (
     exclusive_run,
     parse_shard,
     read_token,
+    remote_errors,
 )
 from test_base.cli.render import render_import_result
 from test_base.domain.models import RunContext, TestType, TriggerType
@@ -104,7 +105,10 @@ def publish(
         if token_file is not None or token_env not in (None, "TEST_BASE_TOKEN"):
             raise
 
-    with TestBaseClient(url, token=token, timeout=timeout, verify=not insecure) as client:
+    with (
+        remote_errors(),
+        TestBaseClient(url, token=token, timeout=timeout, verify=not insecure) as client,
+    ):
         result = client.publish_report(
             paths,
             project_key=project,

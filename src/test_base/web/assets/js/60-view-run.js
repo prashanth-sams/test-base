@@ -129,7 +129,10 @@
       // Always rendered, comparison or not. "There is no comparable run yet" is
       // an answer; an absent panel is the reader wondering whether the feature
       // is broken, and the first run of any new branch would silently lose it.
-      var nodes = [backLink(), header(run), summaryRow(detail), comparisonCard(detail)];
+      var nodes = [backLink(), header(run), summaryRow(detail, state.runHistory)];
+      var gate = gateCard(state.runGate, state.runGateError, state.gateHistory);
+      if (gate) { nodes.push(gate); }
+      nodes.push(comparisonCard(detail));
       var grouped = failuresCard(detail);
       if (grouped) { nodes.push(grouped); }
       if ((run.warnings || []).length) { nodes.push(warningsCard(run.warnings)); }
@@ -204,7 +207,18 @@
         : waiting.join(', '));
     }
 
-    function summaryRow(detail) {
+    /* Who wrote this run's results, from the audit log — the token names, never
+     * what the publisher typed (ADR-0006 D12). Absent on a server too old to keep
+     * the log; "not recorded" for a run published before it existed. */
+    function publishedBy(history) {
+      if (history === null || history === undefined) { return null; }
+      var names = TestBase.audit.publishers(history);
+      return ['Published by', names.length
+        ? el('span', { attrs: { title: 'From the audit log' }, text: names.join(', ') })
+        : el('span', { className: 'subtle', text: 'not recorded' })];
+    }
+
+    function summaryRow(detail, history) {
       var run = detail.run;
       var counts = TestBase.provider.normalizeCounts(run.counts);
       var context = run.context || {};
@@ -236,7 +250,8 @@
             ['Finished', text(util.formatDateTime(run.finished_at))],
             ['Duration', text(util.formatDuration(run.duration_ms))],
             run.shards ? ['Shards', text(shardSummary(run.shards))] : null,
-            ['Adapter', text(run.source_adapter)]
+            ['Adapter', text(run.source_adapter)],
+            publishedBy(history)
           ])
         }),
         ui.card({
@@ -319,6 +334,134 @@
       return value === null || value === undefined || value === ''
         ? el('span', { className: 'subtle', text: util.DASH })
         : el('span', { text: String(value) });
+    }
+
+    /* -------------------------------------------------------------- gate */
+
+    /* The run against its project's quality gate: the verdict a pull request's
+     * check shows, with every condition behind it. All of it is worked out by
+     * the server (test_base.domain.gates) — down to how "at least 95%" is
+     * written — so this card and the check cannot disagree; the view only lays
+     * it out. Pending is drawn in the running colour, because the run has not
+     * finished and nothing is decided; skipped in the skipped colour, because
+     * a comparison with nothing to compare against is shown, never hidden. */
+    var GATE_STATUS = { passed: 'passed', failed: 'failed', pending: 'running', skipped: 'skipped' };
+    var GATE_LABEL = { passed: 'Passed', failed: 'Failed', pending: 'Pending', skipped: 'Skipped' };
+
+    function gatePill(status, title) {
+      return ui.statusPill(GATE_STATUS[status] || 'unknown', {
+        label: GATE_LABEL[status] || util.titleCase(status),
+        title: title || null
+      });
+    }
+
+    /* "Last changed by alice, 2 days ago" — the newest gate entry in the audit log. */
+    function gateChange(history) {
+      var change = TestBase.audit.latest(history, ['gate.set', 'gate.cleared']);
+      if (!change) { return null; }
+      return el('p', { className: 'subtle' }, [
+        document.createTextNode('Last changed by '),
+        el('strong', { text: change.actor_name }),
+        document.createTextNode(' '),
+        TestBase.audit.when(change.at),
+        document.createTextNode(' — ' + TestBase.audit.describe(change) + '.')
+      ]);
+    }
+
+    function gateCard(gate, error, history) {
+      if (!gate) {
+        // A 404 that carries no error code is a server older than gates: no
+        // card, rather than an error about a feature it never had.
+        if (!error || (error.status === 404 && !error.code)) { return null; }
+        return ui.card({
+          title: 'Quality gate',
+          icon: 'check',
+          body: ui.errorState({
+            title: 'The quality gate did not load',
+            error: error,
+            onRetry: function () { store.retry(); }
+          })
+        });
+      }
+      var against = gate.baseline_branch ? ' vs ' + gate.baseline_branch : ' vs the previous run';
+      var conditions = gate.conditions || [];
+      var lists = conditions
+        .filter(function (condition) { return (condition.items || []).length > 0; })
+        .sort(function (a, b) { return (a.status === 'failed' ? 0 : 1) - (b.status === 'failed' ? 0 : 1); })
+        .map(gateItems);
+      return ui.card({
+        title: 'Quality gate',
+        icon: 'check',
+        badge: gatePill(gate.verdict, gate.summary),
+        hint: gate.source === 'project' ? 'the project’s gate' : 'the default gate',
+        body: el('div', { className: 'stack' }, [
+          el('p', { text: gate.summary }),
+          ui.table({
+            caption: 'The conditions of this run’s quality gate',
+            columns: [
+              { key: 'status', label: 'Result', render: function (row) { return gatePill(row.status); } },
+              { key: 'label', label: 'Condition', render: function (row) {
+                return el('span', { text: row.label + (row.compares ? against : '') });
+              } },
+              { key: 'expected', label: 'Needs', render: function (row) {
+                // "Run finished — needs finished" says nothing twice.
+                return el('span', { className: 'subtle',
+                  text: row.rule === 'run_finished' ? util.DASH : row.expected });
+              } },
+              { key: 'observed', label: 'Got', render: function (row) {
+                return el('span', { text: row.observed || util.DASH });
+              } },
+              { key: 'summary', label: 'In words', render: function (row) {
+                return el('span', { className: 'subtle', text: row.summary });
+              } }
+            ],
+            rows: conditions
+          }),
+          lists.length ? el('div', { className: 'stack--sm' }, lists) : null,
+          gateChange(history),
+          el('p', { className: 'subtle' }, [
+            document.createTextNode(gate.source === 'project'
+              ? 'Someone with the maintain role on the project, or an administrator, sets its gate. '
+              : 'This project has no gate of its own, so any failure fails it. '),
+            ui.link('#/help/gates', 'How quality gates work')
+          ])
+        ])
+      });
+    }
+
+    /* The tests, or failure groups, behind one condition's number — folded
+     * until asked for, like the comparison's lists below. */
+    function gateItems(condition) {
+      var list = el('ul', { className: 'artifact-list', attrs: { hidden: 'hidden' } },
+        condition.items.map(function (item) {
+          var hash = item.kind === 'failure_group'
+            ? util.buildHash(['failures', item.id])
+            : util.buildHash(['tests', item.id]);
+          return el('li', {}, [
+            ui.link(hash, item.name),
+            item.detail ? el('span', { className: 'subtle truncate', text: item.detail }) : null
+          ]);
+        }));
+      var more = (condition.items_total || 0) - condition.items.length;
+      if (more > 0) {
+        list.appendChild(el('li', { className: 'subtle', text: 'and ' + util.formatNumber(more) + ' more' }));
+      }
+      list.hidden = true;
+      var toggle = el('button', {
+        className: 'tree__row',
+        attrs: { type: 'button', 'aria-expanded': 'false' }
+      }, [
+        el('span', { className: 'tree__chevron' }, ui.icon('chevron', 15)),
+        el('span', { className: 'tree__name', text: condition.label }),
+        el('span', { className: 'statuspill', dataset: { status: GATE_STATUS[condition.status] || 'unknown' },
+          text: util.formatNumber(condition.items_total || condition.items.length) })
+      ]);
+      toggle.addEventListener('click', function () {
+        var open = toggle.getAttribute('aria-expanded') === 'true';
+        toggle.setAttribute('aria-expanded', String(!open));
+        list.hidden = open;
+      });
+      return el('div', { className: 'tree__item' }, [toggle, list]);
     }
 
     /* -------------------------------------------------------- comparison */

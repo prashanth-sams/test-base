@@ -41,9 +41,11 @@ from typing import TYPE_CHECKING, Any, TypeVar
 
 import sqlalchemy as sa
 
+from test_base.domain.access import AuditAction, Caller
 from test_base.domain.status import RunStatus
 from test_base.errors import ConfigurationError
 from test_base.logging import get_logger
+from test_base.service.audit import cli_caller, record
 from test_base.storage.models import (
     ArtifactRow,
     AttemptRow,
@@ -244,10 +246,18 @@ def _chunks(items: Sequence[_T], size: int = _PARAM_CHUNK) -> Iterator[Sequence[
 
 
 class RetentionService:
-    """Applies a :class:`RetentionPolicy` to the store."""
+    """Applies a :class:`RetentionPolicy` to the store.
 
-    def __init__(self, context: AppContext) -> None:
+    A prune is audited twice (ADR-0006 D5): ``retention.started`` in the first
+    batch's transaction, naming the policy, and ``retention.pruned`` once it is
+    done, with the totals — so a prune that stops halfway still leaves a record
+    of who started it. Neither entry is ever deleted by a prune: the audit log is
+    not a run's history, and retention does not touch it (D6).
+    """
+
+    def __init__(self, context: AppContext, caller: Caller | None = None) -> None:
         self._context = context
+        self._caller = caller or cli_caller()
 
     # ------------------------------------------------------------- planning
 
@@ -317,6 +327,15 @@ class RetentionService:
                 # Collect the digests before the rows that name them are gone.
                 digests.extend(self._digests(session, batch))
                 self._delete(session, batch)
+                if result.batches == 0:
+                    record(
+                        uow,
+                        self._context.workspace_id,
+                        self._caller,
+                        AuditAction.RETENTION_STARTED,
+                        target_type="retention",
+                        changes=_policy_changes(policy),
+                    )
                 uow.commit()
                 result.batches += 1
 
@@ -336,6 +355,24 @@ class RetentionService:
             result.blobs_unlinked = sweep.unlinked
             result.bytes_freed = sweep.bytes_freed
             result.blobs_retained = sweep.retained
+
+        if result.runs:
+            with self._context.uow_factory() as uow:
+                record(
+                    uow,
+                    self._context.workspace_id,
+                    self._caller,
+                    AuditAction.RETENTION_PRUNED,
+                    target_type="retention",
+                    changes={
+                        **_policy_changes(policy),
+                        "runs": result.runs,
+                        "rows": result.rows,
+                        "by_project": dict(sorted(result.by_project.items())),
+                        "bytes_freed": result.bytes_freed,
+                    },
+                )
+                uow.commit()
 
         if vacuum and result.runs:
             self._vacuum()
@@ -611,6 +648,17 @@ class RetentionService:
                 cursor.close()
         finally:
             raw.close()
+
+
+def _policy_changes(policy: RetentionPolicy) -> dict[str, Any]:
+    """The parts of a policy an audit entry keeps: what decided which runs went."""
+    return {
+        "cutoff": policy.cutoff.isoformat(),
+        "keep_min": policy.keep_min,
+        "projects": list(policy.project_keys),
+        "by_import_date": policy.by_import_date,
+        "include_unfinished": policy.include_unfinished,
+    }
 
 
 def _earliest(current: datetime | None, candidate: datetime | None) -> datetime | None:

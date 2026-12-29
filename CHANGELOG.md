@@ -34,8 +34,136 @@ Write for the person reading `pip list --outdated` and deciding whether to
 upgrade, not for the person who wrote the patch. Link the issue or pull request.
 -->
 
+### Added
+
+- **Quality gates: whether a run is good enough, by rules each project sets.**
+  A gate answers `passed`, `failed`, or `pending` while the run is still going —
+  a gate never passes a run that has not finished, so a sharded run stays
+  pending until its last shard is in. The rules: at least so many tests ran
+  (`min_tests`, 1 unless set to 0, so an empty report cannot pass), at most so
+  many failed — by each test's last attempt, so a flake that passed on a retry
+  did not fail — a minimum pass rate, at most so many flaky tests, at most so
+  many tests newly failing or a pass rate that fell by at most so many points
+  against a baseline run, at most so many failure groups seen for the first
+  time, and at most so many failures marked fixed that came back. The baseline
+  is the newest *finished* comparable run, on `main` when the gate names a
+  `baseline_branch`, so a pull request is not blamed for what `main` already
+  broke; with nothing to compare against, a comparing rule is *skipped* and
+  says so rather than passing quietly. A project with no gate of its own is
+  judged by the default: no test failed, and at least one ran. The verdict is
+  worked out by the server from the stored results on every request and never
+  stored. API: [`GET /api/v1/runs/{run_id}/gate`](docs/api.md#get-apiv1runsrun_idgate),
+  `GET /api/v1/gates`, and `GET`, `PUT`, `DELETE /api/v1/gates/{project_key}`.
+  Changing a gate needs the admin scope — the publishing token in CI must not
+  be able to lower the bar its own results are judged by; reading one is open.
+  Migration `0006_quality_gates` adds the table. See
+  [quality gates](docs/quality-gates.md) and [ADR-0005](docs/adr/0005-quality-gates.md).
+- **`test-base gate`: check a run in CI, and keep the gates.** `gate check`
+  names the run the way `publish` did (`--run-key` and `--project`, or
+  `--run-id`), prints every condition and exits with the verdict — `0` passed,
+  `1` failed, `75` still running — so in any CI the step itself is the gate.
+  `--wait 10m` waits for a run still going. `gate set`, `show`, `list` and
+  `clear` manage the gates; `show` prints the `gate set` line that recreates a
+  gate. SDK: `get_run_gate`, `list_gates`, `get_gate`, `set_gate`,
+  `clear_gate` and `run_id_for_key`.
+- **Pull request checks on GitHub and GitLab.** `gate check --github` posts the
+  verdict as a commit status on the pull request's head commit — named
+  `test-base/<project>/<type>`, linking to the run, and requirable in branch
+  protection — and writes the table to the job summary; `--gitlab` sets a
+  commit status filed under the pipeline that ran. `--comment` keeps one
+  comment on the pull request or merge request up to date instead of adding one
+  per push. The check is posted from the CI job with the job's own token
+  (`GITHUB_TOKEN`; a GitLab project token in `GITLAB_TOKEN`): the server holds
+  no GitHub or GitLab credential and makes no outbound request, so an
+  air-gapped Test Base can gate pull requests too. Test names reach a comment
+  only inside code spans, so a test named `@everyone` notifies nobody. A pull
+  request from a fork, whose token GitHub makes read-only, is reported and the
+  job carries on. A verdict that could not be posted exits `7` when the gate
+  passed. Worked pipelines: [GitHub Actions](docs/ci/github-actions.md#gate-the-pull-request),
+  a new [GitLab CI](docs/ci/gitlab.md) guide, and [Jenkins](docs/ci/jenkins.md#gate-the-build).
+- **The run page shows the run's quality gate**: the verdict, every condition
+  with what it needs and what it got, and the tests behind each number, one
+  click from their pages. The Help page has a *Quality gates* topic
+  (`#/help/gates`). `test-base demo` gives `payments-api` a gate, so its runs
+  show one failing as well as passing.
+- **A token store: tokens with names, limits and an expiry, revoked without a
+  restart.** `test-base token create --name ci-payments --project 'payments-*'
+  --expires 90d` keeps a token in the database the server uses; `token list`
+  shows every token — stored and from the environment — with when it was last
+  used, and `token revoke` stops one working from the next request. A stored
+  token reads `ths_<12 hex>_<43 alphanumerics>` so the server finds its one row
+  by id. Over HTTP, for the `admin` role: `GET`, `POST /api/v1/tokens` and
+  `DELETE /api/v1/tokens/{token}`. `token create` without `--name` still prints a
+  hash for the environment, now with a line pointing at the token store. Any token that is not an admin token
+  turns authentication on, wherever it is stored. See
+  [ADR-0006](docs/adr/0006-access-identity-audit.md).
+- **Project permissions.** What a token, person or session may do is a set of
+  roles — `read`, `publish`, `triage`, `maintain`, `admin` — each on a project
+  key, a prefix such as `payments-*`, or every project. A token scoped to
+  `payments-*` that posts to `ledger-worker` gets a 403 naming the role and the
+  project. `maintain` lets a team lead set their own project's quality gate
+  without the global admin token; no token may hold `publish` and `maintain`
+  together, so a publishing credential still cannot lower its own bar. Reads
+  are not scoped by project yet. `GET /api/v1/me` says who the server thinks is
+  asking and what it may do, and the dashboard's triage form reads it rather
+  than failing on save.
+- **An audit log.** Runs opened, published to and finished, imports, triage,
+  gate changes, prunes, tokens, grants, sign-ins and refused requests are each
+  recorded in the same transaction as the change — who, how they
+  authenticated, the request id, the client's address and the user agent, and
+  what changed, before and after. A run records each principal's first write,
+  not every batch. `test-base audit list|export|prune`, `GET /api/v1/audit` for
+  administrators, an *Audit log* card in Settings, and per-item history readers
+  can see: *published by* on the run page, *last changed by* on its gate, *triage
+  history* on a failure (`GET /runs/{id}/history`, `/failures/{fingerprint}/history`,
+  `/gates/{project}/history`). Pruning runs never deletes from it; only
+  `audit prune` does, and it records itself. Every response now carries
+  `X-Request-ID`.
+- **People in the dashboard.** Behind a reverse proxy that signs people in,
+  `TEST_BASE_IDENTITY_HEADER` (and optionally `TEST_BASE_IDENTITY_GROUPS_HEADER`)
+  names the person, believed only from `TEST_BASE_TRUSTED_PROXIES`; grant them
+  roles with `test-base access grant user:… | group:…` or `/api/v1/access`, and
+  `TEST_BASE_DEFAULT_PERSON_ROLE` for everyone signed in. Without a proxy, a
+  person signs in from Settings with a token, exchanged for an `HttpOnly`,
+  `SameSite=Strict` session cookie that ends when the token is revoked
+  (`POST`/`DELETE /api/v1/session`, `TEST_BASE_SESSION_HOURS`). That is also how
+  an administrator reaches Settings' retention, tokens and audit log on a server
+  other machines can reach. The header menu says who you are signed in as.
+  Migrations `0007_access_and_audit` and `0008_sessions` add four tables and
+  change none.
+
+### Changed
+
+- **Changing a quality gate needs `maintain` on the project, or `admin`** —
+  previously the admin token only. Environment write tokens still cannot.
+- **An environment admin token can now also publish and triage.** `admin`
+  includes every role; before, an admin-only token was refused a `POST /runs`.
+- **`403 forbidden` is now common, and says why**: `detail.needed` names the role
+  and `detail.project` the project.
+- **`test-base serve` runs Uvicorn with its proxy-header handling off.** Test
+  Base reads `X-Forwarded-For` and `X-Forwarded-Proto` itself, only from
+  `TEST_BASE_TRUSTED_PROXIES`. Nothing read the client address before this
+  release, so nothing that worked changes; set the variable to your proxy's
+  address for the audit log to record clients rather than the proxy.
+
+### Security
+
+- **Writes carried only by a session cookie or a proxy's identity header must be
+  same-origin** (`Sec-Fetch-Site: same-origin`, or a matching `Origin`), so a
+  hostile page cannot make a signed-in browser publish, triage or prune —
+  `POST /imports` is a multipart upload that needs no CORS preflight. Bearer
+  tokens are not ambient and are not checked.
+- Strings recorded in the audit log, and user agents, pass through the same
+  redactor as test output.
+
 ### Fixed
 
+- **`publish` to an unreachable server, or with a rejected token, ended in a
+  Python traceback and exit 1.** Failed requests to a Test Base server now exit
+  with the code their reason has everywhere else, printed as one line: `5` for
+  a rejected token, `3` for something that does not exist, `75` for a server
+  that could not be reached or failed on its side. `test-base gate check` needs
+  exactly this — its `1` means *the gate failed* — and `publish` gets it too.
 - **PostgreSQL could not be used at all.** Every command that opens the
   database — `serve`, `init`, `db upgrade` and the rest — stopped on a
   PostgreSQL database at migration `0005_failure_groups` with `syntax error at

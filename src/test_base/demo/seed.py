@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from test_base.demo.evidence import attach_evidence, steps_for
+from test_base.domain.access import AuditAction
 from test_base.domain.events import (
     DomainEvent,
     EventType,
@@ -41,6 +42,7 @@ from test_base.domain.events import (
     TestFinishedData,
     make_event,
 )
+from test_base.domain.gates import GateRules
 from test_base.domain.identity import suite_id as derive_suite_id
 from test_base.domain.identity import test_identity
 from test_base.domain.models import (
@@ -52,6 +54,8 @@ from test_base.domain.models import (
 )
 from test_base.domain.status import RunStatus, TestStatus
 from test_base.logging import get_logger
+from test_base.service.audit import cli_caller, record
+from test_base.service.gates import GateService
 from test_base.service.runs import RunService
 from test_base.service.runtime import AppContext
 
@@ -331,6 +335,7 @@ class DemoResult:
     failures: int = 0
     flaky: int = 0
     artifacts: int = 0
+    gate_project: str | None = None
 
 
 def seed_demo(
@@ -376,6 +381,16 @@ def seed_demo(
             result.failures += stats[2]
             result.flaky += stats[3]
 
+    # One project gets a quality gate of its own, set the way a person sets it,
+    # so a run page shows a gate's verdict and its reasons rather than only the
+    # default. Payments has the most red in it, and its feature-branch runs are
+    # compared with main, as a team gating its pull requests would compare them.
+    gated = PROJECTS[0].key
+    GateService(context).set_gate(
+        gated, GateRules(min_pass_rate=80, max_newly_failing=0, baseline_branch="main")
+    )
+    result.gate_project = gated
+
     if include_live_run:
         project = PROJECTS[0]
         events, _ = _build_run(
@@ -396,8 +411,26 @@ def seed_demo(
 
 
 def _apply(context: AppContext, events: list[DomainEvent]) -> None:
+    """Apply a demo run, and record who opened it — whoever ran `test-base demo`.
+
+    The audit log is not allowed a private door either: a run page that says
+    "published by" for some demo runs and "not recorded" for others would be
+    showing the seeder's shortcuts, not the product.
+    """
     with context.uow_factory() as uow:
-        uow.events.apply_events(events)
+        result = uow.events.apply_events(events)
+        if result.created_run:
+            queued = next((e for e in events if e.type is EventType.RUN_QUEUED), None)
+            record(
+                uow,
+                context.workspace_id,
+                cli_caller(),
+                AuditAction.RUN_OPENED,
+                project_key=queued.data.get("project_key") if queued else None,
+                target_type="run",
+                target_id=str(result.run_id),
+                changes={"source": "test-base demo"},
+            )
         uow.commit()
 
 

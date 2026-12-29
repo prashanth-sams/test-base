@@ -42,7 +42,8 @@ go and check.
 cli ──▶ api ──▶ service ──▶ storage ──▶ (sqlite / filesystem)
  │       │         │
  │       │         └──▶ domain ◀── adapters
- └──▶ sdk ─(http)─▶ api
+ ├──▶ sdk ─(http)─▶ api
+ └──▶ checks ─(http)─▶ GitHub / GitLab
 ```
 
 `test_base.domain` imports nothing else from the package. That is not tidiness for
@@ -119,6 +120,45 @@ rather than silently taking the lock after all. Measured: with a *writing* scope
 held open, a second writer is refused after the busy timeout; with a read-only
 scope held open across a full overview query, the same writer completes in about
 a millisecond (`tests/test_read_only_scope.py`).
+
+## Quality gates
+
+A gate's verdict is one more read, made on request and never stored
+([ADR-0005](adr/0005-quality-gates.md)). `GateService.evaluate` opens a read-only
+scope, loads the run in full, the project's rules from `quality_gates` (the
+default gate when there is no row), and a comparison against the newest
+*finished* comparable run — on the gate's `baseline_branch` when it names one —
+then hands all three to `test_base.domain.gates.evaluate_gate`, a pure function
+and the only code that decides. A run still in flight is `pending`; nothing is
+cached, so a CI job polling a sharded run sees it finish.
+
+The response carries each condition's figures *and* the words for them
+("at least 95%"), so the run page's card, `test-base gate check` and a pull
+request comment are three layouts of one answer rather than three formatters.
+
+Posting the verdict to a pull request is not the server's job. `test_base.checks`
+— imported only by the CLI — asks the API for the verdict, then calls GitHub or
+GitLab from the CI job with the job's own token. The server holds no
+credential for either and makes no outbound request.
+
+## Who is asking, and what they did
+
+Every request is resolved to a principal before any guard runs — a stored
+token, an environment token, a person a trusted proxy named, a browser signed in
+with a token, the loopback user, or nobody — by `test_base.api.deps.current_principal`,
+once per request ([ADR-0006](adr/0006-access-identity-audit.md)). Whether it may
+do something is answered by `test_base.domain.access.authorize`, a pure function
+and the only code that decides, the way `evaluate_gate` decides verdicts. The
+route's guard asks "on some project?" before the body is read; the service asks
+again with the project once it knows it, before it opens its write transaction —
+so a refusal, which is recorded in a transaction of its own, never queues behind
+the request's own write lock.
+
+Services are constructed with a `Caller` — the principal and the request's id,
+client and user agent — and append an audit entry in the same unit of work as the
+change it describes, before committing. A change and its entry land together or
+not at all. Who did what lives in the audit log, never on the results, so the
+canonical models and every SDK reading them are unchanged.
 
 ## One dashboard, one provider
 
@@ -298,6 +338,11 @@ the theme.
 | Migrations match the ORM, both directions | `tests/test_migrations.py` |
 | Frontend invariants (no `innerHTML`, no CDN, theme tokens, the type scale) | `tests/test_frontend_assets.py` |
 | The demo attaches evidence the dashboard can draw | `tests/test_demo_evidence.py` |
+| What each gate rule means; pending, skipped, empty runs | `tests/test_gates.py` |
+| Gate baselines, shards, the admin scope, retention | `tests/test_gates_api.py` |
+| What reaches GitHub and GitLab, and run data only as inert text | `tests/test_checks.py` |
+| `gate check` exit codes, against a real server | `tests/test_gate_cli.py` |
+| The run page loads its gate beside the run, never instead of it | `tests/test_dashboard_gate.py` |
 
 Browser-level behaviour — rendering, contrast in both themes, keyboard order,
 the 375px layout, and that a `<script>alert(1)</script>` test name displays as

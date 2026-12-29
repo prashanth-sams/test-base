@@ -21,7 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from types import TracebackType
 from typing import IO, Any
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 import httpx
 
@@ -31,7 +31,8 @@ from test_base.domain.events import (
     TestFinishedData,
     make_event,
 )
-from test_base.domain.identity import test_identity
+from test_base.domain.gates import GateRules
+from test_base.domain.identity import run_id_for_key, test_identity
 from test_base.domain.models import (
     Artifact,
     ArtifactKind,
@@ -487,6 +488,58 @@ class TestBaseClient:
         }
         payload = self._request("PATCH", f"/api/v1/failures/{fingerprint}", json=body)
         return FailureGroupSummary.model_validate(payload)
+
+    # ---------------------------------------------------------- quality gates
+
+    def run_id_for_key(self, project_key: str, run_key: str) -> uuid.UUID:
+        """The run a ``run_key`` names in a project — the id the server derived.
+
+        Worked out here, exactly as the server does it, from the workspace id
+        ``/healthz`` reports: a gate check that runs after the shards that
+        published with ``--run-key`` finds their run without being told its id.
+        """
+        key = run_key.strip()
+        if not key:
+            raise ValueError("the run key is empty")
+        return run_id_for_key(workspace=self.workspace_id(), project=project_key, run_key=key)
+
+    def get_run_gate(self, run_id: uuid.UUID) -> dict[str, Any]:
+        """``GET /runs/{run_id}/gate``: the run's verdict — ``passed``, ``failed``, ``pending``.
+
+        A dictionary, like every read here; ``GateResult.model_validate`` turns
+        it into the model, and ignores fields a newer server added.
+        """
+        return self._request("GET", f"/api/v1/runs/{run_id}/gate")  # type: ignore[no-any-return]
+
+    def list_gates(self) -> dict[str, Any]:
+        """``GET /gates``: every project with a gate of its own, and the default gate."""
+        return self._request("GET", "/api/v1/gates")  # type: ignore[no-any-return]
+
+    def get_gate(self, project_key: str) -> dict[str, Any]:
+        """``GET /gates/{project}``: the gate a project's runs are judged by."""
+        return self._request(  # type: ignore[no-any-return]
+            "GET", f"/api/v1/gates/{quote(project_key, safe='')}"
+        )
+
+    def set_gate(self, project_key: str, **rules: Any) -> dict[str, Any]:
+        """``PUT /gates/{project}``: replace the project's gate with exactly these rules.
+
+        Rules not named are not checked any more — ``set_gate(p, min_pass_rate=95)``
+        is a gate with that rule and the floor of one test, nothing else. Needs
+        an administrator token, unless the server is an unauthenticated loopback.
+        """
+        unknown = set(rules) - set(GateRules.model_fields)
+        if unknown:
+            raise TypeError(f"set_gate() got unknown rules: {', '.join(sorted(unknown))}")
+        return self._request(  # type: ignore[no-any-return]
+            "PUT", f"/api/v1/gates/{quote(project_key, safe='')}", json=rules
+        )
+
+    def clear_gate(self, project_key: str) -> dict[str, Any]:
+        """``DELETE /gates/{project}``: judge the project by the default gate again."""
+        return self._request(  # type: ignore[no-any-return]
+            "DELETE", f"/api/v1/gates/{quote(project_key, safe='')}"
+        )
 
     def _next_sequence(self, run_id: uuid.UUID) -> int:
         """Client-side sequence allocation for a run this client opened."""

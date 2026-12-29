@@ -33,6 +33,7 @@ from typing import IO, Any
 
 from test_base.adapters import select_adapter
 from test_base.adapters.base import ParseContext
+from test_base.domain.access import AuditAction, Caller, Role
 from test_base.domain.events import DomainEvent, EventType
 from test_base.domain.identity import run_id_for_key
 from test_base.domain.models import (
@@ -50,6 +51,8 @@ from test_base.domain.models import (
 )
 from test_base.errors import AdapterError, PayloadTooLargeError, TestBaseError, ValidationError
 from test_base.logging import get_logger
+from test_base.service.access import require_role
+from test_base.service.audit import cli_caller, record
 from test_base.service.runtime import AppContext
 from test_base.storage.base import WriteResult
 
@@ -215,11 +218,16 @@ class _ParsedFile:
 
 
 class ImportService:
-    """Turns uploaded reports into a stored run."""
+    """Turns uploaded reports into a stored run.
 
-    def __init__(self, context: AppContext) -> None:
+    An import that writes anything is audited as ``import.created``, in the
+    import's own transaction (ADR-0006 D5); a replay that changes nothing is not.
+    """
+
+    def __init__(self, context: AppContext, caller: Caller | None = None) -> None:
         self._context = context
         self._settings = context.settings
+        self._caller = caller or cli_caller()
 
     def import_stream(self, stream: IO[bytes], request: ImportRequest) -> ImportResult:
         """Import one report: :meth:`import_files` with a single file."""
@@ -242,6 +250,7 @@ class ImportService:
           same test becomes that test's next attempt instead of overwriting it.
         """
         started = utcnow()
+        require_role(self._context, self._caller, Role.PUBLISH, request.project_key)
         if not uploads:
             raise ValidationError("no report file was uploaded")
         if len(uploads) > self._settings.max_import_files:
@@ -283,6 +292,13 @@ class ImportService:
         ]
         label = ", ".join(dict.fromkeys(file.adapter for file in parsed))
 
+        # A run id an upload reuses may belong to another project; writing into
+        # it needs that project too (ADR-0006 D7). Read before the write lock.
+        with self._context.uow_factory(read_only=True) as uow:
+            existing = uow.runs.get_run(run_id)
+        if existing is not None and existing.project_key != request.project_key:
+            require_role(self._context, self._caller, Role.PUBLISH, existing.project_key)
+
         with self._context.uow_factory() as uow:
             if request.idempotency_key:
                 total = sum(len(file.events) for file in parsed)
@@ -310,7 +326,32 @@ class ImportService:
             )
             if request.idempotency_key:
                 uow.events.remember(request.idempotency_key, combined)
+            audited = bool(combined.applied or combined.created_run)
+            if audited:
+                record(
+                    uow,
+                    self._context.workspace_id,
+                    self._caller,
+                    AuditAction.IMPORT_CREATED,
+                    project_key=request.project_key,
+                    target_type="run",
+                    target_id=str(run_id),
+                    changes={
+                        key: value
+                        for key, value in {
+                            "files": [file.upload.filename or "<stream>" for file in parsed],
+                            "adapter": label,
+                            "events": combined.applied,
+                            "created_run": combined.created_run,
+                            "run_key": request.run_key,
+                            "shard": str(request.shard) if request.shard else None,
+                        }.items()
+                        if value is not None
+                    },
+                )
             uow.commit()
+        if audited:
+            self._context.publish_memo.add((str(run_id), self._caller.principal.id))
 
         self._context.bus.publish_nowait(self._context.workspace_id, combined.emitted)
 

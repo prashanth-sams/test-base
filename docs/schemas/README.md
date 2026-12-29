@@ -44,7 +44,12 @@ top-level document that a consumer might have received without context:
 
 | Carries `schema_version` | Does not |
 |---|---|
-| `TestRun`, `RunDetail`, `TestDetail`, `OverviewSnapshot`, `ImportResult`, `DomainEvent` (as `schemaversion`) | `Workspace`, `Project`, `RunSummary`, `RunCounts`, `TestSuite`, `TestCase`, `TestAttempt`, `Artifact`, `RunComparison`, `TestHistoryPoint`, `TrendPoint`, `ProjectHealth`, `ParserWarning`, `FailureDetail`, `RunContext` |
+| `TestRun`, `RunDetail`, `TestDetail`, `OverviewSnapshot`, `ImportResult`, `GateResult`, `DomainEvent` (as `schemaversion`) | `Workspace`, `Project`, `RunSummary`, `RunCounts`, `TestSuite`, `TestCase`, `TestAttempt`, `Artifact`, `RunComparison`, `TestHistoryPoint`, `TrendPoint`, `ProjectHealth`, `ParserWarning`, `FailureDetail`, `RunContext`, `GateRules`, `ProjectGate`, `GateList` |
+
+The quality-gate models live in
+[`test_base/domain/gates.py`](../../src/test_base/domain/gates.py), beside the one
+function that produces a verdict, rather than here: they read `RunDetail`, and
+`models.py` imports nothing that does.
 
 A `TestCase` is only ever seen inside a `RunDetail`, so stamping a version on it
 would be noise on every one of ten thousand objects in the same document.
@@ -131,9 +136,13 @@ ValidationError: ... typo_field ... Extra inputs are not permitted
 This is the opposite of the usual advice about being liberal in what you accept,
 and it is deliberate. A silently ignored `durationMs` produces a run with no
 durations and no error; a 422 naming the field produces a five-second fix. The
-one place the rule is relaxed is `AdapterInfo` in the API layer, which ignores
-extra keys so that a third-party adapter describing itself with unfamiliar
-fields cannot break `GET /api/v1/adapters` for everyone else.
+rule is relaxed in two places. `AdapterInfo` in the API layer ignores extra keys
+so that a third-party adapter describing itself with unfamiliar fields cannot
+break `GET /api/v1/adapters` for everyone else. And a quality gate's verdict —
+`GateResult`, `GateCondition`, `GateItem`, `GateBaseline` — ignores them because
+only a server produces one: there an unknown field is a newer server, not a typo,
+and a CI job pinned to an older client must keep reading the verdict. The rules a
+person sends, `GateRules`, refuse unknown fields like everything else.
 
 ### Round-tripping a response
 

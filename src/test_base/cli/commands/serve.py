@@ -16,6 +16,7 @@ from typing import Annotated
 import typer
 
 from test_base.cli.options import DatabaseUrlOption, DataDirOption, settings_from_cli
+from test_base.config import Settings
 from test_base.logging import configure_logging, get_logger
 
 logger = get_logger(__name__)
@@ -53,13 +54,18 @@ def serve(
         log_level=log_level,
     )
     configure_logging(settings)
+    settings.ensure_directories()
 
-    # Refuse an unauthenticated public bind before anything is opened, so the
-    # error arrives instead of a listening socket.
+    # Stored tokens turn authentication on exactly as environment tokens do
+    # (ADR-0006 D2), so the store is asked before the bind is judged: a public
+    # bind with only stored tokens is authenticated, not refused.
+    if not settings.auth_enabled:
+        _consult_token_store(settings)
+
+    # Refuse an unauthenticated public bind before the socket is opened, so the
+    # error arrives instead of a listening port.
     for warning in settings.check_bind_safety():
         logger.warning(warning)
-
-    settings.ensure_directories()
 
     from test_base.api.app import create_app
 
@@ -105,6 +111,7 @@ def serve(
             reload_dirs=[str(Path(__file__).resolve().parents[3])],
             log_level=settings.log_level,
             access_log=False,
+            proxy_headers=False,
         )
         return
 
@@ -114,5 +121,21 @@ def serve(
         port=settings.port,
         log_level=settings.log_level,
         access_log=False,
+        # Test Base reads X-Forwarded-* itself, and only from the proxies in
+        # TEST_BASE_TRUSTED_PROXIES (api/proxies.py). Uvicorn's own handling
+        # would replace the peer's address before it could be checked.
+        proxy_headers=False,
         timeout_graceful_shutdown=3,
     )
+
+
+def _consult_token_store(settings: Settings) -> None:
+    """Turn authentication on when the database holds a usable non-admin token."""
+    from test_base.service.access import enable_auth_if_tokens_stored
+    from test_base.service.runtime import create_context
+
+    context = create_context(settings, configure_logs=False)
+    try:
+        enable_auth_if_tokens_stored(context)
+    finally:
+        context.close()

@@ -95,6 +95,11 @@ def demo(
             f"coverage reports and a trace",
             fg=typer.colors.BRIGHT_BLACK,
         )
+    if result.gate_project:
+        typer.secho(
+            f"  a quality gate on {result.gate_project}: every one of its runs shows the verdict",
+            fg=typer.colors.BRIGHT_BLACK,
+        )
     if result.live_run_id:
         typer.secho(f"  one run is still open: {result.live_run_id}", fg=typer.colors.BLUE)
     typer.secho(f"  stored in {storage_location(settings)}", fg=typer.colors.BRIGHT_BLACK)

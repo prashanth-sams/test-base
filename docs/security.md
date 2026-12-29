@@ -70,7 +70,7 @@ read this API from their browser.
 
 ## Tokens
 
-`src/test_base/api/security.py`. Only hashes are stored:
+`src/test_base/credentials.py`. Only hashes are stored:
 `pbkdf2_sha256$<iterations>$<salt-hex>$<hash-hex>`, 120 000 iterations of
 PBKDF2-HMAC-SHA256 with a 16-byte salt, compared with `hmac.compare_digest`.
 
@@ -129,23 +129,148 @@ Rotation is additive: `TEST_BASE_API_TOKEN_HASHES` is a list, so add the new has
 roll the publishers, then remove the old one. No downtime, no window where both
 are invalid.
 
+### The token store
+
+A token can also live in the database instead of the environment
+([ADR-0006](adr/0006-access-identity-audit.md) D2):
+
+```shell
+$ test-base token create --name ci-payments --project 'payments-*' --expires 90d
+$ test-base token list
+$ test-base token revoke ci-payments
+```
+
+A stored token is `ths_<id>_<secret>`: a 12-hex-character public id the server
+finds its row by, and 43 alphanumerics — 256 bits — of secret. The row holds the
+same PBKDF2 hash as above, never the token. It is read on **every** request, so
+revoking a token or letting it expire takes effect on the next one, with no
+restart and no cache to wait out; what is memoized is only the PBKDF2 result for
+a presented token. `last_used_at` is written once a minute by the server rather
+than on each request, so authentication never queues behind a write.
+
+What a stored token may do is a set of grants — a role on a project pattern —
+fixed when it is issued:
+
+| Role | Allows |
+|---|---|
+| `read` | Reading, when reads need a token. |
+| `publish` | Imports, runs, events and artifacts — for its projects. |
+| `triage` | Triage — for its projects. |
+| `maintain` | Triage, and the project's quality gate. |
+| `admin` | Everything, on every project: deletes, tokens, grants, the audit log. |
+
+A token never holds both `publish` and `maintain`: the credential that posts a
+project's results must not be able to lower the bar they are judged by. A token
+scoped to `payments-*` that posts to `ledger-worker` gets a 403 naming the role
+and the project, and the refusal lands in the [audit log](#the-audit-log).
+Environment tokens keep the powers they had — a write token holds `publish` and
+`triage` on everything, an admin token `admin`, which now also covers publishing
+and triage — and still cannot be revoked from inside Test Base. Any token that is not an admin token turns authentication on,
+wherever it is stored.
+
 ### Triage is a write, unless you open it
 
 Recording triage on a failure group — `PATCH /api/v1/failures/{fingerprint}` —
-is guarded like every other write. The dashboard sends no token, so on a server
-with tokens configured its triage form says why it cannot save instead of
-failing silently. The people triaging, though, are usually the team reading the
-dashboard, not the CI job that holds the token, and triage never changes a
-result: an `ignored` failure still fails its run. `TEST_BASE_OPEN_TRIAGE=true`
-opens that one endpoint to everyone who can read, and nothing else — imports,
-events, finishing a run and retention stay exactly as guarded as before.
+needs `triage` on the group's project, like every other write needs its role. The
+dashboard acts for a person only when one is [signed in](#people-in-the-dashboard),
+and it asks `GET /api/v1/me` first, so a form the reader cannot submit says why
+instead of failing on save. The people triaging, though, are usually the team
+reading the dashboard, not the CI job that holds the token, and triage never
+changes a result: an `ignored` failure still fails its run.
+`TEST_BASE_OPEN_TRIAGE=true` hands `triage` on every project to everyone who can
+read, and nothing else — imports, events, finishing a run, gates and retention
+stay exactly as guarded as before.
 
 What opening it costs: anyone who can reach the dashboard can mark any failure
 group `ignored` or `fixed`, or point its issue link somewhere else. They cannot
 hide a failure — counts, statuses and pass rates do not read triage — and an
 issue link is accepted only as `http://` or `https://`, so it can never become a
-`javascript:` URL in somebody else's browser. There is no record of who changed
-a verdict ([there is no audit log](#what-test-base-does-not-protect-against)).
+`javascript:` URL in somebody else's browser. Every change is in the
+[audit log](#the-audit-log) — as `anonymous`, from the client's address, when
+triage is open to anyone; with a name when a person is
+[signed in](#people-in-the-dashboard).
+
+### Quality gates are maintain to change, and read by everyone
+
+Changing a project's quality gate — `PUT` or `DELETE /api/v1/gates/{project_key}`
+— needs `maintain` on the project, or `admin`. The publishing token is the one in
+every repository's CI settings; if it could set gates, any pipeline could lower
+the bar its own results are judged by — which is why no token may hold `publish`
+and `maintain` together. Reading a gate, and a run's verdict, stays as open
+as every other read, so a failing check can always say what it checked
+([ADR-0005](adr/0005-quality-gates.md)).
+
+### Pull request checks are posted from CI, with CI's token
+
+`test-base gate check --github` / `--gitlab` call GitHub and GitLab from the CI
+job, not from the server: the server holds no credential for either and makes no
+outbound request. The tokens come from the environment — `GITHUB_TOKEN`,
+`GITLAB_TOKEN`, or the variables `--github-token-env` / `--gitlab-token-env` name —
+and never from a flag. Give them the least they need: on GitHub,
+`permissions: statuses: write`, and `pull-requests: write` only with `--comment`;
+on GitLab, a project access token with the `api` scope, in a masked variable.
+
+A comment is Markdown, with HTML and @-mentions, and test names are written by
+whoever wrote the tests. Every value from a run therefore reaches a comment only
+inside a code span — where neither service renders Markdown, HTML or mentions —
+with backticks fenced and pipes escaped, so a test named `@everyone` or
+`[sign in](https://…)` arrives as those characters. Only commit status
+descriptions, which both services show as plain text, carry run data outside a
+code span. `tests/test_checks.py` holds this with a failing test whose name is
+all of those at once — a mention, a link, an image tag, a backtick and a pipe.
+
+## People in the dashboard
+
+The dashboard can act for a person, two ways
+([ADR-0006](adr/0006-access-identity-audit.md) D10). Neither is an account: Test
+Base stores no passwords and speaks neither SSO nor SAML.
+
+**A reverse proxy signs them in.** oauth2-proxy, Authelia, Cloudflare Access or
+Tailscale Serve does the sign-in and names the person in a header:
+
+```shell
+TEST_BASE_IDENTITY_HEADER=X-Forwarded-Email
+TEST_BASE_IDENTITY_GROUPS_HEADER=X-Forwarded-Groups   # optional
+TEST_BASE_TRUSTED_PROXIES=10.0.4.0/24                  # the proxy's address or network
+```
+
+The header is believed only on a request whose immediate peer is a trusted proxy;
+from anyone else it is ignored, because anyone can type a header. The same rule
+governs `X-Forwarded-For`, which the audit log reads the client's address from,
+and `X-Forwarded-Proto`. That is why `test-base serve` now runs Uvicorn with its
+own proxy-header handling off: it would replace the peer's address with the
+forwarded one before Test Base could ask whether to believe it. **Make the proxy
+strip the identity header from incoming requests**, or a client could send one
+through it.
+
+What a person may do comes from grants on `user:<login>` (lower-cased) and on
+each `group:<name>` the groups header lists, plus `TEST_BASE_DEFAULT_PERSON_ROLE`
+(`none`, `read` or `triage`) for everyone signed in:
+
+```shell
+$ test-base access grant group:payments-qa triage --project 'payments-*'
+$ test-base access grant user:alice@example.com maintain --project payments-api
+```
+
+**A personal token, exchanged for a session.** Where no such proxy exists, a
+person pastes a token into Settings once. `POST /api/v1/session` answers with an
+`HttpOnly`, `SameSite=Strict` cookie — `Secure` over HTTPS — naming a session the
+server stores as a SHA-256 of its value. The page never holds the token, so an
+XSS bug has none to steal. The session acts as the token, lasts
+`TEST_BASE_SESSION_HOURS` (12), and ends the moment the token is revoked. This is
+also how an administrator uses Settings on a server other machines can reach:
+sign in with the admin token.
+
+### Ambient credentials need a same-origin request
+
+A session cookie and a proxy's header reach the server whether or not the person
+meant to send them: a hostile page can make their browser post a form here, and
+`POST /imports` is a multipart upload — a "simple" request that needs no CORS
+preflight. So a write carried only by either must show it came from this site:
+`Sec-Fetch-Site: same-origin`, or an `Origin` whose host is the request's own.
+Anything else is a 403 with `detail.needed: "same-origin"`. Signing in and out
+are checked the same way when a browser's headers are present. A bearer token is
+not ambient — a page cannot make a browser send one — and is not checked.
 
 ## Untrusted test output in a browser
 
@@ -326,8 +451,10 @@ would hand any publisher a stored XSS on the dashboard's domain.
 
 Blobs are content-addressed rather than run-scoped, so an unreferenced blob is
 left on disk when the row that pointed at it rolls back. It is deduplicated and
-harmless, and deleting it would be wrong the moment two runs share it. There is
-no garbage collector in this release — see the gaps below.
+harmless, and deleting it would be wrong the moment two runs share it. A prune
+unlinks the blobs of the runs it deletes once nothing else references them
+([ADR-0002](adr/0002-data-retention.md) D4); a blob orphaned by a rolled-back
+upload is never collected.
 
 ## Secret redaction
 
@@ -415,36 +542,45 @@ leak at the test.
 ## What Test Base does not protect against
 
 This is the most useful section on the page. None of the following is a
-vulnerability; all of it is missing, on purpose, in 0.1.0.
+vulnerability; all of it is missing or limited on purpose.
 
-**There is no authorization, only authentication.** A token is a token. Every
-valid token can read everything and write everything: every project, every team,
-every run. A token you gave to a contractor's pipeline to publish one project's
-results can read the whole workspace and can post results attributed to any
-project it likes. There is no per-project scope, no read-only token, no service
-account, no ownership check anywhere in the codebase. `AuthorizationError` (403)
-exists in the taxonomy and is never raised. If some results must not be visible
-to some publishers, run a second Test Base.
+**Reads are not scoped by project.** Writes are: a token, a person and a
+session publish, triage and change gates only where they hold the role
+([the token store](#the-token-store)). Reads are open by default, and with
+`TEST_BASE_REQUIRE_AUTH_FOR_READS=true` any authenticated caller still reads every
+project — read scoping means filtering every query, the facets and the live
+stream, and is left until it is asked for
+([ADR-0006](adr/0006-access-identity-audit.md) D9). If some results must not be
+visible to some readers, run a second Test Base. `AuthorizationError` (403) is
+what every refused write raises, with the role and project it needed.
 
 **There is one workspace, and it is not a tenancy boundary.** Every row carries
 `workspace_id` from the first migration — that is ADR-0001 D9, so the column
 never has to be added to a populated events table later — but the OSS edition
 creates exactly one workspace, derives its id from the slug, and offers no way to
-create or select another. `require_read`/`require_write` do not consider the
-workspace at all. Treat the schema column as future-proofing, not as isolation.
+create or select another. Treat the schema column as future-proofing, not as
+isolation.
 
-**Publisher identity is not verified.** A run's `project_key`, `team`, `branch`,
-`commit` and `pipeline_url` are whatever the publisher typed. Nothing checks that
-the token used belongs to that project, or that the branch exists, or that the
-CI job is real. Anyone with a token can publish a green run for `payments-api`
-that never ran.
+**What a publisher says about a run is not verified.** A run's `team`, `branch`,
+`commit` and `pipeline_url` are whatever the publisher typed, and a token granted
+`payments-api` can publish a green run for it that never ran. What *is* known is
+which token published it: the [audit log](#the-audit-log) records that, from the
+token the server checked rather than from anything in the request, and the run
+page shows it as "published by".
 
-**There is no audit log.** Nothing records which token wrote which run, when, or
-from where. The `EventRow` table records `source` — a publisher-supplied string
-that anyone can set to anything — and `received_at`. Uvicorn's access log is
-switched off by default (`access_log=False`, because it duplicates Test Base's own
-logging and is noisy in a terminal that is also showing test output). If you need
-to know who did what, put a reverse proxy in front and keep *its* log.
+<a id="the-audit-log"></a>
+**The audit log is a record, not a vault.** Every change — runs opened, published
+to and finished, imports, triage, gates, prunes, tokens, grants, sign-ins and
+sign-outs — is written in the same transaction as the change, with the principal,
+how it authenticated, the request id, the client's address and the user agent
+([ADR-0006](adr/0006-access-identity-audit.md) D4–D6). A refusal of a known
+caller is recorded too, best-effort and in a transaction of its own — the request
+it records is failing — at most once a minute per caller, role and project. Reads
+are not recorded, nor are unknown tokens (401s, usually scanners). Pruning runs never touches it; only
+`test-base audit prune --older-than …` does, and it records itself. What it does
+not do: resist someone with write access to the database, who can edit or delete
+rows. It is not hash-chained, and it is not shipped anywhere — export it with
+`test-base audit export` if it has to live beyond this server.
 
 **There is no rate limiting.** No per-token quota, no per-IP throttle, no
 concurrency cap on imports. A publisher in a retry loop is limited only by the
@@ -453,12 +589,13 @@ else's imports queue behind it (see [Scaling](scaling.md)). If the port is
 reachable by anything you do not control, put a rate limit in the proxy.
 
 **Deleting data needs its own credential.** `POST /api/v1/retention/prune` is the
-only destructive endpoint, and it is behind a third scope rather than the write
-one: `require_write` is what every CI publisher token holds, and those tokens live
-in repository settings, get copied between projects and are the likeliest to leak.
-A credential that can post a test result must not also be able to delete a year of
-them ([ADR-0002](adr/0002-data-retention.md) D8). Configure
-`TEST_BASE_ADMIN_TOKEN_HASHES` with `test-base token create --admin`.
+only endpoint that deletes runs, and it needs the `admin` role, which no
+publishing token holds: those tokens live in repository settings, get copied
+between projects and are the likeliest to leak. A credential that can post a test
+result must not also be able to delete a year of them
+([ADR-0002](adr/0002-data-retention.md) D8). Configure
+`TEST_BASE_ADMIN_TOKEN_HASHES` with `test-base token create --admin`, or keep one
+in the token store with `test-base token create --name ops --admin`.
 
 An unauthenticated **loopback** instance is admin without a token, because anyone
 who can reach that port can already run `test-base prune` in a terminal. An
@@ -481,9 +618,10 @@ terminate TLS in front of it. A bearer token sent over plain HTTP across a
 network is a token you have given away. The Compose file publishes to `127.0.0.1`
 for exactly this reason.
 
-**A token, once issued, cannot be revoked from inside Test Base.** There is no
-token store, no `test-base token revoke`, no expiry. Revocation means editing
-`TEST_BASE_API_TOKEN_HASHES` and restarting the process.
+**An environment token cannot be revoked from inside Test Base.** Revoking one
+means editing `TEST_BASE_API_TOKEN_HASHES` and restarting. A stored token —
+`test-base token create --name …` — is revoked with `test-base token revoke`,
+from the next request, and can carry an expiry.
 
 **`--insecure-no-auth` on a public interface is a deployment decision, not a
 vulnerability.** It warns on every start and banners the dashboard. If you use it

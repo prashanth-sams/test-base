@@ -11,7 +11,8 @@ test-base/
 ├── Dockerfile  docker-compose.yml  .dockerignore
 ├── .github/workflows/          # ci.yml, release.yml (Trusted Publishing), site.yml
 ├── docs/                       # long-form documentation (Markdown)
-│   ├── adr/                    # 0001 architecture, 0002 retention, 0003 no offline export
+│   ├── adr/                    # 0001 architecture, 0002 retention, 0003 no offline export,
+│   │                           # 0004 PostgreSQL, 0005 quality gates, 0006 access & audit
 │   ├── architecture.md         # the system as built
 │   ├── schemas/                # versioned wire-schema reference + generated JSON Schema
 │   ├── adapters.md             # adapter-authoring guide
@@ -29,19 +30,23 @@ test-base/
 │   ├── config.py               # Settings (env: TEST_BASE_*), secure defaults
 │   ├── logging.py              # structured logs + configurable secret redaction
 │   ├── errors.py               # one error taxonomy, mapped to HTTP once
+│   ├── credentials.py          # tokens: generated, hashed, checked — shared by api, service, cli
 │   ├── domain/                 # the contract — no I/O in this package
 │   │   ├── status.py           # canonical statuses + normalization table
 │   │   ├── identity.py         # stable test identity hashing
 │   │   ├── models.py           # Pydantic v2 canonical models (schema_version 1)
 │   │   ├── events.py           # CloudEvents envelope + typed payloads
-│   │   └── metrics.py          # pass rate / failure rate / duration / flaky
+│   │   ├── metrics.py          # pass rate / failure rate / duration / flaky
+│   │   ├── gates.py            # quality gates: the rules, and the one function that judges
+│   │   └── access.py           # principals, roles, grants, authorize(), audit entries
 │   ├── adapters/               # base.py protocol + registry, canonical_json, junit_xml
 │   ├── storage/                # base.py protocols, db, ORM models, repositories,
 │   │   └── migrations/         # artifacts store, Alembic
 │   ├── service/                # ingest (fold events → rows), queries, event bus
-│   ├── api/                    # FastAPI app, security, public request/response models
-│   ├── cli/                    # Typer app: serve, ingest, publish, demo, prune, token
+│   ├── api/                    # FastAPI app, principals and guards, proxies, request/response models
+│   ├── cli/                    # Typer app: serve, ingest, publish, gate, demo, prune, token, audit, access
 │   ├── sdk/                    # Python publishing client
+│   ├── checks/                 # a gate's verdict, posted to GitHub / GitLab from CI
 │   ├── demo/                   # realistic seed data
 │   └── web/                    # static dashboard shipped in the wheel
 └── tests/                      # pytest; fixtures/ holds invented reports
